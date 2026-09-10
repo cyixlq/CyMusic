@@ -1,0 +1,85 @@
+package top.cyixlq.cymusic.ui.widget
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import top.cyixlq.cymusic.R
+import top.cyixlq.cymusic.model.bean.SongInfo
+
+@Composable
+fun PlayListItem(
+    songInfo: SongInfo,
+    isActive: Boolean,
+    onItemClick: () -> Unit,
+    onClearClick: () -> Unit
+) {
+    Column(modifier = Modifier.padding(horizontal = 12.dp).clickable(
+        onClick = onItemClick
+    )) {
+        Row {
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(style = SpanStyle(fontSize = 15.sp)) {
+                        append(songInfo.name)
+                    }
+                    withStyle(style = SpanStyle(fontSize = 12.sp, color = Color.Gray)) {
+                        append("- ${songInfo.artist}")
+                    }
+                },
+                color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.CenterVertically).weight(1f)
+            )
+            IconButton(
+                onClick = onClearClick,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.baseline_clear_24),
+                    contentDescription = stringResource(R.string.remove),
+                    tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+        HorizontalDivider(modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Preview
+@Composable
+fun PlayListItemPreview() {
+    PlayListItem(
+        songInfo = SongInfo(
+            "111",
+            "大鱼",
+            "周深",
+            "444",
+            "555",
+            emptyList(),
+        ),
+        isActive = false,
+        onItemClick = {},
+        onClearClick = {}
+    )
+}

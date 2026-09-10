@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">Cy音乐助手</string>
+    <string name="new_songs">新歌</string>
+    <string name="hot_songs">热歌</string>
+    <string name="song_cover">歌曲封面</string>
+    <string name="search">搜索</string>
+    <string name="back">返回</string>
+    <string name="pls_enter_song_name_to_search">请输入歌曲名称进行搜索</string>
+    <string name="clear">清空</string>
+    <string name="no_search_suggestions_yet">暂无搜索建议</string>
+    <string name="pause">暂停</string>
+    <string name="play">播放</string>
+    <string name="unknow_song_name">未知歌曲名</string>
+    <string name="unknow_song_artists">未知艺术家</string>
+    <string name="search_error">搜索异常啦~~~</string>
+    <string name="no_result">没有搜索结果~~~</string>
+    <string name="play_error">播放失败</string>
+    <string name="tip">提示</string>
+    <string name="need_notification_permission">需要通知权限用来在通知栏展示音乐控制条</string>
+    <string name="reject_notification_permission_forever">您已永久拒绝了通知权限，需要通知权限用来在通知栏展示音乐控制条</string>
+    <string name="request_permission">申请权限</string>
+    <string name="go_setting_notification">跳转设置通知权限</string>
+    <string name="go_setting_notification_error">跳转到通知权限设置界面失败，请手动前往</string>
+    <string name="download">下载</string>
+    <string name="no_lyric">暂无歌词</string>
+    <string name="previous">上一曲</string>
+    <string name="next">下一曲</string>
+    <string name="play_all">播放全部</string>
+    <string name="remove">移除</string>
+    <string name="toggle_play_mode">切换播放模式</string>
+    <string name="add_to_play_list">添加到播放列表</string>
+    <string name="added_to_play_list">已添加到播放列表</string>
+    <string name="play_list">播放列表</string>
+    <string name="target_this_row">定位到此行</string>
+</resources>
