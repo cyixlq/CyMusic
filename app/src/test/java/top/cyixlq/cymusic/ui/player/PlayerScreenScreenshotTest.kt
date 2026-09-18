@@ -50,9 +50,9 @@ class PlayerScreenScreenshotTest {
         composeTestRule.setContent {
             Surface {
                 FloatingControlCard(
-                    playMode = 0,
-                    isPlaying = true,
-                    position = 120000L,
+                    playMode = 1,
+                    isPlaying = false,
+                    position = 0L,
                     duration = 240000L,
                     onSeek = {},
                     onSeekFinished = {},

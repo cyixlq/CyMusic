@@ -17,11 +17,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -147,7 +145,6 @@ fun PlayerScreen() {
                     exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
                         .padding(end = 60.dp, bottom = 16.dp)
                 ) {
                     FloatingControlCard(
@@ -173,10 +170,14 @@ fun PlayerScreen() {
 
                 // 展开/收起FAB — 右下角固定
                 FloatingActionButton(
-                    onClick = { isControlsExpanded = !isControlsExpanded },
+                    onClick = {
+                        isControlsExpanded = !isControlsExpanded
+                        // 收起卡片时 Slider 被移除，onValueChangeFinished 不会再回调，
+                        // 重置拖动标记避免进度回调被永久屏蔽
+                        if (!isControlsExpanded) isDraggingSlider = false
+                    },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
                         .padding(16.dp)
                         .size(40.dp),
                     shape = CircleShape,
@@ -188,7 +189,7 @@ fun PlayerScreen() {
                             if (isControlsExpanded) R.drawable.ic_chevron_right_24
                             else R.drawable.ic_chevron_left_24
                         ),
-                        contentDescription = if (isControlsExpanded) "收起" else "展开",
+                        contentDescription = stringResource(if (isControlsExpanded) R.string.collapse else R.string.expand),
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -353,7 +354,7 @@ private fun TransparentTopBar(
     onDownloadItemClick: (String) -> Unit,
     onDismissDownload: () -> Unit
 ) {
-    Box(modifier = modifier.fillMaxWidth().statusBarsPadding()) {
+    Box(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -553,7 +554,7 @@ private fun ExpandedContent(
     position: Long,
     onSeekToTime: (Long) -> Unit
 ) {
-    Row(modifier = modifier.statusBarsPadding()) {
+    Row(modifier = modifier) {
         Column(
             modifier = Modifier.weight(0.4f).fillMaxHeight(),
             horizontalAlignment = Alignment.CenterHorizontally,
