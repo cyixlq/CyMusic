@@ -68,6 +68,31 @@ class PlayerScreenScreenshotTest {
     }
 
     @Test
+    fun expandedPlaybackControls_playing_900x500() {
+        composeTestRule.setContent {
+            Surface {
+                ExpandedPlaybackControls(
+                    isPlaying = true,
+                    position = 33000L,
+                    duration = 282000L,
+                    playMode = 0,
+                    onSeek = {},
+                    onSeekFinished = {},
+                    onTogglePlay = {},
+                    onPrev = {},
+                    onNext = {},
+                    onShowPlaylist = {},
+                    onTogglePlayMode = {},
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                )
+            }
+        }
+        composeTestRule.onRoot().captureRoboImage()
+    }
+
+    @Test
     fun albumArt_default_placeholder_400x400() {
         composeTestRule.setContent {
             Surface {

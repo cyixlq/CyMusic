@@ -1,11 +1,16 @@
 package top.cyixlq.cymusic.ui.player
 
+import android.app.Activity
+import android.content.res.Configuration
+import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -27,38 +31,57 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.bitmapConfig
+import coil3.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.palette.graphics.Palette
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.LyricItem
 import top.cyixlq.cymusic.navgation.LocalNavController
@@ -72,14 +95,104 @@ import top.cyixlq.cymusic.utils.Utils
 
 private val COMPACT_BREAKPOINT = 600.dp
 
+private data class ArtworkPalette(
+    val backgroundColors: List<Color>,
+    val lyricColor: Color
+)
+
+private fun extractArtworkPalette(bitmap: Bitmap): ArtworkPalette {
+    val palette = Palette.from(bitmap).maximumColorCount(16).generate()
+    val dominantColor = palette.dominantSwatch?.rgb
+        ?: palette.mutedSwatch?.rgb
+        ?: bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+    val secondaryColor = listOf(
+        palette.vibrantSwatch,
+        palette.lightVibrantSwatch,
+        palette.darkVibrantSwatch,
+        palette.mutedSwatch,
+        palette.lightMutedSwatch,
+        palette.darkMutedSwatch
+    ).filterNotNull().firstOrNull { it.rgb != dominantColor }?.rgb ?: dominantColor
+    val representativeColors = listOf(Color(dominantColor), Color(secondaryColor))
+
+    return ArtworkPalette(
+        backgroundColors = representativeColors.map(::darkenForWhiteContent),
+        lyricColor = representativeColors.last()
+    )
+}
+
+private fun darkenForWhiteContent(color: Color): Color {
+    val white = Color.White.toArgb()
+    val black = Color.Black.toArgb()
+    var candidate = color.toArgb()
+    var attempts = 0
+    while (ColorUtils.calculateContrast(white, candidate) < 4.5 && attempts < 20) {
+        candidate = ColorUtils.blendARGB(candidate, black, 0.12f)
+        attempts++
+    }
+    return Color(candidate)
+}
+
+private fun contrastingColor(color: Color, backgrounds: List<Color>): Color {
+    val colorArgb = color.toArgb()
+    fun minimumContrast(foreground: Int) = backgrounds.minOf {
+        ColorUtils.calculateContrast(foreground, it.toArgb())
+    }
+    if (minimumContrast(colorArgb) >= 4.5) return color
+
+    val white = Color.White.toArgb()
+    val black = Color.Black.toArgb()
+    val target = if (minimumContrast(white) >= minimumContrast(black)) white else black
+    for (step in 1..10) {
+        val adjustedColor = ColorUtils.blendARGB(colorArgb, target, step / 10f)
+        if (minimumContrast(adjustedColor) >= 4.5) return Color(adjustedColor)
+    }
+    return Color(target)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen() {
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val view = LocalView.current
+    val window = (view.context as? Activity)?.window
+    DisposableEffect(window, isLandscape) {
+        val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
+        val previousSystemBarsBehavior = insetsController?.systemBarsBehavior
+        val previousLightStatusBars = insetsController?.isAppearanceLightStatusBars
+        val previousLightNavigationBars = insetsController?.isAppearanceLightNavigationBars
+        if (insetsController != null) {
+            insetsController.isAppearanceLightStatusBars = false
+            insetsController.isAppearanceLightNavigationBars = false
+            if (isLandscape) {
+                insetsController.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                insetsController.hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        onDispose {
+            if (isLandscape && insetsController != null) {
+                insetsController.show(WindowInsetsCompat.Type.systemBars())
+                if (previousSystemBarsBehavior != null) {
+                    insetsController.systemBarsBehavior = previousSystemBarsBehavior
+                }
+            }
+            if (insetsController != null) {
+                if (previousLightStatusBars != null) {
+                    insetsController.isAppearanceLightStatusBars = previousLightStatusBars
+                }
+                if (previousLightNavigationBars != null) {
+                    insetsController.isAppearanceLightNavigationBars = previousLightNavigationBars
+                }
+            }
+        }
+    }
+
     var isDownloadMenuExpanded by remember { mutableStateOf(false) }
     var isDraggingSlider by remember { mutableStateOf(false) }
     var position by remember { mutableLongStateOf(0L) }
     var isShowBottomSheet by rememberSaveable { mutableStateOf(false) }
-    var isControlsExpanded by rememberSaveable { mutableStateOf(false) }
+    var areTopControlsVisible by rememberSaveable { mutableStateOf(false) }
     val currentPlayInfo by MusicPlayerController.currentPlayInfo.collectAsStateWithLifecycle()
     val currentLrc by MusicPlayerController.currentLrc.collectAsStateWithLifecycle()
     val duration by MusicPlayerController.duration.collectAsStateWithLifecycle()
@@ -108,50 +221,85 @@ fun PlayerScreen() {
     val pic = currentPlayInfo?.songInfo?.pic
     val downloadItems = currentPlayInfo?.songInfo?.getDownloadItem() ?: emptyList()
     val lyric = LrcParser.parse(currentLrc)
+    var artworkPalette by remember { mutableStateOf<ArtworkPalette?>(null) }
+    val artworkColorScope = rememberCoroutineScope()
+    val onArtworkBitmap: (Bitmap) -> Unit = { bitmap ->
+        artworkColorScope.launch {
+            artworkPalette = withContext(Dispatchers.Default) {
+                extractArtworkPalette(bitmap)
+            }
+        }
+    }
+    val fallbackBackground = MaterialTheme.colorScheme.background
+    val fallbackSurfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    val fallbackBackgroundColors = remember(fallbackBackground, fallbackSurfaceVariant) {
+        listOf(
+            darkenForWhiteContent(fallbackBackground),
+            darkenForWhiteContent(fallbackSurfaceVariant)
+        )
+    }
+    val targetBackgroundColors = artworkPalette?.backgroundColors ?: fallbackBackgroundColors
+    val backgroundStartColor by animateColorAsState(
+        targetValue = targetBackgroundColors[0],
+        animationSpec = tween(durationMillis = 900),
+        label = "playerBackgroundStart"
+    )
+    val backgroundEndColor by animateColorAsState(
+        targetValue = targetBackgroundColors[1],
+        animationSpec = tween(durationMillis = 900),
+        label = "playerBackgroundEnd"
+    )
+    val backgroundColors = listOf(backgroundStartColor, backgroundEndColor)
+    val targetLyricColor = contrastingColor(
+        artworkPalette?.lyricColor ?: MaterialTheme.colorScheme.primary,
+        targetBackgroundColors
+    )
+    val lyricHighlightColor by animateColorAsState(
+        targetValue = targetLyricColor,
+        animationSpec = tween(durationMillis = 900),
+        label = "playerLyricHighlight"
+    )
+    val toggleTopControls = {
+        if (areTopControlsVisible) isDownloadMenuExpanded = false
+        areTopControlsVisible = !areTopControlsVisible
+    }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isExpanded = maxWidth >= COMPACT_BREAKPOINT
 
         if (isExpanded) {
-            // ===== 横排：透明悬浮按钮 + 浮动卡片控件 =====
-            Box(modifier = Modifier.fillMaxSize().background(color = MaterialTheme.colorScheme.background)) {
-                ExpandedContent(
-                    modifier = Modifier.fillMaxSize(),
-                    pic = pic,
-                    songName = songName,
-                    artist = artist,
-                    lyric = lyric,
-                    position = position,
-                    onSeekToTime = { MusicPlayerController.seekTo(it) }
-                )
-
-                TransparentTopBar(
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    isDownloadMenuExpanded = isDownloadMenuExpanded,
-                    onBack = { LocalNavController.get()?.removeLastOrNull() },
-                    onDownloadClick = { isDownloadMenuExpanded = true },
-                    downloadItems = downloadItems,
-                    onDownloadItemClick = { url ->
-                        Utils.startBrowserUrl(url)
-                        isDownloadMenuExpanded = false
-                    },
-                    onDismissDownload = { isDownloadMenuExpanded = false }
-                )
-
-                // 浮动卡片控件 — 右下角，展开时滑入+淡入
-                AnimatedVisibility(
-                    visible = isControlsExpanded,
-                    enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
-                    exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 60.dp, bottom = 16.dp)
-                ) {
-                    FloatingControlCard(
-                        playMode = playMode,
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(colors = backgroundColors)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = toggleTopControls
+                    )
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    ExpandedContent(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 28.dp, vertical = 16.dp),
+                        pic = pic,
+                        songName = songName,
+                        artist = artist,
+                        lyric = lyric,
+                        position = position,
+                        onSeekToTime = { MusicPlayerController.seekTo(it) },
+                        onArtworkBitmap = onArtworkBitmap,
+                        lyricHighlightColor = lyricHighlightColor
+                    )
+                    ExpandedPlaybackControls(
                         isPlaying = isPlaying,
                         position = position,
                         duration = duration,
+                        playMode = playMode,
                         onSeek = {
                             isDraggingSlider = true
                             position = it.toLong()
@@ -164,33 +312,30 @@ fun PlayerScreen() {
                         onPrev = { MusicPlayerController.skipToPrevious() },
                         onNext = { MusicPlayerController.skipToNext() },
                         onShowPlaylist = { isShowBottomSheet = true },
-                        onTogglePlayMode = { MusicPlayerController.togglePlaybackMode() }
+                        onTogglePlayMode = { MusicPlayerController.togglePlaybackMode() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
                     )
                 }
 
-                // 展开/收起FAB — 右下角固定
-                FloatingActionButton(
-                    onClick = {
-                        isControlsExpanded = !isControlsExpanded
-                        // 收起卡片时 Slider 被移除，onValueChangeFinished 不会再回调，
-                        // 重置拖动标记避免进度回调被永久屏蔽
-                        if (!isControlsExpanded) isDraggingSlider = false
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(16.dp)
-                        .size(40.dp),
-                    shape = CircleShape,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                AnimatedVisibility(
+                    visible = areTopControlsVisible,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.TopCenter)
                 ) {
-                    Icon(
-                        painter = painterResource(
-                            if (isControlsExpanded) R.drawable.ic_chevron_right_24
-                            else R.drawable.ic_chevron_left_24
-                        ),
-                        contentDescription = stringResource(if (isControlsExpanded) R.string.collapse else R.string.expand),
-                        modifier = Modifier.size(22.dp)
+                    TransparentTopBar(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        isDownloadMenuExpanded = isDownloadMenuExpanded,
+                        onBack = { LocalNavController.get()?.removeLastOrNull() },
+                        onDownloadClick = { isDownloadMenuExpanded = true },
+                        downloadItems = downloadItems,
+                        onDownloadItemClick = { url ->
+                            Utils.startBrowserUrl(url)
+                            isDownloadMenuExpanded = false
+                        },
+                        onDismissDownload = { isDownloadMenuExpanded = false }
                     )
                 }
 
@@ -201,8 +346,18 @@ fun PlayerScreen() {
         } else {
             // ===== 竖排：原始布局，TopAppBar + Scaffold + 直接底部控件 =====
             Scaffold(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(colors = backgroundColors)),
+                containerColor = Color.Transparent,
                 topBar = {
                     TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                            navigationIconContentColor = Color.White,
+                            titleContentColor = Color.White,
+                            actionIconContentColor = Color.White
+                        ),
                         title = {
                             Column {
                                 Text(
@@ -251,81 +406,88 @@ fun PlayerScreen() {
                     )
                 },
                 bottomBar = {
-                    Column(
-                        modifier = Modifier
-                            .padding(horizontal = 12.dp)
-                            .windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                    ) {
-                        Slider(
-                            value = position.toFloat(),
-                            onValueChange = {
-                                isDraggingSlider = true
-                                position = it.toLong()
-                            },
-                            valueRange = 0f..duration.toFloat(),
-                            onValueChangeFinished = {
-                                isDraggingSlider = false
-                                MusicPlayerController.seekTo(position)
-                            },
-                            enabled = true
-                        )
-                        Row {
-                            Text(text = Utils.formatMusicTime(position), fontSize = 12.sp)
-                            Spacer(modifier = Modifier.weight(1f))
-                            Text(text = Utils.formatMusicTime(duration), fontSize = 12.sp)
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.SpaceAround,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
+                    CompositionLocalProvider(LocalContentColor provides Color.White) {
+                        Column(
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp)
+                                .windowInsetsPadding(NavigationBarDefaults.windowInsets)
                         ) {
-                            PlayModeToggleButton(
-                                modifier = Modifier.size(35.dp),
-                                mode = playMode,
-                                onClick = { MusicPlayerController.togglePlaybackMode() }
+                            Slider(
+                                value = position.toFloat(),
+                                onValueChange = {
+                                    isDraggingSlider = true
+                                    position = it.toLong()
+                                },
+                                valueRange = 0f..duration.toFloat(),
+                                onValueChangeFinished = {
+                                    isDraggingSlider = false
+                                    MusicPlayerController.seekTo(position)
+                                },
+                                enabled = true,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = Color.White,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.35f)
+                                )
                             )
-                            IconButton(
-                                modifier = Modifier.size(35.dp),
-                                onClick = { MusicPlayerController.skipToPrevious() }
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.previous),
-                                    contentDescription = stringResource(R.string.previous),
-                                    modifier = Modifier.size(35.dp)
-                                )
+                            Row {
+                                Text(text = Utils.formatMusicTime(position), fontSize = 12.sp)
+                                Spacer(modifier = Modifier.weight(1f))
+                                Text(text = Utils.formatMusicTime(duration), fontSize = 12.sp)
                             }
-                            IconButton(
-                                modifier = Modifier.size(50.dp),
-                                onClick = { MusicPlayerController.togglePlayState() }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.SpaceAround,
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(
-                                    painter = painterResource(if (isPlaying) R.drawable.ic_pause_circle_fill else R.drawable.ic_play_circle_fill),
-                                    contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
-                                    modifier = Modifier.size(50.dp)
+                                PlayModeToggleButton(
+                                    modifier = Modifier.size(35.dp),
+                                    mode = playMode,
+                                    onClick = { MusicPlayerController.togglePlaybackMode() }
                                 )
+                                IconButton(
+                                    modifier = Modifier.size(35.dp),
+                                    onClick = { MusicPlayerController.skipToPrevious() }
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.previous),
+                                        contentDescription = stringResource(R.string.previous),
+                                        modifier = Modifier.size(35.dp)
+                                    )
+                                }
+                                IconButton(
+                                    modifier = Modifier.size(50.dp),
+                                    onClick = { MusicPlayerController.togglePlayState() }
+                                ) {
+                                    Icon(
+                                        painter = painterResource(if (isPlaying) R.drawable.ic_pause_circle_fill else R.drawable.ic_play_circle_fill),
+                                        contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
+                                        modifier = Modifier.size(50.dp)
+                                    )
+                                }
+                                IconButton(
+                                    modifier = Modifier.size(35.dp),
+                                    onClick = { MusicPlayerController.skipToNext() }
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.next),
+                                        contentDescription = stringResource(R.string.next),
+                                        modifier = Modifier.size(35.dp)
+                                    )
+                                }
+                                IconButton(
+                                    modifier = Modifier.size(35.dp),
+                                    onClick = { isShowBottomSheet = true }
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.outline_playlist_play_24),
+                                        contentDescription = stringResource(R.string.play_list),
+                                        modifier = Modifier.size(35.dp)
+                                    )
+                                }
                             }
-                            IconButton(
-                                modifier = Modifier.size(35.dp),
-                                onClick = { MusicPlayerController.skipToNext() }
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.next),
-                                    contentDescription = stringResource(R.string.next),
-                                    modifier = Modifier.size(35.dp)
-                                )
-                            }
-                            IconButton(
-                                modifier = Modifier.size(35.dp),
-                                onClick = { isShowBottomSheet = true }
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.outline_playlist_play_24),
-                                    contentDescription = stringResource(R.string.play_list),
-                                    modifier = Modifier.size(35.dp)
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(24.dp))
                         }
-                        Spacer(modifier = Modifier.height(24.dp))
                     }
                 }
             ) { innerPadding ->
@@ -334,12 +496,94 @@ fun PlayerScreen() {
                     pic = pic,
                     lyric = lyric,
                     position = position,
-                    onSeekToTime = { MusicPlayerController.seekTo(it) }
+                    onSeekToTime = { MusicPlayerController.seekTo(it) },
+                    onArtworkBitmap = onArtworkBitmap,
+                    lyricHighlightColor = lyricHighlightColor
                 )
                 PlayListSheet(isShowBottomSheet) {
                     isShowBottomSheet = false
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun ExpandedPlaybackControls(
+    isPlaying: Boolean,
+    position: Long,
+    duration: Long,
+    playMode: Int,
+    onSeek: (Float) -> Unit,
+    onSeekFinished: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onShowPlaylist: () -> Unit,
+    onTogglePlayMode: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Slider(
+            value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1L).toFloat()),
+            onValueChange = onSeek,
+            valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
+            onValueChangeFinished = onSeekFinished,
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = Color.White,
+                inactiveTrackColor = Color.White.copy(alpha = 0.35f)
+            ),
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "${Utils.formatMusicTime(position)}/${Utils.formatMusicTime(duration)}",
+            color = Color.White.copy(alpha = 0.75f),
+            fontSize = 16.sp,
+            maxLines = 1
+        )
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
+            PlayModeToggleButton(
+                modifier = Modifier.size(38.dp),
+                mode = playMode,
+                onClick = onTogglePlayMode
+            )
+        }
+        IconButton(modifier = Modifier.size(42.dp), onClick = onPrev) {
+            Icon(
+                painter = painterResource(R.drawable.previous),
+                contentDescription = stringResource(R.string.previous),
+                tint = Color.White,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+        IconButton(modifier = Modifier.size(54.dp), onClick = onTogglePlay) {
+            Icon(
+                painter = painterResource(if (isPlaying) R.drawable.ic_pause_circle_fill else R.drawable.ic_play_circle_fill),
+                contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
+                tint = Color.White,
+                modifier = Modifier.size(48.dp)
+            )
+        }
+        IconButton(modifier = Modifier.size(42.dp), onClick = onNext) {
+            Icon(
+                painter = painterResource(R.drawable.next),
+                contentDescription = stringResource(R.string.next),
+                tint = Color.White,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+        IconButton(modifier = Modifier.size(42.dp), onClick = onShowPlaylist) {
+            Icon(
+                painter = painterResource(R.drawable.outline_playlist_play_24),
+                contentDescription = stringResource(R.string.play_list),
+                tint = Color.White,
+                modifier = Modifier.size(30.dp)
+            )
         }
     }
 }
@@ -509,10 +753,24 @@ internal fun FloatingControlCard(
 internal fun AlbumArt(
     pic: String?,
     modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 140.dp
+    size: androidx.compose.ui.unit.Dp = 140.dp,
+    onImageLoaded: (Bitmap) -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val imageRequest = remember(pic, context) {
+        ImageRequest.Builder(context)
+            .data(pic)
+            .bitmapConfig(Bitmap.Config.ARGB_8888)
+            .memoryCacheKeyExtra("player_artwork_bitmap_config", Bitmap.Config.ARGB_8888.name)
+            .build()
+    }
     AsyncImage(
-        model = pic,
+        model = imageRequest,
+        onSuccess = { state ->
+            onImageLoaded(
+                state.result.image.toBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            )
+        },
         placeholder = painterResource(R.drawable.ic_thumb_placeholder),
         error = painterResource(R.drawable.ic_thumb_placeholder),
         contentDescription = stringResource(R.string.song_cover),
@@ -527,19 +785,27 @@ private fun CompactContent(
     pic: String?,
     lyric: List<LyricItem>,
     position: Long,
-    onSeekToTime: (Long) -> Unit
+    onSeekToTime: (Long) -> Unit,
+    onArtworkBitmap: (Bitmap) -> Unit,
+    lyricHighlightColor: Color
 ) {
     Column(modifier = modifier) {
         Spacer(modifier = Modifier.size(10.dp))
         Box(modifier = Modifier.padding(start = 24.dp)) {
-            AlbumArt(pic = pic, size = 140.dp)
+            AlbumArt(pic = pic, size = 140.dp, onImageLoaded = onArtworkBitmap)
         }
         Spacer(modifier = Modifier.size(8.dp))
         LyricComponent(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             lyric = lyric,
             currentTime = position,
-            onSeekToTime = onSeekToTime
+            onSeekToTime = onSeekToTime,
+            selectedTextColor = lyricHighlightColor,
+            unselectedTextColor = Color.White.copy(alpha = 0.62f),
+            selectedTranslationColor = lyricHighlightColor.copy(alpha = 0.78f),
+            unselectedTranslationColor = Color.White.copy(alpha = 0.42f),
+            emptyTextColor = Color.White.copy(alpha = 0.7f),
+            indicatorColor = Color.White
         )
     }
 }
@@ -552,38 +818,46 @@ private fun ExpandedContent(
     artist: String?,
     lyric: List<LyricItem>,
     position: Long,
-    onSeekToTime: (Long) -> Unit
+    onSeekToTime: (Long) -> Unit,
+    onArtworkBitmap: (Bitmap) -> Unit,
+    lyricHighlightColor: Color
 ) {
-    Row(modifier = modifier) {
-        Column(
-            modifier = Modifier.weight(0.4f).fillMaxHeight(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        BoxWithConstraints(
+            modifier = Modifier.weight(0.43f).fillMaxHeight(),
+            contentAlignment = Alignment.Center
         ) {
-            AlbumArt(pic = pic, size = 200.dp)
-            Spacer(modifier = Modifier.height(16.dp))
+            val coverSize = minOf(maxHeight * 0.82f, maxWidth * 0.82f, 340.dp)
+                .coerceAtLeast(120.dp)
+            AlbumArt(pic = pic, size = coverSize, onImageLoaded = onArtworkBitmap)
+        }
+        Column(
+            modifier = Modifier
+                .weight(0.57f)
+                .fillMaxHeight()
+                .padding(start = 24.dp, top = 28.dp),
+            verticalArrangement = Arrangement.Top
+        ) {
             Text(
-                text = songName ?: stringResource(R.string.unknow_song_name),
+                text = "${songName ?: stringResource(R.string.unknow_song_name)} — ${artist ?: stringResource(R.string.unknow_song_artists)}",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                fontSize = 20.sp,
-                modifier = Modifier.padding(horizontal = 24.dp)
+                color = Color.White,
+                fontSize = 26.sp
             )
-            Text(
-                text = artist ?: stringResource(R.string.unknow_song_artists),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 24.dp)
+            Spacer(modifier = Modifier.height(10.dp))
+            LyricComponent(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                lyric = lyric,
+                currentTime = position,
+                onSeekToTime = onSeekToTime,
+                selectedTextColor = lyricHighlightColor,
+                unselectedTextColor = Color.White.copy(alpha = 0.52f),
+                selectedTranslationColor = lyricHighlightColor.copy(alpha = 0.78f),
+                unselectedTranslationColor = Color.White.copy(alpha = 0.34f),
+                emptyTextColor = Color.White.copy(alpha = 0.6f),
+                indicatorColor = Color.White
             )
         }
-        LyricComponent(
-            modifier = Modifier.weight(0.6f).fillMaxHeight(),
-            lyric = lyric,
-            currentTime = position,
-            onSeekToTime = onSeekToTime
-        )
     }
 }

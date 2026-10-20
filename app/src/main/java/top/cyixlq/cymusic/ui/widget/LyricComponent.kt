@@ -50,11 +50,17 @@ fun LyricComponent(
     lyric: List<LyricItem>,
     currentTime: Long,
     modifier: Modifier = Modifier,
-    onSeekToTime: (Long) -> Unit = {}
+    onSeekToTime: (Long) -> Unit = {},
+    selectedTextColor: Color = Color.Black,
+    unselectedTextColor: Color = Color.Gray,
+    selectedTranslationColor: Color = Color.Black.copy(alpha = 0.6f),
+    unselectedTranslationColor: Color = Color.LightGray,
+    emptyTextColor: Color = Color.Gray,
+    indicatorColor: Color = Color.Black
 ) {
     if (lyric.isEmpty()) {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            Text(text = stringResource(R.string.no_lyric), color = Color.Gray)
+            Text(text = stringResource(R.string.no_lyric), color = emptyTextColor)
         }
         return
     }
@@ -109,7 +115,14 @@ fun LyricComponent(
         ) {
             itemsIndexed(lyric, key = { _, item -> item.key }) { index, item ->
                 val isSelected = index == currentIndex
-                LyricRow(item = item as LyricItem.NormalLyric, isSelected = isSelected)
+                LyricRow(
+                    item = item as LyricItem.NormalLyric,
+                    isSelected = isSelected,
+                    selectedTextColor = selectedTextColor,
+                    unselectedTextColor = unselectedTextColor,
+                    selectedTranslationColor = selectedTranslationColor,
+                    unselectedTranslationColor = unselectedTranslationColor
+                )
             }
         }
 
@@ -127,6 +140,7 @@ fun LyricComponent(
 
             CenterIndicatorView(
                 targetTime = lyric.getOrNull(centerIndex)?.time ?: 0L,
+                indicatorColor = indicatorColor,
                 onPlayClick = {
                     onSeekToTime(it)
                     showIndicator = false
@@ -137,7 +151,14 @@ fun LyricComponent(
 }
 
 @Composable
-private fun LyricRow(item: LyricItem.NormalLyric, isSelected: Boolean) {
+private fun LyricRow(
+    item: LyricItem.NormalLyric,
+    isSelected: Boolean,
+    selectedTextColor: Color,
+    unselectedTextColor: Color,
+    selectedTranslationColor: Color,
+    unselectedTranslationColor: Color
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -148,7 +169,7 @@ private fun LyricRow(item: LyricItem.NormalLyric, isSelected: Boolean) {
             style = TextStyle(
                 fontSize = if (isSelected) 20.sp else 18.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                color = if (isSelected) Color.Black else Color.Gray
+                color = if (isSelected) selectedTextColor else unselectedTextColor
             )
         )
         if (!item.translation.isNullOrBlank()) {
@@ -156,7 +177,7 @@ private fun LyricRow(item: LyricItem.NormalLyric, isSelected: Boolean) {
                 text = item.translation,
                 style = TextStyle(
                     fontSize = if (isSelected) 15.sp else 14.sp,
-                    color = if (isSelected) Color.Black.copy(alpha = 0.6f) else Color.LightGray
+                    color = if (isSelected) selectedTranslationColor else unselectedTranslationColor
                 ),
                 modifier = Modifier.padding(top = 8.dp)
             )
@@ -165,12 +186,16 @@ private fun LyricRow(item: LyricItem.NormalLyric, isSelected: Boolean) {
 }
 
 @Composable
-private fun BoxScope.CenterIndicatorView(targetTime: Long, onPlayClick: (Long) -> Unit) {
+private fun BoxScope.CenterIndicatorView(
+    targetTime: Long,
+    indicatorColor: Color,
+    onPlayClick: (Long) -> Unit
+) {
     Box(modifier = Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 16.dp)) {
         // 基准线
         Canvas(Modifier.fillMaxWidth().height(1.dp).align(Alignment.Center)) {
             drawLine(
-                color = Color.Black.copy(alpha = 0.4f),
+                color = indicatorColor.copy(alpha = 0.4f),
                 start = Offset.Zero,
                 end = Offset(size.width * 0.8f, 0f),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
@@ -184,7 +209,7 @@ private fun BoxScope.CenterIndicatorView(targetTime: Long, onPlayClick: (Long) -
             Icon(
                 painter = painterResource(R.drawable.ic_play_circle_fill),
                 contentDescription = null,
-                tint = Color.Black,
+                tint = indicatorColor,
                 modifier = Modifier.fillMaxSize()
             )
         }

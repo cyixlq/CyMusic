@@ -75,6 +75,7 @@ dependencies {
     implementation(libs.retrofit2.converter.gson)
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.androidx.palette)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.exoplayer)
     testImplementation(libs.junit)
