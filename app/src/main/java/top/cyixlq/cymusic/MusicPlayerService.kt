@@ -2,7 +2,6 @@ package top.cyixlq.cymusic
 
 import android.app.PendingIntent
 import android.content.Intent
-import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
@@ -12,24 +11,28 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import top.cyixlq.cymusic.model.BASE_URL
 import top.cyixlq.cymusic.model.CODE_OK
 import top.cyixlq.cymusic.model.PLAYBACK_NOTIFICATION_CHANNEL_ID
+import top.cyixlq.cymusic.model.PLATFORM
+import top.cyixlq.cymusic.model.UA
+import top.cyixlq.cymusic.model.USER_AGENT
 import top.cyixlq.cymusic.model.network.ApiManager
-import top.cyixlq.cymusic.utils.MusicPlayerController
+import top.cyixlq.cymusic.utils.PlaybackRepository
 
 class MusicPlayerService : MediaSessionService() {
 
     companion object {
-        private const val TAG = "MusicPlayerService"
         private const val PLAYBACK_NOTIFICATION_ID = 1
     }
 
@@ -40,16 +43,40 @@ class MusicPlayerService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val httpDataSource = DefaultHttpDataSource.Factory()
+            .setUserAgent(USER_AGENT)
+            .setDefaultRequestProperties(
+                mapOf(
+                    "Referer" to BASE_URL,
+                    "Sec-Ch-Ua" to UA,
+                    "Sec-Ch-Ua-Platform" to PLATFORM
+                )
+            )
         val dataSourceFactory = ResolvingDataSource.Factory(httpDataSource, object : ResolvingDataSource.Resolver {
             override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
                 val rid = dataSpec.uri.toString()
-                Log.d(TAG, "resolveDataSpec: $rid")
                 val playUri = getMusicPlayUrl(rid).toUri()
                 return dataSpec.withUri(playUri)
             }
         })
+        val loadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy() {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                val isGoneResponse = generateSequence(loadErrorInfo.exception as Throwable?) { it.cause }
+                    .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+                    .any { it.responseCode == 410 }
+                // 410 表示临时播放地址已失效；重试会再次通过 Resolver 获取新地址。
+                return if (isGoneResponse && loadErrorInfo.errorCount == 1) {
+                    0L
+                } else {
+                    super.getRetryDelayMsFor(loadErrorInfo)
+                }
+            }
+        }
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSourceFactory))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(this)
+                    .setDataSourceFactory(dataSourceFactory)
+                    .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+            )
             .build()
         val forwardingPlayer = object : ForwardingPlayer(player) {
             override fun seekToPrevious() {
@@ -89,7 +116,7 @@ class MusicPlayerService : MediaSessionService() {
             try {
                 val response = ApiManager.getApiService().getSongPlayInfo(rid)
                 if (response.code == CODE_OK && response.data != null) {
-                    MusicPlayerController.addLrc(rid, response.data.lrc)
+                    PlaybackRepository.addLrc(rid, response.data.lrc)
                     return@runBlocking response.data.url
                 }
                 return@runBlocking ""
@@ -125,7 +152,6 @@ class MusicPlayerService : MediaSessionService() {
             release()
             mediaSession = null
         }
-        MusicPlayerController.release()
         super.onDestroy()
     }
 }

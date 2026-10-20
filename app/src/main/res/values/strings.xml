@@ -31,6 +31,7 @@
     <string name="add_to_play_list">添加到播放列表</string>
     <string name="added_to_play_list">已添加到播放列表</string>
     <string name="play_list">播放列表</string>
+    <string name="clear_play_list">清空列表</string>
     <string name="target_this_row">定位到此行</string>
     <string name="collapse">收起</string>
     <string name="expand">展开</string>

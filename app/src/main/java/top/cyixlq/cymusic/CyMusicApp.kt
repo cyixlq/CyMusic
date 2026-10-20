@@ -1,5 +1,7 @@
 package top.cyixlq.cymusic
 
+import top.cyixlq.cymusic.utils.PlaybackRepository
+
 import android.app.Application
 
 class CyMusicApp : Application() {
@@ -11,6 +13,7 @@ class CyMusicApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        PlaybackRepository.initialize(this)
     }
 
 }

@@ -21,7 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.SongInfo
-import top.cyixlq.cymusic.utils.MusicPlayerController
+import top.cyixlq.cymusic.utils.PlaybackRepository
 import top.cyixlq.cymusic.utils.getString
 import top.cyixlq.cymusic.utils.toastShort
 
@@ -52,7 +52,7 @@ fun RefreshSongList(
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = {
-                                MusicPlayerController.playSongs(songList)
+                                PlaybackRepository.playSongs(songList)
                             }
                         ) {
                             Text(text = stringResource(R.string.play_all))
@@ -61,7 +61,7 @@ fun RefreshSongList(
                         IconButton(
                             modifier = Modifier.size(30.dp).align(Alignment.CenterVertically),
                             onClick = {
-                                MusicPlayerController.addSongs(songList)
+                                PlaybackRepository.addSongs(songList)
                                 R.string.added_to_play_list.getString().toastShort()
                             }
                         ) {
@@ -74,7 +74,7 @@ fun RefreshSongList(
                     }
                 } else {
                     SongCard(modifier = Modifier.fillMaxWidth(), songList[it - 1]) {
-                        MusicPlayerController.playSong(songList[it - 1])
+                        PlaybackRepository.playSong(songList[it - 1])
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))

@@ -1,7 +1,6 @@
 package top.cyixlq.cymusic.ui.widget
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -44,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.LyricItem
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun LyricComponent(
@@ -86,7 +86,7 @@ fun LyricComponent(
             showIndicator = true
         } else {
             // 用户松手后，延时 3 秒消失并恢复居中滚动
-            delay(3000)
+            delay(3000.milliseconds)
             showIndicator = false
         }
     }

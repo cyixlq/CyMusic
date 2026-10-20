@@ -90,7 +90,7 @@ import top.cyixlq.cymusic.ui.widget.LyricComponent
 import top.cyixlq.cymusic.ui.widget.PlayListSheet
 import top.cyixlq.cymusic.ui.widget.PlayModeToggleButton
 import top.cyixlq.cymusic.utils.LrcParser
-import top.cyixlq.cymusic.utils.MusicPlayerController
+import top.cyixlq.cymusic.utils.PlaybackRepository
 import top.cyixlq.cymusic.utils.Utils
 
 private val COMPACT_BREAKPOINT = 600.dp
@@ -193,26 +193,20 @@ fun PlayerScreen() {
     var position by remember { mutableLongStateOf(0L) }
     var isShowBottomSheet by rememberSaveable { mutableStateOf(false) }
     var areTopControlsVisible by rememberSaveable { mutableStateOf(false) }
-    val currentPlayInfo by MusicPlayerController.currentPlayInfo.collectAsStateWithLifecycle()
-    val currentLrc by MusicPlayerController.currentLrc.collectAsStateWithLifecycle()
-    val duration by MusicPlayerController.duration.collectAsStateWithLifecycle()
-    val isPlaying by MusicPlayerController.isPlaying.collectAsStateWithLifecycle()
-    val playMode by MusicPlayerController.playMode.collectAsStateWithLifecycle()
-    val progressCallback: (Long) -> Unit = {
-        if (!isDraggingSlider && isPlaying) {
-            position = it
-        }
+    val playbackState by PlaybackRepository.state.collectAsStateWithLifecycle()
+    val currentPlayInfo = playbackState.currentPlayInfo
+    val currentLrc = playbackState.currentLrc
+    val duration = playbackState.duration
+    val isPlaying = playbackState.isPlaying
+    val playMode = playbackState.playMode
+
+    LaunchedEffect(playbackState.position, isDraggingSlider) {
+        if (!isDraggingSlider) position = playbackState.position
     }
-    MusicPlayerController.addProgressUpdateCallback(progressCallback)
 
     LaunchedEffect(currentPlayInfo) {
         if (currentPlayInfo == null) {
             LocalNavController.get()?.remove(Route.Player)
-        }
-    }
-    DisposableEffect(key1 = Unit) {
-        onDispose {
-            MusicPlayerController.removeProgressUpdateCallback(progressCallback)
         }
     }
 
@@ -291,7 +285,7 @@ fun PlayerScreen() {
                         artist = artist,
                         lyric = lyric,
                         position = position,
-                        onSeekToTime = { MusicPlayerController.seekTo(it) },
+                        onSeekToTime = { PlaybackRepository.seekTo(it) },
                         onArtworkBitmap = onArtworkBitmap,
                         lyricHighlightColor = lyricHighlightColor
                     )
@@ -306,13 +300,13 @@ fun PlayerScreen() {
                         },
                         onSeekFinished = {
                             isDraggingSlider = false
-                            MusicPlayerController.seekTo(position)
+                            PlaybackRepository.seekTo(position)
                         },
-                        onTogglePlay = { MusicPlayerController.togglePlayState() },
-                        onPrev = { MusicPlayerController.skipToPrevious() },
-                        onNext = { MusicPlayerController.skipToNext() },
+                        onTogglePlay = { PlaybackRepository.togglePlayState() },
+                        onPrev = { PlaybackRepository.skipToPrevious() },
+                        onNext = { PlaybackRepository.skipToNext() },
                         onShowPlaylist = { isShowBottomSheet = true },
-                        onTogglePlayMode = { MusicPlayerController.togglePlaybackMode() },
+                        onTogglePlayMode = { PlaybackRepository.togglePlaybackMode() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
@@ -421,7 +415,7 @@ fun PlayerScreen() {
                                 valueRange = 0f..duration.toFloat(),
                                 onValueChangeFinished = {
                                     isDraggingSlider = false
-                                    MusicPlayerController.seekTo(position)
+                                    PlaybackRepository.seekTo(position)
                                 },
                                 enabled = true,
                                 colors = SliderDefaults.colors(
@@ -443,11 +437,11 @@ fun PlayerScreen() {
                                 PlayModeToggleButton(
                                     modifier = Modifier.size(35.dp),
                                     mode = playMode,
-                                    onClick = { MusicPlayerController.togglePlaybackMode() }
+                                    onClick = { PlaybackRepository.togglePlaybackMode() }
                                 )
                                 IconButton(
                                     modifier = Modifier.size(35.dp),
-                                    onClick = { MusicPlayerController.skipToPrevious() }
+                                    onClick = { PlaybackRepository.skipToPrevious() }
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.previous),
@@ -457,7 +451,7 @@ fun PlayerScreen() {
                                 }
                                 IconButton(
                                     modifier = Modifier.size(50.dp),
-                                    onClick = { MusicPlayerController.togglePlayState() }
+                                    onClick = { PlaybackRepository.togglePlayState() }
                                 ) {
                                     Icon(
                                         painter = painterResource(if (isPlaying) R.drawable.ic_pause_circle_fill else R.drawable.ic_play_circle_fill),
@@ -467,7 +461,7 @@ fun PlayerScreen() {
                                 }
                                 IconButton(
                                     modifier = Modifier.size(35.dp),
-                                    onClick = { MusicPlayerController.skipToNext() }
+                                    onClick = { PlaybackRepository.skipToNext() }
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.next),
@@ -496,7 +490,7 @@ fun PlayerScreen() {
                     pic = pic,
                     lyric = lyric,
                     position = position,
-                    onSeekToTime = { MusicPlayerController.seekTo(it) },
+                    onSeekToTime = { PlaybackRepository.seekTo(it) },
                     onArtworkBitmap = onArtworkBitmap,
                     lyricHighlightColor = lyricHighlightColor
                 )

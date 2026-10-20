@@ -33,14 +33,15 @@ import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.SongInfo
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
-import top.cyixlq.cymusic.utils.MusicPlayerController
+import top.cyixlq.cymusic.utils.PlaybackRepository
 
 @Composable
 fun PlayerCard(modifier: Modifier = Modifier) {
-    val currentPlayInfo by MusicPlayerController.currentPlayInfo.collectAsStateWithLifecycle()
-    val isPlaying by MusicPlayerController.isPlaying.collectAsStateWithLifecycle()
-    val position by MusicPlayerController.position.collectAsStateWithLifecycle()
-    val duration by MusicPlayerController.duration.collectAsStateWithLifecycle()
+    val playbackState by PlaybackRepository.state.collectAsStateWithLifecycle()
+    val currentPlayInfo = playbackState.currentPlayInfo
+    val isPlaying = playbackState.isPlaying
+    val position = playbackState.position
+    val duration = playbackState.duration
     var isShowBottomSheet by rememberSaveable { mutableStateOf(false) }
     currentPlayInfo?.let {
         PlayerCardContent(
@@ -110,7 +111,7 @@ private fun PlayerCardContent(
                 }
                 IconButton(
                     onClick = {
-                        MusicPlayerController.togglePlayState()
+                        PlaybackRepository.togglePlayState()
                     },
                     modifier = Modifier.align(Alignment.CenterVertically)
                 ) {

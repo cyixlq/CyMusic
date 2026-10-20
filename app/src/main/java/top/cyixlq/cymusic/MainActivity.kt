@@ -5,9 +5,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import top.cyixlq.cymusic.navgation.AppNav
+import top.cyixlq.cymusic.utils.PlaybackRepository
 import top.cyixlq.cymusic.utils.Utils
 
 class MainActivity : ComponentActivity() {
+
+    override fun onStart() {
+        super.onStart()
+        PlaybackRepository.connect()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
