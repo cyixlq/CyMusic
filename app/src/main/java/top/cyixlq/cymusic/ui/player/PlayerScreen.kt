@@ -214,7 +214,7 @@ fun PlayerScreen() {
     val artist = currentPlayInfo?.songInfo?.artist
     val pic = currentPlayInfo?.songInfo?.pic
     val downloadItems = currentPlayInfo?.songInfo?.getDownloadItem() ?: emptyList()
-    val lyric = LrcParser.parse(currentLrc)
+    val lyric = remember(currentLrc) { LrcParser.parse(currentLrc) }
     var artworkPalette by remember { mutableStateOf<ArtworkPalette?>(null) }
     val artworkColorScope = rememberCoroutineScope()
     val onArtworkBitmap: (Bitmap) -> Unit = { bitmap ->

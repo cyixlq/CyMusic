@@ -54,6 +54,7 @@ object PlaybackRepository {
     private val snapshotVersion = AtomicLong()
     private val snapshotPersistenceLock = Any()
     private val pendingCommands = ArrayDeque<(MediaController) -> Unit>()
+    private var cachedPersistedSongs: List<PersistedSongInfo>? = null
 
     private var lastSnapshotSavedAt = 0L
 
@@ -63,6 +64,9 @@ object PlaybackRepository {
 
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    private val _queueState = MutableStateFlow(PlaybackQueueState())
+    val queueState: StateFlow<PlaybackQueueState> = _queueState.asStateFlow()
 
     private val positionUpdater = object : Runnable {
         override fun run() {
@@ -136,13 +140,18 @@ object PlaybackRepository {
             controllerFuture = null
             mainHandler.removeCallbacks(positionUpdater)
             _state.value = PlaybackState()
+            _queueState.value = PlaybackQueueState()
+            cachedPersistedSongs = null
         }
     }
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             syncState(player)
-            persistSnapshot(player)
+            persistSnapshot(
+                player,
+                refreshSongs = events.contains(Player.EVENT_TIMELINE_CHANGED)
+            )
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -179,6 +188,10 @@ object PlaybackRepository {
             player.shuffleModeEnabled -> PlayMode.SHUFFLE_ORDER
             else -> player.repeatMode
         }
+        _queueState.value = PlaybackQueueState(
+            currentPlayInfo = currentItem,
+            playlist = playlist
+        )
         _state.update {
             it.copy(
                 currentPlayInfo = currentItem,
@@ -194,11 +207,14 @@ object PlaybackRepository {
         }
     }
 
-    private fun persistSnapshot(player: Player) {
+    private fun persistSnapshot(player: Player, refreshSongs: Boolean = false) {
         val mediaItemCount = player.mediaItemCount
         val currentIndex = player.currentMediaItemIndex
-        val snapshot = PlaybackSnapshot(
-            songs = (0 until mediaItemCount).mapNotNull { index ->
+        val cachedSongs = cachedPersistedSongs
+        val songs = if (!refreshSongs && cachedSongs != null) {
+            cachedSongs
+        } else {
+            (0 until mediaItemCount).mapNotNull { index ->
                 player.getMediaItemAt(index).toPlaylistItemInfo()?.songInfo?.let { song ->
                     PersistedSongInfo(
                         rid = song.rid,
@@ -209,7 +225,10 @@ object PlaybackRepository {
                         downurl = song.downurl.toList()
                     )
                 }
-            },
+            }.also { cachedPersistedSongs = it }
+        }
+        val snapshot = PlaybackSnapshot(
+            songs = songs,
             currentIndex = if (mediaItemCount == 0) 0 else currentIndex.coerceIn(0, mediaItemCount - 1),
             position = if (mediaItemCount == 0) 0L else player.currentPosition.coerceAtLeast(0L),
             repeatMode = player.repeatMode,
@@ -243,7 +262,7 @@ object PlaybackRepository {
         player.setMediaItems(mediaItems, currentIndex, snapshot.position.coerceAtLeast(0L))
         // 播放地址是临时的，恢复队列时先不 prepare，等用户真正播放时再解析。
         player.pause()
-        persistSnapshot(player)
+        persistSnapshot(player, refreshSongs = true)
     }
 
     private fun MediaItem.toPlaylistItemInfo(): PlayListItemInfo? {
@@ -428,6 +447,11 @@ object PlaybackRepository {
         }
     }
 }
+
+data class PlaybackQueueState(
+    val currentPlayInfo: PlayListItemInfo? = null,
+    val playlist: List<PlayListItemInfo> = emptyList()
+)
 
 data class PlaybackState(
     val currentPlayInfo: PlayListItemInfo? = null,

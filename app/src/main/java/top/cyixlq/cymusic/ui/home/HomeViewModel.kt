@@ -3,11 +3,13 @@ package top.cyixlq.cymusic.ui.home
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
@@ -68,7 +70,7 @@ class HomeViewModel : ViewModel() {
                 PreferenceManager.putLong("hot_songs_update", currentUpTime)
                 PreferenceManager.putString("hot_songs_json", GsonUtil.toJson(response.data))
                 emit(response.data)
-            }.onStart {
+            }.flowOn(Dispatchers.IO).onStart {
                 _isHotSongsLoading.value = true
             }.onCompletion {
                 _isHotSongsLoading.value = false
@@ -105,7 +107,7 @@ class HomeViewModel : ViewModel() {
                 PreferenceManager.putLong("new_songs_update", currentUpTime)
                 PreferenceManager.putString("new_songs_json", GsonUtil.toJson(response.data))
                 emit(response.data)
-            }.onStart {
+            }.flowOn(Dispatchers.IO).onStart {
                 _isNewSongsLoading.value = true
             }.onCompletion {
                 _isNewSongsLoading.value = false

@@ -35,11 +35,11 @@ fun PlayListSheet(
     isExpand: Boolean,
     onDismissRequest: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    val playbackState by PlaybackRepository.state.collectAsStateWithLifecycle()
-    val currentPlayInfo = playbackState.currentPlayInfo
-    val playList = playbackState.playlist
     if (isExpand) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+        val queueState by PlaybackRepository.queueState.collectAsStateWithLifecycle()
+        val currentPlayInfo = queueState.currentPlayInfo
+        val playList = queueState.playlist
         ModalBottomSheet(
             modifier = Modifier.fillMaxSize(),
             sheetState = sheetState,
