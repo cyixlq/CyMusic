@@ -7,19 +7,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import top.cyixlq.cymusic.ui.widget.RefreshSongList
 
 @Composable
 fun NewSongsPage(
     modifier: Modifier = Modifier,
     homeViewModel: HomeViewModel
 ) {
-    val isRefreshing by homeViewModel.isLoading.collectAsStateWithLifecycle()
+    val isLoading by homeViewModel.isNewSongsLoading.collectAsStateWithLifecycle()
+    val error by homeViewModel.newSongsError.collectAsStateWithLifecycle()
     val newSongs by homeViewModel.newSongs.collectAsStateWithLifecycle()
-    RefreshSongList(
+
+    HomeSongFeed(
         modifier = modifier.fillMaxSize().padding(horizontal = 12.dp),
-        isRefreshing = isRefreshing,
-        songList = newSongs,
-        onRefresh = { homeViewModel.getNewSongs(isRefresh = true) },
+        songs = newSongs,
+        isLoading = isLoading,
+        error = error,
+        onRefresh = { homeViewModel.getNewSongs(isRefresh = true) }
     )
 }

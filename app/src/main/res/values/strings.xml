@@ -35,4 +35,17 @@
     <string name="target_this_row">定位到此行</string>
     <string name="collapse">收起</string>
     <string name="expand">展开</string>
+    <string name="home_new_songs_title">最新收录</string>
+    <string name="home_new_songs_description">看看最近收录的歌曲</string>
+    <string name="home_hot_songs_title">热门歌曲</string>
+    <string name="home_hot_songs_description">按热度浏览歌曲</string>
+    <string name="home_loading_songs">正在加载歌曲…</string>
+    <string name="home_no_songs">暂无歌曲</string>
+    <string name="home_load_failed">歌曲加载失败</string>
+    <string name="home_retry">重试</string>
+    <string name="play_next">下一首播放</string>
+    <string name="added_to_next">已添加到下一首</string>
+    <string name="download_flac">FLAC下载</string>
+    <string name="download_mp3">MP3下载</string>
+    <string name="more_options_for_song">%1$s 的更多操作</string>
 </resources>

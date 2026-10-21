@@ -21,14 +21,20 @@ import top.cyixlq.cymusic.utils.PreferenceManager
 
 class HomeViewModel : ViewModel() {
 
-    private val _isLoading = MutableStateFlow(false)
-    val isLoading = _isLoading.asStateFlow()
+    private val _isHotSongsLoading = MutableStateFlow(false)
+    val isHotSongsLoading = _isHotSongsLoading.asStateFlow()
 
-    private val _error: MutableStateFlow<ResponseError?> = MutableStateFlow(null)
-    val error = _error.asStateFlow()
+    private val _hotSongsError = MutableStateFlow<Throwable?>(null)
+    val hotSongsError = _hotSongsError.asStateFlow()
 
     private val _hotSongs = MutableStateFlow(emptyList<SongInfo>())
     val hotSongs = _hotSongs.asStateFlow()
+
+    private val _isNewSongsLoading = MutableStateFlow(false)
+    val isNewSongsLoading = _isNewSongsLoading.asStateFlow()
+
+    private val _newSongsError = MutableStateFlow<Throwable?>(null)
+    val newSongsError = _newSongsError.asStateFlow()
 
     private val _newSongs = MutableStateFlow(emptyList<SongInfo>())
     val newSongs = _newSongs.asStateFlow()
@@ -63,13 +69,14 @@ class HomeViewModel : ViewModel() {
                 PreferenceManager.putString("hot_songs_json", GsonUtil.toJson(response.data))
                 emit(response.data)
             }.onStart {
-                _isLoading.value = true
+                _isHotSongsLoading.value = true
             }.onCompletion {
-                _isLoading.value = false
-            }.catch {
-                _error.value = it as? ResponseError
+                _isHotSongsLoading.value = false
+            }.catch { error ->
+                _hotSongsError.value = error
             }.collectLatest {
                 _hotSongs.value = it
+                _hotSongsError.value = null
             }
         }
     }
@@ -99,13 +106,14 @@ class HomeViewModel : ViewModel() {
                 PreferenceManager.putString("new_songs_json", GsonUtil.toJson(response.data))
                 emit(response.data)
             }.onStart {
-                _isLoading.value = true
+                _isNewSongsLoading.value = true
             }.onCompletion {
-                _isLoading.value = false
-            }.catch {
-                _error.value = it as? ResponseError
+                _isNewSongsLoading.value = false
+            }.catch { error ->
+                _newSongsError.value = error
             }.collectLatest {
                 _newSongs.value = it
+                _newSongsError.value = null
             }
         }
     }

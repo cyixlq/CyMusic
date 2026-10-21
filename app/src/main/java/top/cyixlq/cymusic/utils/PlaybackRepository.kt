@@ -336,6 +336,23 @@ object PlaybackRepository {
         }
     }
 
+    fun playNext(songInfo: SongInfo) {
+        val mediaItem = buildMediaItem(songInfo)
+        dispatch { player ->
+            val wasEmpty = player.mediaItemCount == 0
+            val insertIndex = if (wasEmpty) {
+                0
+            } else {
+                (player.currentMediaItemIndex + 1).coerceAtLeast(0)
+            }
+            player.addMediaItem(insertIndex, mediaItem)
+            if (wasEmpty) {
+                player.prepare()
+                player.play()
+            }
+        }
+    }
+
     fun replaceSong(index: Int) {
         dispatch { player ->
             if (index in 0 until player.mediaItemCount) player.seekTo(index, 0L)

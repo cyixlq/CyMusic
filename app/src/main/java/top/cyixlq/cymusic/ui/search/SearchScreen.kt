@@ -1,6 +1,5 @@
 package top.cyixlq.cymusic.ui.search
 
-import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -32,7 +30,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.ui.widget.PlayerCard
-import top.cyixlq.cymusic.ui.widget.RefreshSongList
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalCoroutinesApi::class)
 @Composable
@@ -96,7 +93,7 @@ fun SearchScreen() {
             PlayerCard(modifier = Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets))
         }
     ) { innerPadding ->
-        RefreshSongList(
+        SearchSongResults(
             modifier = Modifier.fillMaxSize().padding(
                 top = innerPadding.calculateTopPadding(),
                 bottom = innerPadding.calculateBottomPadding(),
@@ -104,17 +101,11 @@ fun SearchScreen() {
                 end = innerPadding.calculateRightPadding(LayoutDirection.Ltr) + 12.dp
             ),
             isRefreshing = isRefreshing,
-            songList = searchResult,
+            songs = searchResult,
+            hasError = error != null,
             onRefresh = {
                 searchViewModel.searchSong()
             }
-        ) {
-            if (error != null || searchResult.isEmpty()) {
-                Text(
-                    text = stringResource(if (error != null) R.string.search_error else R.string.no_result),
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            }
-        }
+        )
     }
 }

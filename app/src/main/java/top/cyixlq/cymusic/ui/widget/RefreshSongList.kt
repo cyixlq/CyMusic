@@ -31,53 +31,92 @@ fun RefreshSongList(
     isRefreshing: Boolean,
     songList: List<SongInfo>,
     onRefresh: () -> Unit,
+    headerContent: (@Composable () -> Unit)? = null,
+    actionsContent: (@Composable (onPlayAll: () -> Unit, onAddToPlaylist: () -> Unit) -> Unit)? = null,
+    featuredContent: (@Composable (SongInfo) -> Unit)? = null,
+    songContent: (@Composable (SongInfo, () -> Unit) -> Unit)? = null,
+    emptyContent: (@Composable () -> Unit)? = null,
     content: (@Composable BoxScope.() -> Unit)? = null
 ) {
+    val hasFeaturedSong = featuredContent != null && songList.isNotEmpty()
+    val firstSongIndex = if (hasFeaturedSong) 1 else 0
+    val onPlayAll = { PlaybackRepository.playSongs(songList) }
+    val onAddToPlaylist = {
+        PlaybackRepository.addSongs(songList)
+        R.string.added_to_play_list.getString().toastShort()
+    }
+
     PullToRefreshBox(
         modifier = modifier,
         isRefreshing = isRefreshing,
         onRefresh = onRefresh
     ) {
         LazyColumn(Modifier.fillMaxSize()) {
-            items(
-                count = if (songList.isEmpty()) 0 else songList.size + 1,
-                key = {
-                    if (it == 0) "0" else songList[it - 1].rid
-                },
-                contentType = {
-                    if (it == 0) "0" else "1"
+            headerContent?.let { collectionHeader ->
+                item(key = "collection_header") {
+                    collectionHeader()
                 }
-            ) {
-                if (it == 0) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = {
-                                PlaybackRepository.playSongs(songList)
-                            }
-                        ) {
-                            Text(text = stringResource(R.string.play_all))
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        IconButton(
-                            modifier = Modifier.size(30.dp).align(Alignment.CenterVertically),
-                            onClick = {
-                                PlaybackRepository.addSongs(songList)
-                                R.string.added_to_play_list.getString().toastShort()
-                            }
-                        ) {
-                            Icon(
-                                modifier = Modifier.size(30.dp),
-                                painter = painterResource(R.drawable.outline_playlist_add_24),
-                                contentDescription = stringResource(R.string.add_to_play_list)
-                            )
-                        }
-                    }
-                } else {
-                    SongCard(modifier = Modifier.fillMaxWidth(), songList[it - 1]) {
-                        PlaybackRepository.playSong(songList[it - 1])
+            }
+
+            if (songList.isEmpty()) {
+                emptyContent?.let { emptyState ->
+                    item(key = "empty_state") {
+                        emptyState()
                     }
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+            } else {
+                actionsContent?.let { customActions ->
+                    item(key = "collection_actions") {
+                        customActions(onPlayAll, onAddToPlaylist)
+                    }
+                }
+
+                if (hasFeaturedSong) {
+                    val featuredSong = songList.first()
+                    item(key = "featured_${featuredSong.rid}") {
+                        featuredContent(featuredSong)
+                    }
+                }
+
+                if (actionsContent == null) {
+                    item(key = "collection_actions") {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = onPlayAll) {
+                                Text(text = stringResource(R.string.play_all))
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            IconButton(
+                                modifier = Modifier.size(30.dp).align(Alignment.CenterVertically),
+                                onClick = onAddToPlaylist
+                            ) {
+                                Icon(
+                                    modifier = Modifier.size(30.dp),
+                                    painter = painterResource(R.drawable.outline_playlist_add_24),
+                                    contentDescription = stringResource(R.string.add_to_play_list)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                items(
+                    count = songList.size - firstSongIndex,
+                    key = { index -> songList[index + firstSongIndex].rid },
+                    contentType = { "song" }
+                ) { index ->
+                    val song = songList[index + firstSongIndex]
+                    val onSongClick = { PlaybackRepository.playSong(song) }
+                    if (songContent != null) {
+                        songContent(song, onSongClick)
+                    } else {
+                        SongCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            songInfo = song,
+                            onClick = onSongClick
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
             }
         }
         if (content != null) {

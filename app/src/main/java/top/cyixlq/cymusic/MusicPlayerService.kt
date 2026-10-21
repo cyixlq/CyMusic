@@ -7,6 +7,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
@@ -17,9 +18,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import java.util.Random
 import kotlinx.coroutines.runBlocking
 import top.cyixlq.cymusic.model.BASE_URL
 import top.cyixlq.cymusic.model.CODE_OK
@@ -71,14 +74,42 @@ class MusicPlayerService : MediaSessionService() {
                 }
             }
         }
-        val player = ExoPlayer.Builder(this)
+        val exoPlayer = ExoPlayer.Builder(this)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(this)
                     .setDataSourceFactory(dataSourceFactory)
                     .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
             )
             .build()
-        val forwardingPlayer = object : ForwardingPlayer(player) {
+        val forwardingPlayer = object : ForwardingPlayer(exoPlayer) {
+            override fun addMediaItem(index: Int, mediaItem: MediaItem) {
+                val currentIndex = exoPlayer.currentMediaItemIndex
+                super.addMediaItem(index, mediaItem)
+                prioritizeInsertedItem(currentIndex, index)
+            }
+
+            override fun addMediaItems(index: Int, mediaItems: List<MediaItem>) {
+                val currentIndex = exoPlayer.currentMediaItemIndex
+                super.addMediaItems(index, mediaItems)
+                if (mediaItems.isNotEmpty()) {
+                    prioritizeInsertedItem(currentIndex, index)
+                }
+            }
+
+            private fun prioritizeInsertedItem(currentIndex: Int, insertIndex: Int) {
+                if (
+                    exoPlayer.shuffleModeEnabled &&
+                    currentIndex != C.INDEX_UNSET &&
+                    insertIndex == currentIndex + 1
+                ) {
+                    this@MusicPlayerService.prioritizeNextInShuffleOrder(
+                        exoPlayer = exoPlayer,
+                        currentIndex = currentIndex,
+                        nextIndex = insertIndex
+                    )
+                }
+            }
+
             override fun seekToPrevious() {
                 // 强制调用跳转到上一个媒体项，忽略 3 秒规则
                 if (hasPreviousMediaItem()) {
@@ -92,7 +123,7 @@ class MusicPlayerService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .setUsage(C.USAGE_MEDIA)
             .build()
-        player.setAudioAttributes(audioAttributes, true)
+        exoPlayer.setAudioAttributes(audioAttributes, true)
 
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             // 如果需要，可以添加 flags 确保 Activity 启动行为符合预期
@@ -109,6 +140,42 @@ class MusicPlayerService : MediaSessionService() {
             .build()
         this.player = forwardingPlayer
         setupMediaNotificationProvider()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun prioritizeNextInShuffleOrder(
+        exoPlayer: ExoPlayer,
+        currentIndex: Int,
+        nextIndex: Int
+    ) {
+        val timeline = exoPlayer.currentTimeline
+        if (timeline.windowCount <= 1) return
+
+        val shuffledIndices = ArrayList<Int>(timeline.windowCount)
+        var windowIndex = timeline.getFirstWindowIndex(true)
+        while (windowIndex != C.INDEX_UNSET) {
+            shuffledIndices.add(windowIndex)
+            windowIndex = timeline.getNextWindowIndex(
+                windowIndex,
+                Player.REPEAT_MODE_OFF,
+                true
+            )
+        }
+        if (shuffledIndices.size != timeline.windowCount) return
+
+        val updatedOrder = moveNextIndexAfterCurrent(
+            shuffledIndices = shuffledIndices,
+            currentIndex = currentIndex,
+            nextIndex = nextIndex
+        )
+        if (updatedOrder != shuffledIndices) {
+            exoPlayer.setShuffleOrder(
+                ShuffleOrder.DefaultShuffleOrder(
+                    updatedOrder.toIntArray(),
+                    Random().nextLong()
+                )
+            )
+        }
     }
 
     private fun getMusicPlayUrl(rid: String): String {
@@ -154,4 +221,27 @@ class MusicPlayerService : MediaSessionService() {
         }
         super.onDestroy()
     }
+}
+
+internal fun moveNextIndexAfterCurrent(
+    shuffledIndices: List<Int>,
+    currentIndex: Int,
+    nextIndex: Int
+): List<Int> {
+    val currentPosition = shuffledIndices.indexOf(currentIndex)
+    val nextPosition = shuffledIndices.indexOf(nextIndex)
+    if (
+        currentIndex == nextIndex ||
+        currentPosition == -1 ||
+        nextPosition == -1 ||
+        nextPosition == currentPosition + 1
+    ) {
+        return shuffledIndices
+    }
+
+    val updatedOrder = shuffledIndices.toMutableList().apply {
+        removeAt(nextPosition)
+        add(indexOf(currentIndex) + 1, nextIndex)
+    }
+    return updatedOrder
 }

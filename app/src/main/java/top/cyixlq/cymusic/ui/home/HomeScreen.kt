@@ -10,6 +10,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,10 +48,7 @@ fun HomeScreen(
             TopAppBar(
                 modifier = modifier.fillMaxWidth(),
                 title = {
-                    Text(
-                        if (pagerState.currentPage == 0) stringResource(R.string.new_songs)
-                        else stringResource(R.string.hot_songs)
-                    )
+                    HomeToolbarTitle(isNewSongsPage = pagerState.currentPage == 0)
                 },
                 actions = {
                     IconButton(
@@ -115,5 +114,29 @@ fun HomeScreen(
                 1 -> HotSongsPage(homeViewModel = viewModel)
             }
         }
+    }
+}
+
+@Composable
+internal fun HomeToolbarTitle(isNewSongsPage: Boolean) {
+    Column {
+        Text(
+            text = stringResource(
+                if (isNewSongsPage) R.string.home_new_songs_title
+                else R.string.home_hot_songs_title
+            ),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Text(
+            text = stringResource(
+                if (isNewSongsPage) R.string.home_new_songs_description
+                else R.string.home_hot_songs_description
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
     }
 }
