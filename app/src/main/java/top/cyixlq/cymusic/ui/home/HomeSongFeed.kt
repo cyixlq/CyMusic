@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,7 +48,8 @@ fun HomeSongFeed(
     songs: List<SongInfo>,
     isLoading: Boolean,
     error: Throwable?,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues()
 ) {
     val fallbackErrorMessage = stringResource(R.string.home_load_failed)
     val errorMessage = error?.let {
@@ -61,6 +63,7 @@ fun HomeSongFeed(
         isRefreshing = isLoading && songs.isNotEmpty(),
         songList = songs,
         onRefresh = onRefresh,
+        contentPadding = contentPadding,
         headerContent = {
             if (errorMessage != null && songs.isNotEmpty()) {
                 RefreshErrorNotice(errorMessage = errorMessage, onRetry = onRefresh)

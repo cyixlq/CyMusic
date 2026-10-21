@@ -76,6 +76,7 @@ dependencies {
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
     implementation(libs.androidx.palette)
+    implementation(libs.backdrop)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.exoplayer)
     testImplementation(libs.junit)

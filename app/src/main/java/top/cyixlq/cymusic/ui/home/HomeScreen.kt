@@ -2,6 +2,7 @@ package top.cyixlq.cymusic.ui.home
 
 import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,8 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.navgation.LocalNavController
@@ -41,6 +45,11 @@ fun HomeScreen(
     val viewModel = viewModel(HomeViewModel::class.java)
     val pagerState = rememberPagerState(pageCount = { 2 })
     val scope = rememberCoroutineScope()
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val backdrop = rememberLayerBackdrop {
+        drawRect(backgroundColor)
+        drawContent()
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -66,7 +75,7 @@ fun HomeScreen(
         },
         bottomBar = {
             Column {
-                PlayerCard()
+                PlayerCard(backdrop = backdrop)
                 NavigationBar(
                     modifier = modifier.fillMaxWidth(),
                 ) {
@@ -104,14 +113,28 @@ fun HomeScreen(
             }
         }
     ) { innerPadding ->
+        val contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding())
         HorizontalPager(
             state = pagerState,
             key = { it },
-            modifier = modifier.fillMaxSize().padding(innerPadding)
+            modifier = modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+                .padding(
+                    top = innerPadding.calculateTopPadding(),
+                    start = innerPadding.calculateLeftPadding(LayoutDirection.Ltr),
+                    end = innerPadding.calculateRightPadding(LayoutDirection.Ltr)
+                )
         ) {
             when (it) {
-                0 -> NewSongsPage(homeViewModel = viewModel)
-                1 -> HotSongsPage(homeViewModel = viewModel)
+                0 -> NewSongsPage(
+                    homeViewModel = viewModel,
+                    contentPadding = contentPadding
+                )
+                1 -> HotSongsPage(
+                    homeViewModel = viewModel,
+                    contentPadding = contentPadding
+                )
             }
         }
     }

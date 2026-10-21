@@ -1,5 +1,6 @@
 package top.cyixlq.cymusic.ui.search
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
@@ -26,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.navgation.LocalNavController
@@ -43,9 +47,14 @@ fun SearchScreen() {
     val error by searchViewModel.error.collectAsStateWithLifecycle()
 
     val keyboardController = LocalSoftwareKeyboardController.current
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val backdrop = rememberLayerBackdrop {
+        drawRect(backgroundColor)
+        drawContent()
+    }
 
     Scaffold(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
                 title = {
@@ -90,22 +99,28 @@ fun SearchScreen() {
             )
         },
         bottomBar = {
-            PlayerCard(modifier = Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets))
+            PlayerCard(
+                backdrop = backdrop,
+                modifier = Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
+            )
         }
     ) { innerPadding ->
         SearchSongResults(
-            modifier = Modifier.fillMaxSize().padding(
-                top = innerPadding.calculateTopPadding(),
-                bottom = innerPadding.calculateBottomPadding(),
-                start = innerPadding.calculateLeftPadding(LayoutDirection.Ltr) + 12.dp,
-                end = innerPadding.calculateRightPadding(LayoutDirection.Ltr) + 12.dp
-            ),
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+                .padding(
+                    top = innerPadding.calculateTopPadding(),
+                    start = innerPadding.calculateLeftPadding(LayoutDirection.Ltr) + 12.dp,
+                    end = innerPadding.calculateRightPadding(LayoutDirection.Ltr) + 12.dp
+                ),
             isRefreshing = isRefreshing,
             songs = searchResult,
             hasError = error != null,
             onRefresh = {
                 searchViewModel.searchSong()
-            }
+            },
+            contentPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding())
         )
     }
 }

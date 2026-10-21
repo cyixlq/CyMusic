@@ -1,6 +1,7 @@
 package top.cyixlq.cymusic.ui.widget
 
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +37,8 @@ fun RefreshSongList(
     featuredContent: (@Composable (SongInfo) -> Unit)? = null,
     songContent: (@Composable (SongInfo, () -> Unit) -> Unit)? = null,
     emptyContent: (@Composable () -> Unit)? = null,
-    content: (@Composable BoxScope.() -> Unit)? = null
+    content: (@Composable BoxScope.() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues()
 ) {
     val hasFeaturedSong = featuredContent != null && songList.isNotEmpty()
     val firstSongIndex = if (hasFeaturedSong) 1 else 0
@@ -51,7 +53,10 @@ fun RefreshSongList(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh
     ) {
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding
+        ) {
             headerContent?.let { collectionHeader ->
                 item(key = "collection_header") {
                     collectionHeader()
@@ -115,7 +120,7 @@ fun RefreshSongList(
                             onClick = onSongClick
                         )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                 }
             }
         }

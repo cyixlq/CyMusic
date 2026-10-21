@@ -1,6 +1,7 @@
 package top.cyixlq.cymusic.ui.search
 
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,13 +19,15 @@ internal fun SearchSongResults(
     isRefreshing: Boolean,
     songs: List<SongInfo>,
     hasError: Boolean,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues()
 ) {
     RefreshSongList(
         modifier = modifier,
         isRefreshing = isRefreshing,
         songList = songs,
         onRefresh = onRefresh,
+        contentPadding = contentPadding,
         actionsContent = { onPlayAll, onAddToPlaylist ->
             SongCollectionActions(
                 onPlayAll = onPlayAll,
