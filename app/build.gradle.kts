@@ -1,5 +1,6 @@
-import com.android.build.api.artifact.SingleArtifact
-import org.gradle.api.tasks.Copy
+import com.android.build.gradle.AppExtension
+import com.android.build.gradle.api.ApkVariantOutput
+import org.gradle.api.Action
 
 plugins {
     alias(libs.plugins.android.application)
@@ -63,22 +64,14 @@ android {
     }
 }
 
-androidComponents {
-    onVariants { variant ->
-        val variantSuffix = variant.name.replaceFirstChar { it.uppercase() }
-        val apkFileName =
-            "Cy音乐助手_${variant.outputs.first().versionName.get()}_${variant.buildType}.apk"
-        val copyNamedApk = tasks.register<Copy>("copy${variantSuffix}NamedApk") {
-            from(variant.artifacts.get(SingleArtifact.APK)) {
-                include("*.apk")
-                rename { apkFileName }
-            }
-            into(layout.buildDirectory.dir("outputs/named-apk/${variant.name}"))
-        }
-        tasks.matching { it.name == "assemble$variantSuffix" }.configureEach {
-            finalizedBy(copyNamedApk)
-        }
-    }
+extensions.configure<AppExtension>("android") {
+    applicationVariants.all(Action {
+        val variant = this
+        outputs.all(Action {
+            (this as ApkVariantOutput).outputFileName =
+                "Cy音乐助手_${variant.versionName}_${variant.buildType.name}.apk"
+        })
+    })
 }
 
 dependencies {
