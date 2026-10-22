@@ -23,6 +23,7 @@ import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import java.util.Random
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.runBlocking
 import top.cyixlq.cymusic.model.BASE_URL
 import top.cyixlq.cymusic.model.CODE_OK
@@ -31,16 +32,19 @@ import top.cyixlq.cymusic.model.PLATFORM
 import top.cyixlq.cymusic.model.UA
 import top.cyixlq.cymusic.model.USER_AGENT
 import top.cyixlq.cymusic.model.network.ApiManager
+import top.cyixlq.cymusic.utils.CLog
 import top.cyixlq.cymusic.utils.PlaybackRepository
 
 class MusicPlayerService : MediaSessionService() {
 
     companion object {
+        private const val TAG = "MusicPlayerService"
         private const val PLAYBACK_NOTIFICATION_ID = 1
     }
 
     private var mediaSession: MediaSession? = null
     private var player: Player? = null
+    private val resolvedPlayUrlByRid = ConcurrentHashMap<String, String>()
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -57,21 +61,39 @@ class MusicPlayerService : MediaSessionService() {
         val dataSourceFactory = ResolvingDataSource.Factory(httpDataSource, object : ResolvingDataSource.Resolver {
             override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
                 val rid = dataSpec.uri.toString()
-                val playUri = getMusicPlayUrl(rid).toUri()
+                CLog.d(
+                    TAG,
+                    "resolveDataSpec: rid=$rid, position=${dataSpec.position}, length=${dataSpec.length}"
+                )
+                val playUri = getCachedMusicPlayUrl(rid).toUri()
+                CLog.d(TAG, "resolved DataSpec: rid=$rid, position=${dataSpec.position}, host=${playUri.host}")
                 return dataSpec.withUri(playUri)
             }
         })
         val loadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy() {
             override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-                val isGoneResponse = generateSequence(loadErrorInfo.exception as Throwable?) { it.cause }
+                val goneResponseException = generateSequence(loadErrorInfo.exception as Throwable?) { it.cause }
                     .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
-                    .any { it.responseCode == 410 }
-                // 410 表示临时播放地址已失效；重试会再次通过 Resolver 获取新地址。
-                return if (isGoneResponse && loadErrorInfo.errorCount == 1) {
-                    0L
-                } else {
-                    super.getRetryDelayMsFor(loadErrorInfo)
+                    .firstOrNull { it.responseCode == 410 }
+                if (goneResponseException != null) {
+                    val failedUri = goneResponseException.dataSpec.uri.toString()
+                    val failedHost = goneResponseException.dataSpec.uri.host
+                    val invalidatedRids = invalidateCachedPlayUrls(failedUri)
+                    return if (loadErrorInfo.errorCount == 1) {
+                        CLog.w(
+                            TAG,
+                            "Playback HTTP 410: host=$failedHost, invalidatedRids=${invalidatedRids.joinToString().ifEmpty { "none" }}; retrying once"
+                        )
+                        0L
+                    } else {
+                        CLog.e(
+                            TAG,
+                            "Playback HTTP 410 persists after URL refresh: host=$failedHost, rid=${invalidatedRids.joinToString().ifEmpty { "unknown" }}; stop retrying"
+                        )
+                        C.TIME_UNSET
+                    }
                 }
+                return super.getRetryDelayMsFor(loadErrorInfo)
             }
         }
         val exoPlayer = ExoPlayer.Builder(this)
@@ -178,16 +200,64 @@ class MusicPlayerService : MediaSessionService() {
         }
     }
 
+    private fun invalidateCachedPlayUrls(failedUri: String): List<String> {
+        val matchingRids = resolvedPlayUrlByRid.entries
+            .filter { it.key == failedUri || it.value == failedUri }
+            .map { it.key }
+        val ridsToRemove = when {
+            matchingRids.isNotEmpty() -> matchingRids
+            resolvedPlayUrlByRid.size == 1 -> resolvedPlayUrlByRid.keys.toList()
+            else -> emptyList()
+        }
+        ridsToRemove.forEach { rid -> resolvedPlayUrlByRid.remove(rid) }
+        if (ridsToRemove.isEmpty()) {
+            CLog.w(
+                TAG,
+                "Could not match HTTP 410 URL to cached rid: host=${failedUri.toUri().host}, cachedCount=${resolvedPlayUrlByRid.size}"
+            )
+        }
+        return ridsToRemove
+    }
+
+    private fun getCachedMusicPlayUrl(rid: String): String {
+        resolvedPlayUrlByRid[rid]?.let {
+            CLog.d(TAG, "play URL cache hit: rid=$rid")
+            return it
+        }
+
+        var resolvedByThisCall = false
+        val playUrl = resolvedPlayUrlByRid.computeIfAbsent(rid) { key ->
+            resolvedByThisCall = true
+            CLog.d(TAG, "play URL cache miss: rid=$key")
+            getMusicPlayUrl(key)
+        }
+        if (!resolvedByThisCall) {
+            CLog.d(TAG, "play URL cache populated by another resolver: rid=$rid")
+        }
+        if (playUrl.isBlank()) {
+            resolvedPlayUrlByRid.remove(rid, playUrl)
+        }
+        return playUrl
+    }
+
     private fun getMusicPlayUrl(rid: String): String {
+        CLog.d(TAG, "getSongPlayInfo request: rid=$rid")
         return runBlocking {
             try {
                 val response = ApiManager.getApiService().getSongPlayInfo(rid)
                 if (response.code == CODE_OK && response.data != null) {
                     PlaybackRepository.addLrc(rid, response.data.lrc)
-                    return@runBlocking response.data.url
+                    val playUrl = response.data.url
+                    CLog.d(TAG, "getSongPlayInfo success: rid=$rid, host=${playUrl.toUri().host}")
+                    return@runBlocking playUrl
                 }
+                CLog.w(
+                    TAG,
+                    "getSongPlayInfo rejected: rid=$rid, code=${response.code}, hasData=${response.data != null}"
+                )
                 return@runBlocking ""
-            } catch (_: Exception) {
+            } catch (exception: Exception) {
+                CLog.e(TAG, "getSongPlayInfo failed: rid=$rid", exception)
                 return@runBlocking ""
             }
         }
@@ -214,6 +284,7 @@ class MusicPlayerService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        resolvedPlayUrlByRid.clear()
         mediaSession?.run {
             player.release()
             release()

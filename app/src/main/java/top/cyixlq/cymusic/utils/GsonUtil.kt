@@ -1,6 +1,5 @@
 package top.cyixlq.cymusic.utils
 
-import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 
@@ -25,7 +24,7 @@ object GsonUtil {
             val token = object : TypeToken<T>(){}.type
             getGson().fromJson(json, token)
         } catch (e: Exception) {
-            Log.e("CYTAG", "fromJsonByToken error: ", e)
+            CLog.e("CYTAG", "fromJsonByToken error: ", e)
             null
         }
     }

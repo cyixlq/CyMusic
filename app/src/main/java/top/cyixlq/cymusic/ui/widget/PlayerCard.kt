@@ -205,14 +205,14 @@ private fun PlayerCardContent(
                 effects = {
                     if (supportsBackdropBlur) {
                         vibrancy()
-                        blur(2f.dp.toPx())
+                        blur(4f.dp.toPx())
                     }
                     if (supportsLensRefraction) {
                         lens(
                             14f.dp.toPx(),
                             30f.dp.toPx(),
                             depthEffect = true,
-                            chromaticAberration = true
+                            chromaticAberration = false
                         )
                     }
                 },
@@ -254,7 +254,7 @@ private fun PlayerCardContent(
                 .weight(1f)) {
                 Text(
                     text = songInfo.name,
-                    fontSize = 14.sp,
+                    fontSize = 16.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

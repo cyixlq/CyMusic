@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -66,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -536,9 +538,11 @@ internal fun ExpandedPlaybackControls(
         )
         Text(
             text = "${Utils.formatMusicTime(position)}/${Utils.formatMusicTime(duration)}",
+            modifier = Modifier.width(120.dp),
             color = Color.White.copy(alpha = 0.75f),
             fontSize = 16.sp,
-            maxLines = 1
+            maxLines = 1,
+            textAlign = TextAlign.Center
         )
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             PlayModeToggleButton(

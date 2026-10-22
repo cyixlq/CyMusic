@@ -1,3 +1,6 @@
+import com.android.build.api.artifact.SingleArtifact
+import org.gradle.api.tasks.Copy
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -15,8 +18,8 @@ android {
         applicationId = "top.cyixlq.cymusic"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10002
-        versionName = "1.0.0.2"
+        versionCode = 11000
+        versionName = "1.1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -30,10 +33,12 @@ android {
     }
     buildTypes {
         debug {
+            buildConfigField("boolean", "CLOG_ENABLED", "true")
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")
         }
         release {
+            buildConfigField("boolean", "CLOG_ENABLED", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -49,10 +54,29 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val variantSuffix = variant.name.replaceFirstChar { it.uppercase() }
+        val apkFileName =
+            "Cy音乐助手_${variant.outputs.first().versionName.get()}_${variant.buildType}.apk"
+        val copyNamedApk = tasks.register<Copy>("copy${variantSuffix}NamedApk") {
+            from(variant.artifacts.get(SingleArtifact.APK)) {
+                include("*.apk")
+                rename { apkFileName }
+            }
+            into(layout.buildDirectory.dir("outputs/named-apk/${variant.name}"))
+        }
+        tasks.matching { it.name == "assemble$variantSuffix" }.configureEach {
+            finalizedBy(copyNamedApk)
         }
     }
 }
@@ -73,6 +97,7 @@ dependencies {
     implementation(libs.androidx.media)
     implementation(libs.retrofit2)
     implementation(libs.retrofit2.converter.gson)
+    implementation(libs.okhttp.logging.interceptor)
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
     implementation(libs.androidx.palette)

@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
 import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -107,7 +106,7 @@ object PlaybackRepository {
                 .setListener(controllerListener)
                 .buildAsync()
         } catch (exception: Exception) {
-            Log.e(TAG, "Unable to connect to playback service", exception)
+            CLog.e(TAG, "Unable to connect to playback service", exception)
             return
         }
         controllerFuture = future
@@ -125,7 +124,7 @@ object PlaybackRepository {
                         pendingCommands.removeFirst().invoke(controller)
                     }
                 } catch (exception: Exception) {
-                    Log.e(TAG, "Playback service connection failed", exception)
+                    CLog.e(TAG, "Playback service connection failed", exception)
                     controllerFuture = null
                     pendingCommands.clear()
                 }
@@ -259,8 +258,14 @@ object PlaybackRepository {
 
         val mediaItems = snapshot.songs.map { buildMediaItem(it.toSongInfo()) }
         val currentIndex = snapshot.currentIndex.coerceIn(0, mediaItems.lastIndex)
+        CLog.d(
+            TAG,
+            "restoreSnapshot: rid=${snapshot.songs[currentIndex].rid}, positionMs=${snapshot.position}, preparePaused=true"
+        )
         player.setMediaItems(mediaItems, currentIndex, snapshot.position.coerceAtLeast(0L))
-        // 播放地址是临时的，恢复队列时先不 prepare，等用户真正播放时再解析。
+        player.pause()
+        // 恢复后预加载当前歌曲以获取时长，但保持暂停，不自动播放。
+        player.prepare()
         player.pause()
         persistSnapshot(player, refreshSongs = true)
     }
@@ -405,7 +410,10 @@ object PlaybackRepository {
     }
 
     fun seekTo(position: Long) {
-        dispatch { player -> player.seekTo(position.coerceAtLeast(0L)) }
+        val targetPosition = position.coerceAtLeast(0L)
+        val rid = state.value.currentPlayInfo?.rid ?: "unknown"
+        CLog.d(TAG, "seekTo requested: rid=$rid, positionMs=$targetPosition")
+        dispatch { player -> player.seekTo(targetPosition) }
     }
 
     fun skipToPrevious() {
