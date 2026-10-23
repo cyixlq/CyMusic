@@ -279,6 +279,7 @@ class MusicPlayerService : MediaSessionService() {
 
     @OptIn(UnstableApi::class)
     override fun onTaskRemoved(rootIntent: Intent?) {
+        mediaSession?.player?.let { PlaybackRepository.persistBeforeServiceStops(it) }
         super.onTaskRemoved(rootIntent)
         pauseAllPlayersAndStopSelf()
     }
@@ -286,6 +287,7 @@ class MusicPlayerService : MediaSessionService() {
     override fun onDestroy() {
         resolvedPlayUrlByRid.clear()
         mediaSession?.run {
+            PlaybackRepository.persistBeforeServiceStops(player)
             player.release()
             release()
             mediaSession = null

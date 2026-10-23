@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.annotation.Keep
 import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -17,6 +18,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import com.google.gson.annotations.SerializedName
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -97,6 +99,10 @@ object PlaybackRepository {
         connectIfNeeded()
     }
 
+    fun persistBeforeServiceStops(player: Player) {
+        persistSnapshot(player, refreshSongs = true, commitImmediately = true)
+    }
+
     private fun connectIfNeeded() {
         if (mediaController != null || controllerFuture != null) return
         val context = appContext ?: return
@@ -147,9 +153,12 @@ object PlaybackRepository {
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             syncState(player)
+            val timelineChanged = events.contains(Player.EVENT_TIMELINE_CHANGED)
             persistSnapshot(
                 player,
-                refreshSongs = events.contains(Player.EVENT_TIMELINE_CHANGED)
+                refreshSongs = timelineChanged,
+                commitImmediately = timelineChanged ||
+                    events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
             )
         }
 
@@ -161,7 +170,7 @@ object PlaybackRepository {
             }
             mediaController?.let {
                 syncState(it)
-                persistSnapshot(it)
+                persistSnapshot(it, commitImmediately = !isPlaying)
             }
         }
 
@@ -206,14 +215,24 @@ object PlaybackRepository {
         }
     }
 
-    private fun persistSnapshot(player: Player, refreshSongs: Boolean = false) {
+    private fun persistSnapshot(
+        player: Player,
+        refreshSongs: Boolean = false,
+        commitImmediately: Boolean = false,
+        allowEmptySnapshot: Boolean = false
+    ) {
         val mediaItemCount = player.mediaItemCount
+        if (mediaItemCount == 0 && !allowEmptySnapshot && hasSavedSongs()) {
+            CLog.w(TAG, "persistSnapshot: ignored empty player timeline; preserving saved playlist")
+            return
+        }
+
         val currentIndex = player.currentMediaItemIndex
         val cachedSongs = cachedPersistedSongs
         val songs = if (!refreshSongs && cachedSongs != null) {
             cachedSongs
         } else {
-            (0 until mediaItemCount).mapNotNull { index ->
+            val refreshedSongs = (0 until mediaItemCount).mapNotNull { index ->
                 player.getMediaItemAt(index).toPlaylistItemInfo()?.songInfo?.let { song ->
                     PersistedSongInfo(
                         rid = song.rid,
@@ -224,8 +243,24 @@ object PlaybackRepository {
                         downurl = song.downurl.toList()
                     )
                 }
-            }.also { cachedPersistedSongs = it }
+            }
+            if (mediaItemCount > 0 && refreshedSongs.size != mediaItemCount) {
+                CLog.e(
+                    TAG,
+                    "persistSnapshot: skipped because song metadata is missing for $mediaItemCount media items"
+                )
+                return
+            }
+            refreshedSongs.also { cachedPersistedSongs = it }
         }
+        if (mediaItemCount > 0 && songs.size != mediaItemCount) {
+            CLog.e(
+                TAG,
+                "persistSnapshot: skipped because cached songs=${songs.size}, mediaItems=$mediaItemCount"
+            )
+            return
+        }
+
         val snapshot = PlaybackSnapshot(
             songs = songs,
             currentIndex = if (mediaItemCount == 0) 0 else currentIndex.coerceIn(0, mediaItemCount - 1),
@@ -235,26 +270,56 @@ object PlaybackRepository {
         )
         lastSnapshotSavedAt = SystemClock.elapsedRealtime()
         val version = snapshotVersion.incrementAndGet()
-        scope.launch(Dispatchers.IO) {
+        val writeSnapshot = {
             val json = GsonUtil.toJson(snapshot)
             synchronized(snapshotPersistenceLock) {
                 if (snapshotVersion.get() == version) {
-                    PreferenceManager.putString(PLAYBACK_SNAPSHOT_KEY, json)
+                    if (PreferenceManager.putStringSync(PLAYBACK_SNAPSHOT_KEY, json)) {
+                        if (commitImmediately) {
+                            CLog.d(
+                                TAG,
+                                "persistSnapshot: committed songs=${songs.size}, currentIndex=${snapshot.currentIndex}, positionMs=${snapshot.position}"
+                            )
+                        }
+                    } else {
+                        CLog.e(TAG, "persistSnapshot: SharedPreferences commit failed")
+                    }
                 }
             }
         }
+        if (commitImmediately) {
+            writeSnapshot()
+        } else {
+            scope.launch(Dispatchers.IO) { writeSnapshot() }
+        }
+    }
+
+    private fun hasSavedSongs(): Boolean {
+        if (!cachedPersistedSongs.isNullOrEmpty()) return true
+        val json = PreferenceManager.getString(PLAYBACK_SNAPSHOT_KEY, "")
+        if (json.isBlank()) return false
+        return GsonUtil.fromJson<PlaybackSnapshot>(json)?.songs?.isNotEmpty() == true
     }
 
     private fun restoreSnapshot(player: MediaController) {
         val json = PreferenceManager.getString(PLAYBACK_SNAPSHOT_KEY, "")
-        if (json.isBlank()) return
-        val snapshot = GsonUtil.fromJson<PlaybackSnapshot>(json) ?: return
+        if (json.isBlank()) {
+            CLog.w(TAG, "restoreSnapshot: no saved playback snapshot")
+            return
+        }
+        val snapshot = GsonUtil.fromJson<PlaybackSnapshot>(json) ?: run {
+            CLog.e(TAG, "restoreSnapshot: saved playback snapshot is invalid")
+            return
+        }
 
         player.repeatMode = snapshot.repeatMode.takeIf {
             it == Player.REPEAT_MODE_OFF || it == Player.REPEAT_MODE_ONE || it == Player.REPEAT_MODE_ALL
         } ?: Player.REPEAT_MODE_OFF
         player.shuffleModeEnabled = snapshot.shuffleEnabled
-        if (snapshot.songs.isEmpty()) return
+        if (snapshot.songs.isEmpty()) {
+            CLog.d(TAG, "restoreSnapshot: saved playlist is empty")
+            return
+        }
 
         val mediaItems = snapshot.songs.map { buildMediaItem(it.toSongInfo()) }
         val currentIndex = snapshot.currentIndex.coerceIn(0, mediaItems.lastIndex)
@@ -267,7 +332,7 @@ object PlaybackRepository {
         // 恢复后预加载当前歌曲以获取时长，但保持暂停，不自动播放。
         player.prepare()
         player.pause()
-        persistSnapshot(player, refreshSongs = true)
+        persistSnapshot(player, refreshSongs = true, commitImmediately = true)
     }
 
     private fun MediaItem.toPlaylistItemInfo(): PlayListItemInfo? {
@@ -346,6 +411,13 @@ object PlaybackRepository {
             if (mediaItems.isNotEmpty()) {
                 player.prepare()
                 player.play()
+            } else {
+                persistSnapshot(
+                    player,
+                    refreshSongs = true,
+                    commitImmediately = true,
+                    allowEmptySnapshot = true
+                )
             }
         }
     }
@@ -385,7 +457,18 @@ object PlaybackRepository {
 
     fun removeSong(index: Int) {
         dispatch { player ->
-            if (index in 0 until player.mediaItemCount) player.removeMediaItem(index)
+            if (index in 0 until player.mediaItemCount) {
+                val removesLastSong = player.mediaItemCount == 1
+                player.removeMediaItem(index)
+                if (removesLastSong) {
+                    persistSnapshot(
+                        player,
+                        refreshSongs = true,
+                        commitImmediately = true,
+                        allowEmptySnapshot = true
+                    )
+                }
+            }
         }
     }
 
@@ -393,6 +476,12 @@ object PlaybackRepository {
         dispatch { player ->
             player.pause()
             player.clearMediaItems()
+            persistSnapshot(
+                player,
+                refreshSongs = true,
+                commitImmediately = true,
+                allowEmptySnapshot = true
+            )
         }
     }
 
@@ -473,20 +562,33 @@ data class PlaybackState(
     val errorMessage: String? = null
 )
 
+@Keep
 private data class PlaybackSnapshot(
+    @SerializedName(value = "songs", alternate = ["a"])
     val songs: List<PersistedSongInfo> = emptyList(),
+    @SerializedName(value = "currentIndex", alternate = ["b"])
     val currentIndex: Int = 0,
+    @SerializedName(value = "position", alternate = ["c"])
     val position: Long = 0L,
+    @SerializedName(value = "repeatMode", alternate = ["d"])
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    @SerializedName(value = "shuffleEnabled", alternate = ["e"])
     val shuffleEnabled: Boolean = false
 )
 
+@Keep
 private data class PersistedSongInfo(
+    @SerializedName(value = "rid", alternate = ["a"])
     val rid: String = "",
+    @SerializedName(value = "name", alternate = ["b"])
     val name: String = "",
+    @SerializedName(value = "artist", alternate = ["c"])
     val artist: String = "",
+    @SerializedName(value = "pic", alternate = ["d"])
     val pic: String = "",
+    @SerializedName(value = "src", alternate = ["e"])
     val src: String = "",
+    @SerializedName(value = "downurl", alternate = ["f"])
     val downurl: List<String> = emptyList()
 ) {
     fun toSongInfo() = SongInfo(rid, name, artist, pic, src, downurl)

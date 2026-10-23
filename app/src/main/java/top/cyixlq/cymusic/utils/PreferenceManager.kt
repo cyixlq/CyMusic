@@ -1,5 +1,6 @@
 package top.cyixlq.cymusic.utils
 
+import android.annotation.SuppressLint
 import android.content.Context
 import top.cyixlq.cymusic.CyMusicApp
 import androidx.core.content.edit
@@ -14,6 +15,10 @@ object PreferenceManager {
     fun getString(key: String, defaultValue: String): String = mPref.getString(key, defaultValue) ?: ""
 
     fun putString(key: String, value: String) = mPref.edit { putString(key, value) }
+
+    @SuppressLint("UseKtx")
+    fun putStringSync(key: String, value: String): Boolean =
+        mPref.edit().putString(key, value).commit()
 
     fun getLong(key: String, defaultValue: Long): Long = mPref.getLong(key, defaultValue)
 
