@@ -142,14 +142,28 @@ dependencies {
 }
 
 val releasePluginSource = file("src/main/res/raw/lx_music_source_v7.js")
-val releaseApkDirectory = layout.buildDirectory.dir("outputs/apk/release").get().asFile
+
+/**
+ * release APK 可能出现的位置。
+ *
+ * - `app/build/outputs/apk/release`：命令行 `assembleRelease` 的输出目录。
+ * - `app/release`：Android Studio 的 Build > Generate Signed App Bundle or APK 的输出目录。
+ *
+ * 两个入口都要校验，否则从 AS 打包时会因为找不到 APK 而把整个构建判为失败
+ * （APK 本身其实已经生成成功了）。
+ */
+val releaseApkDirectories = listOf(
+    layout.buildDirectory.dir("outputs/apk/release").get().asFile,
+    layout.projectDirectory.dir("release").asFile,
+)
 
 val verifyReleasePlugin by tasks.registering {
     doLast {
         val expected = sha256(releasePluginSource.readBytes())
-        val apk = releaseApkDirectory.listFiles { file: File -> file.extension == "apk" }
-            ?.maxByOrNull { it.lastModified() }
-            ?: throw GradleException("未找到 release APK：$releaseApkDirectory")
+        val apk = releaseApkDirectories
+            .flatMap { dir -> dir.listFiles { file: File -> file.extension == "apk" }?.toList().orEmpty() }
+            .maxByOrNull { it.lastModified() }
+            ?: throw GradleException("未找到 release APK：${releaseApkDirectories.joinToString()}")
         val packaged = ZipFile(apk).use { zip ->
             zip.entries().toList()
                 .filter { !it.isDirectory && it.name.startsWith("res/") }
@@ -164,6 +178,7 @@ val verifyReleasePlugin by tasks.registering {
     }
 }
 
+// 只在产出 APK 的任务之后校验；打 AAB（bundleRelease）时没有 APK，不应触发。
 tasks.matching { it.name == "assembleRelease" }.configureEach {
     finalizedBy(verifyReleasePlugin)
 }
