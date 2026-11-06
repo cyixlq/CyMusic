@@ -1,0 +1,47 @@
+package top.cyixlq.cymusic.data
+
+import android.content.Context
+import top.cyixlq.cymusic.data.local.CyMusicDatabase
+import top.cyixlq.cymusic.data.repository.DownloadStore
+import top.cyixlq.cymusic.data.repository.LibraryRepository
+import top.cyixlq.cymusic.data.repository.PlatformRepository
+import top.cyixlq.cymusic.data.repository.PreferenceStringStore
+import top.cyixlq.cymusic.data.repository.ListCache
+
+object AppContainer {
+
+    @Volatile
+    private var library: LibraryRepository? = null
+
+    @Volatile
+    private var platform: PlatformRepository? = null
+
+    @Volatile
+    private var download: DownloadStore? = null
+
+    fun initialize(context: Context) {
+        val database = CyMusicDatabase.get(context)
+        library = LibraryRepository(database.playlistDao())
+        download = DownloadStore(database.downloadTaskDao())
+        platform = PlatformRepository(cache = ListCache(PreferenceStringStore))
+    }
+
+    fun library(): LibraryRepository =
+        library ?: error("AppContainer not initialized")
+
+    fun platform(): PlatformRepository =
+        platform ?: error("AppContainer not initialized")
+
+    fun download(): DownloadStore =
+        download ?: error("AppContainer not initialized")
+
+    @Volatile
+    private var desktopLyric: top.cyixlq.cymusic.desktoplyric.DesktopLyricCoordinator? = null
+
+    /** 桌面歌词悬浮窗协调器（技术方案 13，应用级单例）。 */
+    fun desktopLyric(context: Context): top.cyixlq.cymusic.desktoplyric.DesktopLyricCoordinator =
+        desktopLyric ?: synchronized(this) {
+            desktopLyric ?: top.cyixlq.cymusic.desktoplyric.DesktopLyricCoordinator(context.applicationContext)
+                .also { desktopLyric = it }
+        }
+}

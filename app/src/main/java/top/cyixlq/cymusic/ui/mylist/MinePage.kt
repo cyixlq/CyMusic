@@ -1,0 +1,281 @@
+package top.cyixlq.cymusic.ui.mylist
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import top.cyixlq.cymusic.R
+import top.cyixlq.cymusic.data.repository.LocalPlaylist
+import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
+
+@Composable
+fun MinePage(
+    onOpenPlaylist: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenDownloads: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    /** 底部栏（迷你播放器 + 导航栏）实测高度；列表要预留这么多，否则最后一项被盖住。 */
+    bottomContentPadding: androidx.compose.ui.unit.Dp = PLAYER_CARD_RESERVED_HEIGHT,
+    viewModel: MineViewModel = viewModel(),
+) {
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    var showCreateDialog by remember { mutableStateOf(false) }
+
+    // 页面内不再重复「我的」标题：工具栏已有（需求 3）。
+    // 结构：应用信息卡 → 操作行（新建歌单在左、设置在右）→ 我的歌单列表。
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 8.dp,
+            bottom = bottomContentPadding + 8.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { AppInfoCard() }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(onClick = onOpenDownloads) {
+                    Icon(
+                        painter = painterResource(R.drawable.baseline_download_24),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.download_list))
+                }
+                Spacer(Modifier.weight(1f))
+                FilledTonalButton(onClick = onOpenSettings) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_settings_24),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.settings))
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 4.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.my_playlists_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { showCreateDialog = true }) {
+                    Text(text = stringResource(R.string.new_playlist))
+                }
+            }
+        }
+
+        when {
+            error != null -> item {
+                LocalStateMessage(
+                    text = stringResource(R.string.home_load_failed),
+                    modifier = Modifier.fillMaxWidth().height(180.dp),
+                )
+            }
+            playlists.isNullOrEmpty() -> item {
+                LocalStateMessage(
+                    text = stringResource(R.string.no_playlist),
+                    modifier = Modifier.fillMaxWidth().height(180.dp),
+                )
+            }
+            else -> items(playlists.orEmpty(), key = { it.id }) { playlist ->
+                MinePlaylistRow(playlist = playlist, onClick = { onOpenPlaylist(playlist.id) })
+            }
+        }
+    }
+
+    if (showCreateDialog) {
+        PlaylistNameDialog(
+            title = stringResource(R.string.new_playlist),
+            initialName = "",
+            onDismiss = { showCreateDialog = false },
+            onConfirm = { name ->
+                viewModel.create(name)
+                showCreateDialog = false
+            },
+        )
+    }
+}
+
+/** 顶部应用信息卡：图标、名称与版本号（需求 3）。 */
+@Composable
+private fun AppInfoCard() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        androidx.compose.foundation.Image(
+            // 图标用 drawable 下的位图：mipmap/ic_launcher_round 是 adaptive-icon XML，
+            // painterResource 只支持 VectorDrawable 与位图，直接引用会抛 IllegalArgumentException。
+            painter = painterResource(R.drawable.ic_app_logo),
+            contentDescription = null,
+            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Text(
+                text = stringResource(R.string.about_version, top.cyixlq.cymusic.BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MinePlaylistRow(playlist: LocalPlaylist, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(72.dp)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AsyncImage(
+                model = playlist.cover,
+                placeholder = painterResource(R.drawable.ic_thumb_placeholder),
+                error = painterResource(R.drawable.ic_thumb_placeholder),
+                contentDescription = null,
+                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)),
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = playlist.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.playlist_song_count, playlist.songCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlaylistNameDialog(
+    title: String,
+    initialName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var name by remember { mutableStateOf(initialName) }
+    val canConfirm = name.trim().isNotEmpty()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text(text = stringResource(R.string.playlist_name_hint)) },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(name.trim()) }, enabled = canConfirm) {
+                Text(text = stringResource(R.string.confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+internal fun LocalStateMessage(
+    text: String,
+    iconRes: Int? = null,
+    modifier: Modifier = Modifier.fillMaxSize(),
+) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (iconRes != null) {
+                androidx.compose.material3.Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(64.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}

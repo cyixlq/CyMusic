@@ -1,0 +1,7 @@
+GET /v4s/url/kg/2B7EC9ACF208CC288EB8F531BB01C3A3/128k?e=a445253d8a979f63eb6dd238ef98e06f&to=9524145cbff3fd548d0ee7&fp=42bc92aaf1a30247e40eab9523ca0713&s2=45b62d114b6ca072465886b1e49e5a4b&v=7&si=e3654833db86182294b97edd618b7557&s3=adf8103ecfe625b820a5726c2ca63d1b HTTP/2
+host: 88.lxmusic.xn--fiqs8s
+accept: application/json
+content-type: application/json
+user-agent: lx-music-mobile/2.0.0
+accept-encoding: gzip
+

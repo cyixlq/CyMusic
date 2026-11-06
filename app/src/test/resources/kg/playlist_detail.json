@@ -1,0 +1,253 @@
+{
+  "info": {
+    "list": {
+      "specialid": 1067062,
+      "playcount": 1399147,
+      "songcount": 20,
+      "publishtime": "2019-10-12 00:00:00",
+      "user_type": 0,
+      "ugc_talent_review": 0,
+      "slid": 165,
+      "verified": 0,
+      "nickname": "kingsley",
+      "commentcount": 7,
+      "singername": "",
+      "collectcount": 3165,
+      "trans_param": {
+        "special_tag": 0
+      },
+      "user_avatar": "http://imge.kugou.com/kugouicon/165/20190829/20190829152720866055.jpg",
+      "specialname": "放松轻音：你的舒缓良方",
+      "tags": [
+        {
+          "tagid": 34,
+          "tagname": "轻音乐"
+        }
+      ],
+      "percount": 0,
+      "type": 0,
+      "plist": [],
+      "imgurl": "http://imge.kugou.com/soft/collection/{size}/20191012/20191012185949280821.jpg",
+      "global_specialid": "collection_3_1127147424_165_0",
+      "is_selected": 0,
+      "intro": "调节好心情，帮助你释放压力。",
+      "suid": 1127147424
+    }
+  },
+  "list": {
+    "list": {
+      "info": [
+        {
+          "hash": "A88B073D2C057C5F417BAE9ECF20D613",
+          "sqfilesize": 14891043,
+          "sqprivilege": 0,
+          "pay_type_sq": 0,
+          "bitrate": 128,
+          "pkg_price_sq": 0,
+          "has_accompany": 0,
+          "topic_url_320": "",
+          "sqhash": "9F93EB1D1DDF701A56BB482C3A67BBA5",
+          "fail_process": 0,
+          "pay_type": 0,
+          "rp_type": "audio",
+          "album_id": "28981337",
+          "mvhash": "",
+          "extname": "mp3",
+          "topic_url_sq": "",
+          "320hash": "0BC2B7AF6B6ADDAC835990DDCE808B1F",
+          "price_sq": 0,
+          "inlist": 1,
+          "m4afilesize": 0,
+          "pay_type_320": 0,
+          "320filesize": 7826203,
+          "pkg_price_320": 0,
+          "privilege": 0,
+          "feetype": 0,
+          "price": 0,
+          "filename": "WHITE STUDIO - 稚魚のお散歩 (鱼苗散步)",
+          "old_cpy": 1,
+          "album_audio_id": 208746863,
+          "fail_process_320": 0,
+          "trans_param": {
+            "ogg_128_hash": "7A19B2E746EB17C90609CF6477F13044",
+            "union_cover": "http://imge.kugou.com/stdmusic/{size}/20190917/20190917181203203665.jpg",
+            "language": "纯音乐",
+            "cpy_attr0": 8192,
+            "musicpack_advance": 0,
+            "display": 0,
+            "display_rate": 0,
+            "cpy_map": "2",
+            "qualitymap": {
+              "bits": "340000001100c034",
+              "attr0": 285261876,
+              "attr1": 1744830464
+            },
+            "is_original": 6,
+            "cid": -1,
+            "pay_block_tpl": 1,
+            "classmap": {
+              "attr0": 100663304
+            },
+            "ipmap": {
+              "attr0": 536887296,
+              "bits": "10000020004000"
+            },
+            "ogg_128_filesize": 2010694,
+            "songname_suffix": "(鱼苗散步)",
+            "flags": [],
+            "hash_multitrack": "F9167BAF985BDBC77D63E7E21B98CCB5"
+          },
+          "duration": 195,
+          "audio_id": 59793392,
+          "topic_url": "",
+          "brief": "",
+          "rp_publish": 1,
+          "filesize": 3130558,
+          "remark": "鱼苗散步",
+          "pkg_price": 0,
+          "320privilege": 0,
+          "price_320": 0,
+          "fail_process_sq": 0,
+          "song_url": "https://m.kugou.com/mixsong/3ga63z22.html"
+        },
+        {
+          "hash": "1F1968A5F91385C03BBCC37EFF829446",
+          "sqfilesize": 9915937,
+          "sqprivilege": 0,
+          "pay_type_sq": 0,
+          "bitrate": 128,
+          "pkg_price_sq": 0,
+          "has_accompany": 0,
+          "topic_url_320": "",
+          "sqhash": "DE65205B256042DC133D864D1A7B4B2B",
+          "fail_process": 0,
+          "pay_type": 0,
+          "rp_type": "audio",
+          "album_id": "28977331",
+          "mvhash": "",
+          "extname": "mp3",
+          "topic_url_sq": "",
+          "320hash": "BF97F31291A4283340F45DBCCB203A17",
+          "price_sq": 0,
+          "inlist": 1,
+          "m4afilesize": 0,
+          "pay_type_320": 0,
+          "320filesize": 7870215,
+          "pkg_price_320": 0,
+          "privilege": 0,
+          "feetype": 0,
+          "price": 0,
+          "filename": "WHITE STUDIO - かなりや",
+          "old_cpy": 1,
+          "album_audio_id": 208717003,
+          "fail_process_320": 0,
+          "trans_param": {
+            "cpy_map": "2",
+            "pay_block_tpl": 1,
+            "classmap": {
+              "attr0": 100663304
+            },
+            "language": "纯音乐",
+            "union_cover": "http://imge.kugou.com/stdmusic/{size}/20190917/20190917181003528245.jpg",
+            "cid": -1,
+            "hash_multitrack": "5A18930DD5A03E049CACA60684F9C679",
+            "cpy_attr0": 8192,
+            "ipmap": {
+              "attr0": 536887296,
+              "bits": "20004000"
+            },
+            "qualitymap": {
+              "bits": "4074",
+              "attr0": 16500,
+              "attr1": 0
+            },
+            "musicpack_advance": 0,
+            "display": 0,
+            "display_rate": 0
+          },
+          "duration": 196,
+          "audio_id": 59791026,
+          "topic_url": "",
+          "brief": "",
+          "rp_publish": 1,
+          "filesize": 3148112,
+          "remark": "金丝雀",
+          "pkg_price": 0,
+          "320privilege": 0,
+          "price_320": 0,
+          "fail_process_sq": 0,
+          "song_url": "https://m.kugou.com/mixsong/3g9j2j4a.html"
+        },
+        {
+          "hash": "3CA99895ECD562D1D5F20D3D969B8654",
+          "sqfilesize": 9540341,
+          "sqprivilege": 0,
+          "pay_type_sq": 0,
+          "bitrate": 128,
+          "pkg_price_sq": 0,
+          "has_accompany": 0,
+          "topic_url_320": "",
+          "sqhash": "C23D15829E00575CE09CD814CE223606",
+          "fail_process": 0,
+          "pay_type": 0,
+          "rp_type": "audio",
+          "album_id": "28977331",
+          "mvhash": "",
+          "extname": "mp3",
+          "topic_url_sq": "",
+          "320hash": "96C08B630955627C3EBA97E34BB4A17B",
+          "price_sq": 0,
+          "inlist": 1,
+          "m4afilesize": 0,
+          "pay_type_320": 0,
+          "320filesize": 7964256,
+          "pkg_price_320": 0,
+          "privilege": 0,
+          "feetype": 0,
+          "price": 0,
+          "filename": "WHITE STUDIO - 雪山讃歌",
+          "old_cpy": 1,
+          "album_audio_id": 208716892,
+          "fail_process_320": 0,
+          "trans_param": {
+            "cpy_map": "2",
+            "language": "纯音乐",
+            "pay_block_tpl": 1,
+            "classmap": {
+              "attr0": 100663304
+            },
+            "cid": -1,
+            "union_cover": "http://imge.kugou.com/stdmusic/{size}/20190917/20190917181003528245.jpg",
+            "flags": [],
+            "qualitymap": {
+              "bits": "4034",
+              "attr0": 16436,
+              "attr1": 0
+            },
+            "cpy_attr0": 8192,
+            "ipmap": {
+              "attr0": 536887296,
+              "bits": "20004000"
+            },
+            "hash_multitrack": "07F51DDF333DABBB85E488E7AF59FC22",
+            "musicpack_advance": 0,
+            "display": 0,
+            "display_rate": 0
+          },
+          "duration": 199,
+          "audio_id": 59791029,
+          "topic_url": "",
+          "brief": "",
+          "rp_publish": 1,
+          "filesize": 3185728,
+          "remark": "アコースティック・ソロ(童謡)",
+          "pkg_price": 0,
+          "320privilege": 0,
+          "price_320": 0,
+          "fail_process_sq": 0,
+          "song_url": "https://m.kugou.com/mixsong/3g9izgde.html"
+        }
+      ]
+    }
+  }
+}

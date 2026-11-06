@@ -1,0 +1,357 @@
+{
+  "$schema_note": "CyMusic 多源音乐界面重构 UI 规格 v1.0（2026-11-02）。供开发专家 Agent 消费。依据：需求文档 v0.4（R3-R6、Q18-Q23）、技术方案 6.2/6.3/附录 B、HEAD 2747312 现有代码。人类可读版见 doc/UI设计说明_多源音乐界面重构.md",
+  "meta": {
+    "version": "1.3",
+    "date": "2026-11-03",
+    "changelog": "v1.3（对照 M1/M2 数据层代码核对，回应开发专家 7 问）：①MyPlaylist.id 改 Long（Room 主键，原误写 String），myPlaylistDetail 路由参数标注 Long；②新增 listStateMachine.localVariant——本地 Room 列表（MinePage、自建歌单详情）省略首屏 loading 转圈，直接渲染 + empty + error 兜底；③收藏弹窗勾选明确为只读指示、不可点击取消，数据源 = LibraryRepository.observeMembership(song): Flow<Set<Long>>；④重命名明确为弹对话框（预填当前名，空名禁用确认）；⑤SongOverflowMenu 标注里程碑——M3 交付 4 项（不含下载），下载属 M4/M6。v1.2：修正搜索封面规则（web_albumpic_short）。v1.1：确认自建歌单封面/收藏量/榜单分组三项。",
+    "platform": "android",
+    "minSdk": 24,
+    "uiToolkit": "Jetpack Compose + Material 3",
+    "theme": {
+      "base": "CyMusicTheme（Material 3 动态取色，Android 12+；回退色板见 ui/theme/Color.kt）",
+      "noNewBrandColors": true,
+      "imageLoader": "Coil 3（沿用）",
+      "placeholderImage": "R.drawable.ic_thumb_placeholder（现有资源，所有封面加载中/失败/无数据统一使用）"
+    }
+  },
+  "tokens": {
+    "color": {
+      "text.primary": "MaterialTheme.colorScheme.onBackground",
+      "text.secondary": "MaterialTheme.colorScheme.onSurfaceVariant",
+      "text.tertiary": "MaterialTheme.colorScheme.onSurfaceVariant @ 54% alpha",
+      "surface.page": "MaterialTheme.colorScheme.background",
+      "surface.card": "MaterialTheme.colorScheme.surfaceVariant",
+      "accent.primary": "MaterialTheme.colorScheme.primary",
+      "accent.onPrimary": "MaterialTheme.colorScheme.onPrimary",
+      "outline.default": "MaterialTheme.colorScheme.outline",
+      "state.error": "MaterialTheme.colorScheme.error",
+      "state.disabled": "MaterialTheme.colorScheme.onSurface @ 38% alpha"
+    },
+    "typography": {
+      "text.title": { "fontSize": "22sp", "fontWeight": "Bold", "lineHeight": "28sp", "use": "顶栏标题、详情页歌单名" },
+      "text.itemTitle": { "fontSize": "16sp", "fontWeight": "Medium", "lineHeight": "24sp", "use": "歌曲名、歌单卡片名、榜单名、设置行标题" },
+      "text.body": { "fontSize": "14sp", "fontWeight": "Normal", "lineHeight": "20sp", "use": "歌手、作者、简介、评论正文" },
+      "text.caption": { "fontSize": "12sp", "fontWeight": "Normal", "lineHeight": "16sp", "use": "播放量、时长、歌曲数、更新说明" },
+      "text.label": { "fontSize": "14sp", "fontWeight": "Medium", "lineHeight": "20sp", "use": "按钮、页签、菜单项" }
+    },
+    "spacing": { "base": "4dp", "xs": "4dp", "sm": "8dp", "md": "12dp", "lg": "16dp", "xl": "24dp" },
+    "radius": { "cover": "12dp", "card": "16dp", "item": "18dp", "button": "20dp" },
+    "icon": { "size": "24dp", "touchTarget": "48dp" }
+  },
+  "entities": {
+    "note": "UI 只消费公用实体（技术方案第 4 节），不引用平台 DTO。cover 字段由数据层完成回退逻辑后给出最终值。",
+    "Song": {
+      "fields": {
+        "platform": "Platform 枚举（kw|kg|tx|wy|mg）",
+        "id": "规范化后的歌曲 ID（String）",
+        "name": "String",
+        "artist": "String",
+        "album": "String?（可空，副行有则显示）",
+        "duration": "Long（毫秒，显示 m:ss）",
+        "cover": "String?（可空；null 时 UI 显示占位图，不发起网络请求）",
+        "availableQualities": "List<Quality>（128k|320k|flac|flac24bit，顺序固定）"
+      }
+    },
+    "PlaylistSummary": {
+      "fields": {
+        "platform": "Platform",
+        "id": "String",
+        "name": "String",
+        "cover": "String（歌单顶层 pic，附录 B 实测可用）",
+        "author": "String（kw: uname）",
+        "playCount": "Long（kw: listencnt，格式化显示）",
+        "favoriteCount": "Long?（kw: favorcnt，仅详情页显示）",
+        "songCount": "Int（kw: total）",
+        "description": "String?（可空）"
+      }
+    },
+    "Board": {
+      "fields": {
+        "platform": "Platform",
+        "id": "String（kw: 动态树 sourceid，纯数字）",
+        "name": "String",
+        "cover": "String?",
+        "updateNote": "String?（更新说明，可空）",
+        "group": "String?（动态树父节点名称，用于分组标题；数据层从 qukudata 树的层级结构提取，v1.1 确认）"
+      }
+    },
+    "MyPlaylist": {
+      "fields": {
+        "id": "Long（本地 Room 主键，@PrimaryKey(autoGenerate=true)；对应 LibraryRepository.LocalPlaylist.id，v1.3 修正：原误写 String）",
+        "name": "String",
+        "songCount": "Int",
+        "cover": "String?（= 第一首歌的封面；无歌曲时 null → 占位图）"
+      }
+    },
+    "Comment": {
+      "fields": {
+        "id": "String",
+        "content": "String",
+        "time": "String（显示用）",
+        "userName": "String",
+        "avatar": "String?（失败 → 占位图）",
+        "likeCount": "Int?"
+      }
+    }
+  },
+  "coverPolicy": {
+    "note": "封面来源与回退链由数据层实现，UI 只消费最终 cover 字段；cover 为 null 或加载失败时显示 ic_thumb_placeholder（v1.2 修正：搜索封面规则以数据层实测为准）",
+    "playlistCard": { "source": "歌单顶层 pic", "fallback": "ic_thumb_placeholder", "reason": "顶层 pic 可用" },
+    "playlistSong": { "source": "albumpic", "fallback": "数据层回退链：albumpic → 歌单顶层 pic（KwPlatformApi：albumpic 为空时取歌单 pic）；仍为空则 UI 显示 ic_thumb_placeholder", "reason": "albumpic 非空比例 12/20 与 15/17，少数为空；歌单单曲 DTO 无 web_albumpic_short 字段，回退链不含该层" },
+    "searchResult": { "source": "web_albumpic_short（数据层返回的真实封面）", "fallback": "cover 为空或加载失败时 UI 显示 ic_thumb_placeholder", "reason": "v1.2 修正：早期 MVPIC 全空的实测结论已过时，数据层现以 web_albumpic_short 提供真实封面；UI 正常加载封面，不再恒为占位图" },
+    "boardCard": { "source": "榜单实体 cover", "fallback": "ic_thumb_placeholder" },
+    "myPlaylist": { "source": "第一首歌封面", "fallback": "ic_thumb_placeholder" }
+  },
+  "routes": {
+    "note": "Navigation 3（navgation/Route.kt）；导航参数只携带平台与 ID，不传完整实体（R3 需求 8）",
+    "home": { "path": "home", "defaultTab": "playlists", "tabs": ["playlists", "boards", "mine"] },
+    "search": { "path": "search" },
+    "playlistDetail": { "path": "playlist_detail/{platform}/{id}", "params": { "platform": "Platform", "id": "String" } },
+    "boardDetail": { "path": "（本期不注册）", "note": "Q22 暂缓；点击榜单卡片弹 Toast board_detail_unavailable。后续接入时页面结构与 playlistDetail 一致" },
+    "myPlaylistDetail": { "path": "my_playlist_detail/{id}", "params": { "id": "Long（Room 主键；路由传参为字符串，进入页面后转 Long，v1.3）" } },
+    "settings": { "path": "settings" }
+  },
+  "screens": {
+    "HomeScreen": {
+      "type": "改造现有 ui/home/HomeScreen.kt",
+      "topBar": { "title": "当前页名（歌单/榜单/我的），text.title", "actions": [{ "icon": "search（现有 R.drawable.search）", "action": "navigate(search)" }] },
+      "content": { "component": "HorizontalPager", "pages": 3, "backdrop": "保留现有 layerBackdrop 液态玻璃", "restoreState": "返回后停留在原页原 Tab（R3 验收 1）" },
+      "bottomBar": { "miniPlayer": "保留现有 PlayerCard，不改动", "navigation": { "component": "NavigationBar", "milestone": "M3 由开发专家补上（v1.3 确认）：当前 HomeScreen 为空壳（M2 已移除新歌/热歌两页与底部导航），三项导航与歌单/榜单/我的三页内容随 M3 一并交付，UI 侧不单独交付三页骨架", "items": [
+        { "key": "playlists", "label": "tab_playlists", "icon": "library_music" },
+        { "key": "boards", "label": "tab_boards", "icon": "leaderboard" },
+        { "key": "mine", "label": "tab_mine", "icon": "person" }
+      ] } }
+    },
+    "PlaylistsPage": {
+      "tabs": {
+        "component": "PrimaryTabRow",
+        "byPlatform": { "kw": ["sort_latest", "sort_hot"], "kg": ["sort_latest", "sort_hot"], "tx": ["sort_latest", "sort_hot"], "wy": ["sort_hot"], "mg": ["sort_recommend"] },
+        "onTabChange": "重新请求第 1 页"
+      },
+      "list": { "component": "LazyVerticalGrid", "columns": 2, "columnSpacing": "12dp", "verticalSpacing": "16dp", "contentPadding": "16dp", "pageSize": 30, "loadMore": "滚动到底加载下一页" },
+      "item": "PlaylistCard",
+      "states": "listStateMachine"
+    },
+    "PlaylistCard": {
+      "layout": "Column：封面（1:1，radius.cover，ContentScale.Crop）+ 名称 + 作者 + 播放量",
+      "container": { "background": "surface.card", "radius": "radius.card", "padding": "8dp" },
+      "fields": {
+        "cover": { "source": "PlaylistSummary.cover", "loading": "ic_thumb_placeholder", "error": "ic_thumb_placeholder" },
+        "name": { "style": "text.itemTitle", "maxLines": 2, "overflow": "ellipsis" },
+        "author": { "style": "text.body", "maxLines": 1, "overflow": "ellipsis" },
+        "playCount": { "style": "text.caption", "color": "text.tertiary", "format": "play_count_format：<10000 原值；≥10000 x.x万；≥100000000 x.x亿" }
+      },
+      "onClick": "navigate(playlistDetail, platform, id)"
+    },
+    "PlaylistDetailScreen": {
+      "header": {
+        "layout": "Row：封面 100x100dp（radius.cover）+ Column（名称/作者/统计/简介）",
+        "name": { "style": "text.title", "maxLines": 2 },
+        "author": { "style": "text.body" },
+        "stats": { "style": "text.caption", "format": "收藏 {favoriteCount 格式化} · {songCount} 首" },
+        "description": { "style": "text.body", "maxLines": 3, "expandable": true }
+      },
+      "actions": {
+        "component": "SongCollectionActions（沿用现有布局）",
+        "playAll": { "component": "Button", "icon": "ic_play_circle_fill（现有）", "label": "play_all", "weight": 1 },
+        "addToQueue": { "component": "OutlinedButton", "icon": "outline_playlist_add_24（现有）", "label": "add_to_queue（Q18 改名）", "weight": 1, "behavior": "整单追加队尾，不自动播放（Q20）" }
+      },
+      "songList": { "component": "LazyColumn", "item": "SongListItem", "pageSize": 50, "loadMore": true, "states": "listStateMachine" }
+    },
+    "BoardsPage": {
+      "list": {
+        "component": "LazyColumn（分组）",
+        "structure": "按 Board.group 分组渲染：每组一个分组标题 + 该组下的 BoardCard 列表（v1.1 确认，替代原平铺单列）",
+        "groupHeader": { "style": "text.caption", "color": "text.tertiary", "padding": "start 16dp / top 16dp / bottom 8dp", "note": "group 为 null 的节点归入默认组（组名由数据层给定，如「全部」）" },
+        "item": "BoardCard",
+        "itemSpacing": "8dp",
+        "contentPadding": "16dp",
+        "pagination": "无（动态树 31 个 source=1 节点，一次性列表）",
+        "states": "listStateMachine"
+      },
+      "boardCard": {
+        "layout": "Row：封面 72x72dp（radius.cover）+ Column（名称/更新说明）",
+        "container": { "background": "surface.card", "radius": "radius.card", "padding": "12dp" },
+        "name": { "style": "text.itemTitle", "maxLines": 1 },
+        "updateNote": { "style": "text.caption", "color": "text.tertiary", "maxLines": 1 },
+        "onClick": { "action": "toast(board_detail_unavailable, 2s)", "note": "Q22：不进入详情页，不注册路由" }
+      }
+    },
+    "MinePage": {
+      "header": { "title": "自建歌单（text.title）", "action": { "component": "TextButton", "icon": "add", "label": "new_playlist", "action": "弹新建歌单对话框（输入名称 → 创建）" } },
+      "list": {
+        "states": "listStateMachine.localVariant（本地 Room 列表：省略首屏 loading 转圈，直接渲染；无数据 → empty；DB 异常 → error 兜底，v1.3）",
+        "item": { "height": "72dp", "layout": "Row：封面 56x56dp（radius.cover）+ 名称（text.itemTitle）+ 歌曲数（text.caption，playlist_song_count）", "onClick": "navigate(myPlaylistDetail, id)" },
+        "empty": { "icon": "ic_thumb_placeholder 64dp", "text": "no_playlist", "style": "text.body @ text.secondary" }
+      },
+      "settingsEntry": { "row": "settings 图标 + 设置（text.itemTitle）", "onClick": "navigate(settings)" }
+    },
+    "MyPlaylistDetailScreen": {
+      "header": {
+        "name": "text.title，点击弹重命名对话框（v1.3 确认：对话框形态，与删除/新建一致，非行内输入框）",
+        "renameDialog": { "title": "重命名歌单", "field": "预填当前名称的输入框", "confirm": "保存（空名称禁用确认按钮）", "cancel": "取消" },
+        "stats": "playlist_song_count"
+      },
+      "actions": { "playAll": "Button（同 PlaylistDetailScreen）", "delete": { "component": "IconButton", "icon": "delete", "confirmDialog": "delete_playlist_confirm" } },
+      "songList": { "item": "SongListItem（菜单变体：移除）", "states": "listStateMachine（本地列表用 localVariant：省略首屏 loading 转圈）" }
+    },
+    "SongListItem": {
+      "type": "改造现有 ui/widget/SongListItem.kt",
+      "container": { "background": "surface.card", "radius": "radius.item", "padding": "10dp", "verticalSpacing": "3dp" },
+      "layout": "Row：封面 62x62dp（radius 14dp）+ Column（名称/副行）+ 时长 + 菜单按钮",
+      "fields": {
+        "cover": { "loading": "ic_thumb_placeholder", "error": "ic_thumb_placeholder", "null": "ic_thumb_placeholder（不发起请求）" },
+        "name": { "style": "text.itemTitle", "maxLines": 1 },
+        "subtitle": { "style": "text.body", "color": "text.secondary", "format": "artist（有 album 时：artist - album）", "maxLines": 1 },
+        "duration": { "style": "text.caption", "color": "text.tertiary", "format": "m:ss" }
+      },
+      "onClick": "播放该歌曲",
+      "menu": "SongOverflowMenu"
+    },
+    "SongOverflowMenu": {
+      "type": "改造现有 SongOverflowMenu（DropdownMenu）",
+      "milestoneNote": "v1.3 确认交付范围：M3 交付前 4 项（play/playNext/addToQueue/favorite）；download 项属 M4/M6（下载入口 M2 已移除，M3 不出现）。M3 的菜单 = 4 项，不含下载。",
+      "items": [
+        { "key": "play", "label": "play", "icon": "play_arrow", "action": "立即播放", "milestone": "M3" },
+        { "key": "playNext", "label": "play_next", "icon": "skip_next", "action": "插入当前曲目之后（现有逻辑）", "milestone": "M3" },
+        { "key": "addToQueue", "label": "add_to_queue", "icon": "playlist_add", "action": "追加队尾不自动播放；toast(added_to_queue)", "milestone": "M3" },
+        { "key": "favorite", "label": "favorite_to_playlist", "icon": "favorite_border", "action": "打开 PlaylistPickerSheet", "milestone": "M3" },
+        { "key": "download", "label": "download", "icon": "download", "action": "打开 DownloadQualitySheet", "milestone": "M4/M6（M3 不实现）" }
+      ],
+      "variant_myPlaylist": { "replace": ["play", "playNext", "addToQueue"], "with": { "key": "remove", "label": "remove_from_playlist", "icon": "delete", "action": "从该歌单移除", "milestone": "M3" }, "keep": ["download（M4/M6）"] }
+    },
+    "SearchScreen": {
+      "type": "改造现有 ui/search/SearchScreen.kt",
+      "inputRow": { "back": "IconButton", "field": "OutlinedTextField（text.body）", "clear": "IconButton（有内容时显示）" },
+      "actions": "SongCollectionActions（播放全部 / 加入播放队列）",
+      "results": { "item": "SongListItem", "pageSize": 30, "loadMore": true, "cover": "数据层返回的 web_albumpic_short 真实封面（coverPolicy.searchResult，v1.2）；cover 为空或加载失败时显示 ic_thumb_placeholder" },
+      "empty": { "text": "no_result（现有文案保留）" },
+      "error": { "text": "search_error（现有文案保留）", "retry": "TextButton(retry)" },
+      "playlistSearchEntry": "不展示（Q23）"
+    },
+    "PlaylistPickerSheet": {
+      "type": "新增，ModalBottomSheet",
+      "title": "favorite_to_playlist（text.title）",
+      "rows": {
+        "newEntry": { "position": "首行", "icon": "add", "label": "new_playlist", "action": "行内输入框 + 确认 → 创建并直接收藏" },
+        "playlistRow": {
+          "layout": "名称（text.itemTitle）+ 歌曲数（text.caption）+ 已收藏时行尾 check 图标（accent.primary）",
+          "checkSemantics": "只读指示，不可点击取消（v1.3 确认）：本弹窗职责为'添加收藏'，取消收藏走自建歌单详情的'移除'；已收藏行点击仅 toast(already_in_playlist)，不切换状态",
+          "onClick": "未收藏 → 收藏该歌单；已收藏 → toast(already_in_playlist)",
+          "membershipSource": "LibraryRepository.observeMembership(song): Flow<Set<Long>>，行勾选 = 该歌单 id ∈ 集合（v1.3 确认数据源）",
+          "uniqueKey": "(platform, songId)，同单不重复（R4 需求 2）"
+        }
+      },
+      "empty": { "text": "no_playlist", "showNewEntry": true }
+    },
+    "DownloadQualitySheet": {
+      "type": "新增，ModalBottomSheet",
+      "title": "download_quality_title（text.title）",
+      "subtitle": "歌曲名 - 歌手（text.body @ text.secondary）",
+      "qualities": {
+        "candidates": "插件 inited 声明 ∩ 本期可用（flac、320k、128k，技术方案 4.3）",
+        "order": ["flac24bit", "flac", "320k", "128k"],
+        "labels": { "flac": "quality_flac", "320k": "quality_320k", "128k": "quality_128k" },
+        "disabled": { "style": "state.disabled", "note": "不可选音质置灰（Q10）" }
+      },
+      "states": {
+        "downloading": "选中行显示 LinearProgressIndicator + 百分比（text.caption）",
+        "success": "toast(download_done)",
+        "failure": "行内错误文字（state.error）+ 重试；不静默改用其他音质（R4 需求 3）"
+      },
+      "fileNaming": "歌名 - 歌手（技术方案 D6，数据层约束，UI 不展示）"
+    },
+    "PlayerScreen": {
+      "type": "增量改造现有 ui/player/PlayerScreen.kt，其余控件不改动",
+      "newControls": [
+        { "key": "favorite", "icon": "favorite_border / favorite（已收藏时填充 + accent.primary）", "state": "当前歌曲在任一自建歌单中 = 已收藏", "action": "打开 PlaylistPickerSheet" },
+        { "key": "comment", "icon": "mode_comment", "action": "打开 CommentSheet" },
+        { "key": "download", "change": "现有下载按钮改为打开 DownloadQualitySheet；移除浏览器下载入口（Q10）" }
+      ]
+    },
+    "CommentSheet": {
+      "type": "新增，ModalBottomSheet（可拖高至 90% 屏高）",
+      "tabs": ["热门评论", "最新评论"],
+      "item": { "layout": "头像 40dp 圆形（失败 → 占位图）+ 用户名（text.body @ text.secondary）+ 内容（text.body，最多 4 行可展开）+ 时间（text.caption @ text.tertiary）" },
+      "pagination": { "pageSize": 20, "mode": "加载更多（统一，不提供跳页；wy 最新/mg 最新仅顺序加载，技术方案 6.4）" },
+      "states": { "loading": "居中 CircularProgressIndicator", "empty": "no_comment", "error": "comment_load_error + TextButton(retry)" },
+      "onSongChange": "清空状态并重新加载，不显示上一首歌的评论（R6 验收 3）"
+    },
+    "SettingsScreen": {
+      "type": "新增，单列 LazyColumn 分组卡片（组标题 text.caption @ text.tertiary；行高 56dp，图标 24dp + 标题 text.itemTitle + 右侧控件）",
+      "rows": [
+        { "group": "播放", "key": "autoCache", "label": "setting_auto_cache", "control": "Switch", "default": true },
+        { "group": "播放", "key": "cacheLimit", "label": "setting_cache_limit", "control": "单选框：不缓存|500MB|1GB|2GB|4GB|8GB(默认)|自定义上限（500MB–64GB 输入框，技术方案 8.2）", "trailing": "当前值（text.body @ text.secondary）" },
+        { "group": "播放", "key": "clearCache", "label": "setting_clear_cache", "control": "点击 + 二次确认对话框", "trailing": "当前占用（text.body @ text.secondary）", "note": "仅清自动缓存，不影响下载文件（Q11）" },
+        { "group": "播放", "key": "defaultQuality", "label": "setting_default_quality", "control": "单选框：插件声明 ∩ 本期可用（flac、320k、128k）", "note": "只影响之后加入队列的歌曲（D3）" },
+        { "group": "数据源", "key": "sourcePlatform", "label": "setting_source_platform", "control": "单选框：platform_kw|platform_kg|platform_tx|platform_wy|platform_mg", "note": "切换后歌单与榜单按新平台刷新（R3 需求 10）" },
+        { "group": "显示", "key": "desktopLyric", "label": "setting_desktop_lyric", "control": "Switch", "note": "未授权悬浮窗 → 系统设置引导；拒绝后保持关闭（Q12）" },
+        { "group": "关于", "key": "usageNotice", "label": "setting_usage_notice", "control": "点击弹对话框：数据来源为非官方接口、风险自负（Q17）" }
+      ]
+    }
+  },
+  "listStateMachine": {
+    "appliesTo": ["PlaylistsPage", "PlaylistDetailScreen.songList", "BoardsPage", "SearchScreen.results", "MinePage.list", "CommentSheet"],
+    "states": {
+      "loading": { "firstPage": "居中 CircularProgressIndicator 24dp", "nextPage": "列表底部行：CircularProgressIndicator 20dp 居中，高 48dp，不重置已有列表" },
+      "empty": { "layout": "占位图 64dp + 文案（text.body @ text.secondary），垂直居中", "perScreenText": { "PlaylistsPage": "（平台无数据，文案待定，建议 no_result 复用或新增）", "SearchScreen": "no_result", "CommentSheet": "no_comment", "MinePage": "no_playlist" } },
+      "error": { "layout": "警告图标 48dp（state.error）+ 文案 + TextButton(retry)，垂直居中", "retry": "重新请求当前页", "perScreenText": { "SearchScreen": "search_error", "CommentSheet": "comment_load_error", "default": "加载失败，点击重试" } },
+      "success": "正常列表"
+    },
+    "transitions": ["loading→success（非空）", "loading→empty（空）", "loading→error（异常/断网）", "empty→loading（重试/刷新/切页签）", "error→loading（点击重试）", "success→loading（下拉刷新/翻页，仅底部局部 loading）"],
+    "requirement": "R3 需求 9：每个列表提供加载中、空数据、失败（可重试）三种状态；断网不崩溃（R3 验收 2）",
+    "localVariant": {
+      "appliesTo": ["MinePage.list", "MyPlaylistDetailScreen.songList"],
+      "note": "本地 Room 列表（v1.3 确认）：数据经 Flow 响应式更新，首屏为本地查询、无网络往返，不显示首屏 loading 转圈（避免毫秒级闪烁）。首屏直接渲染列表，无数据时显示 empty 态；error 态保留用于 DB 异常兜底（极少出现），不要求重试按钮也可接受，但保留更稳妥。即：本地列表 = empty + success（+ 可选 error），省略 loading 转圈。"
+    }
+  },
+  "interactions": [
+    { "trigger": "加入播放队列", "feedback": "toast(added_to_queue, 2s)；播放状态不变（Q20）" },
+    { "trigger": "下一首播放", "feedback": "toast(added_to_next，现有文案)" },
+    { "trigger": "收藏成功", "feedback": "选择框关闭 + toast(已收藏到 {歌单名})" },
+    { "trigger": "重复收藏", "feedback": "toast(already_in_playlist)" },
+    { "trigger": "点击榜单卡片", "feedback": "toast(board_detail_unavailable, 2s)（Q22）" },
+    { "trigger": "下载完成", "feedback": "toast(download_done)" },
+    { "trigger": "下载失败", "feedback": "行内错误 + 重试" },
+    { "trigger": "删除歌单", "feedback": "确认对话框 delete_playlist_confirm" }
+  ],
+  "strings": {
+    "tab_playlists": "歌单", "tab_boards": "榜单", "tab_mine": "我的",
+    "sort_latest": "最新", "sort_hot": "最热", "sort_recommend": "推荐",
+    "add_to_queue": "加入播放队列", "added_to_queue": "已加入播放队列",
+    "board_detail_unavailable": "榜单详情暂不可用",
+    "favorite_to_playlist": "收藏到歌单", "new_playlist": "新建歌单",
+    "playlist_song_count": "%1$d 首", "play_count_format": "%1$s",
+    "no_playlist": "还没有歌单，点右上角新建", "no_comment": "暂无评论",
+    "comment_load_error": "加载失败", "retry": "重试",
+    "setting_auto_cache": "播放时自动缓存", "setting_cache_limit": "自动缓存上限",
+    "setting_clear_cache": "清除缓存", "setting_desktop_lyric": "桌面歌词",
+    "setting_default_quality": "默认播放音质", "setting_source_platform": "当前音乐源平台",
+    "setting_usage_notice": "使用声明",
+    "download_quality_title": "选择音质",
+    "quality_flac": "FLAC · 无损", "quality_320k": "MP3 · 320K", "quality_128k": "MP3 · 128K",
+    "download_done": "已下载到公共音乐目录",
+    "remove_from_playlist": "移除",
+    "delete_playlist_confirm": "删除歌单 %1$s？其中 %2$d 首歌曲的收藏关系将一并删除",
+    "already_in_playlist": "已在该歌单中",
+    "platform_kw": "酷我", "platform_kg": "酷狗", "platform_tx": "QQ 音乐", "platform_wy": "网易云音乐", "platform_mg": "咪咕"
+  },
+  "constraints": [
+    "UI 层不引用平台 DTO（R2 验收 2）",
+    "导航参数只携带平台与 ID（R3 需求 8）",
+    "榜单详情不注册路由、不建页面（Q22）",
+    "搜索页不展示歌单搜索入口（Q23）",
+    "搜索结果封面使用数据层返回的 web_albumpic_short；为空或加载失败时显示占位图（v1.2 修正，早期 MVPIC 全空结论已过时）",
+    "每页条数：歌单列表 30、歌曲列表 50、搜索 30、评论 20（技术方案 6.3）",
+    "列表缓存 60 分钟沿用 CACHE_DURATION（R7）",
+    "不新增自定义动画，仅 M3 内建动效",
+    "不新增依赖（Coil 3、M3、Navigation 3 均已有）",
+    "minSdk 24；悬浮窗与存储权限按系统版本分支（R5）"
+  ],
+  "openQuestions": [],
+  "resolvedQuestions": [
+    { "q": "自建歌单封面", "decision": "取第一首歌封面；无歌曲时占位图", "date": "2026-11-02" },
+    { "q": "歌单卡片是否展示收藏量", "decision": "不展示，仅歌单详情页展示收藏量", "date": "2026-11-02" },
+    { "q": "榜单是否分组", "decision": "按动态树分组节点做分组标题（BoardsPage 改为分组渲染）", "date": "2026-11-02" }
+  ]
+}

@@ -1,0 +1,5 @@
+user-api-preload.js
+来源: https://github.com/lyswhut/lx-music-mobile/blob/master/android/app/src/main/assets/script/user-api-preload.js
+对应提交: master（2026-11-02 抓取）
+许可: Apache-2.0（对标项目 LICENSE）
+用途: M0 插件验证，仅用于 androidTest，尚未进入主应用。

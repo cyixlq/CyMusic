@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.net.Uri
 import androidx.annotation.Keep
 import androidx.core.net.toUri
 import androidx.media3.common.C
@@ -31,31 +32,47 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import top.cyixlq.cymusic.MusicPlayerService
+import top.cyixlq.cymusic.cache.MediaCache
+import top.cyixlq.cymusic.data.repository.PreferenceStringStore
+import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.PlayMode
+import top.cyixlq.cymusic.model.bean.AVAILABLE_QUALITIES
 import top.cyixlq.cymusic.model.bean.PlayListItemInfo
-import top.cyixlq.cymusic.model.bean.SongInfo
+import top.cyixlq.cymusic.model.bean.Platform
+import top.cyixlq.cymusic.model.bean.Quality
+import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.platform.PlatformRegistry
 
 /** Application-scoped facade for the MediaSession owned by [MusicPlayerService]. */
 object PlaybackRepository {
     private const val TAG = "PlaybackRepository"
-    private const val EXTRA_RID = "top.cyixlq.cymusic.extra.RID"
+    private const val EXTRA_PLATFORM = "top.cyixlq.cymusic.extra.PLATFORM"
+    private const val EXTRA_SONG_ID = "top.cyixlq.cymusic.extra.SONG_ID"
+    private const val EXTRA_QUALITY = "top.cyixlq.cymusic.extra.QUALITY"
     private const val EXTRA_NAME = "top.cyixlq.cymusic.extra.NAME"
     private const val EXTRA_ARTIST = "top.cyixlq.cymusic.extra.ARTIST"
-    private const val EXTRA_PIC = "top.cyixlq.cymusic.extra.PIC"
-    private const val EXTRA_SRC = "top.cyixlq.cymusic.extra.SRC"
-    private const val EXTRA_DOWNLOAD_URLS = "top.cyixlq.cymusic.extra.DOWNLOAD_URLS"
+    private const val EXTRA_COVER = "top.cyixlq.cymusic.extra.COVER"
+    private const val EXTRA_AVAILABLE_QUALITIES = "top.cyixlq.cymusic.extra.AVAILABLE_QUALITIES"
+    private const val EXTRA_PLATFORM_EXTRA = "top.cyixlq.cymusic.extra.PLATFORM_EXTRA"
+    private const val EXTRA_LOCAL_URI = "top.cyixlq.cymusic.extra.LOCAL_URI"
     private const val POSITION_UPDATE_INTERVAL_MS = 500L
     private const val SNAPSHOT_SAVE_INTERVAL_MS = 5_000L
-    private const val PLAYBACK_SNAPSHOT_KEY = "playback_snapshot"
+    private const val SKIP_AFTER_FAILURE_MILLIS = 5_000L
+    private const val PLAYBACK_SNAPSHOT_KEY = "playback_snapshot_v2"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val lyricsByRid = ConcurrentHashMap<String, String>()
+    private val lyricsBySongKey = ConcurrentHashMap<String, String>()
+    private val lyricLoadsInFlight = ConcurrentHashMap.newKeySet<String>()
+    private val songMetadataByKey = ConcurrentHashMap<String, Song>()
+
+    fun songMetadata(platform: String, songId: String): Song? =
+        songMetadataByKey["$platform:$songId"]
     private val snapshotVersion = AtomicLong()
     private val snapshotPersistenceLock = Any()
     private val pendingCommands = ArrayDeque<(MediaController) -> Unit>()
-    private var cachedPersistedSongs: List<PersistedSongInfo>? = null
+    private var cachedPersistedSongs: List<PersistedSong>? = null
 
     private var lastSnapshotSavedAt = 0L
 
@@ -153,6 +170,12 @@ object PlaybackRepository {
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             syncState(player)
+            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                val currentItem = player.currentMediaItem?.toPlaylistItemInfo()
+                currentItem?.song?.let(::ensureLyricLoaded)
+                // 缓存淘汰时跳过当前播放的歌曲（技术方案 8.3）。
+                MediaCache.protectCurrentSong(currentItem?.cacheKey)
+            }
             val timelineChanged = events.contains(Player.EVENT_TIMELINE_CHANGED)
             persistSnapshot(
                 player,
@@ -175,9 +198,44 @@ object PlaybackRepository {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val controller = mediaController
+            if (controller != null && retryWithLowerQuality(controller)) return
             val message = appContext?.getString(R.string.play_error) ?: error.message
             _state.update { it.copy(errorMessage = message) }
             message?.toastShort()
+            controller?.let(::skipAfterFailedPlayback)
+        }
+    }
+
+    /**
+     * 当前音质解析失败时，按 [DOWNGRADE_ORDER] 逐级降级重试：只尝试歌曲真实可用、且低于当前音质的档位。
+     * 替换的是当前媒体项本身，因此返回 true 表示已发起重试，调用方不再报错。
+     */
+    private fun retryWithLowerQuality(player: Player): Boolean {
+        val current = player.currentMediaItem ?: return false
+        val info = current.toPlaylistItemInfo() ?: return false
+        val currentQuality = info.quality?.let { id -> Quality.entries.firstOrNull { it.id == id } } ?: return false
+        val next = nextLowerQuality(currentQuality, info.song.availableQualities)
+        if (next == null) {
+            CLog.w(TAG, "playback failed at ${currentQuality.id}; no lower quality left for ${info.songKey}")
+            return false
+        }
+        CLog.i(TAG, "playback failed at ${currentQuality.id}; retry ${info.songKey} at ${next.id}")
+        val index = player.currentMediaItemIndex
+        player.replaceMediaItem(index, buildMediaItem(info.song, next))
+        player.prepare()
+        player.play()
+        return true
+    }
+
+    /** 全部音质失败后：有下一首则 5 秒后切过去，否则暂停，避免一直报错循环。 */
+    private fun skipAfterFailedPlayback(controller: Player) {
+        if (controller.hasNextMediaItem()) {
+            mainHandler.postDelayed({
+                if (controller.hasNextMediaItem()) controller.seekToNextMediaItem()
+            }, SKIP_AFTER_FAILURE_MILLIS)
+        } else {
+            controller.pause()
         }
     }
 
@@ -203,7 +261,7 @@ object PlaybackRepository {
         _state.update {
             it.copy(
                 currentPlayInfo = currentItem,
-                currentLrc = currentItem?.let { item -> lyricsByRid[item.rid] }.orEmpty(),
+                currentLrc = currentItem?.let { item -> lyricsBySongKey[item.songKey] }.orEmpty(),
                 playlist = playlist,
                 isPlaying = player.isPlaying,
                 position = player.currentPosition.coerceAtLeast(0L),
@@ -233,14 +291,18 @@ object PlaybackRepository {
             cachedSongs
         } else {
             val refreshedSongs = (0 until mediaItemCount).mapNotNull { index ->
-                player.getMediaItemAt(index).toPlaylistItemInfo()?.songInfo?.let { song ->
-                    PersistedSongInfo(
-                        rid = song.rid,
+                player.getMediaItemAt(index).toPlaylistItemInfo()?.let { item ->
+                    val song = item.song
+                    PersistedSong(
+                        platform = song.platform.id,
+                        id = song.id,
+                        quality = item.quality.orEmpty(),
                         name = song.name,
                         artist = song.artist,
-                        pic = song.pic,
-                        src = song.src,
-                        downurl = song.downurl.toList()
+                        cover = song.cover.orEmpty(),
+                        availableQualities = song.availableQualities.map { it.id },
+                        extra = song.extra,
+                        localUri = song.localUri.orEmpty(),
                     )
                 }
             }
@@ -321,13 +383,40 @@ object PlaybackRepository {
             return
         }
 
-        val mediaItems = snapshot.songs.map { buildMediaItem(it.toSongInfo()) }
-        val currentIndex = snapshot.currentIndex.coerceIn(0, mediaItems.lastIndex)
+        val restorable = snapshot.songs.mapIndexedNotNull { index, persisted ->
+            val platform = Platform.entries.firstOrNull { it.id == persisted.platform } ?: return@mapIndexedNotNull null
+            val quality = Quality.entries.firstOrNull { it.id == persisted.quality } ?: return@mapIndexedNotNull null
+            index to buildMediaItem(
+                Song(
+                    platform = platform,
+                    id = persisted.id,
+                    name = persisted.name,
+                    artist = persisted.artist,
+                    album = null,
+                    duration = 0L,
+                    cover = persisted.cover.takeIf { it.isNotBlank() },
+                    availableQualities = persisted.availableQualities.mapNotNull { id ->
+                        Quality.entries.firstOrNull { it.id == id }
+                    },
+                    extra = persisted.extra,
+                    localUri = persisted.localUri.takeIf { it.isNotBlank() },
+                ),
+                quality,
+            )
+        }
+        if (restorable.isEmpty()) {
+            CLog.w(TAG, "restoreSnapshot: no restorable songs after validation")
+            return
+        }
+        val savedIndex = snapshot.currentIndex.coerceIn(0, snapshot.songs.lastIndex)
+        val restoredIndex = restorable.indexOfFirst { (originalIndex, _) -> originalIndex >= savedIndex }
+            .takeIf { it >= 0 } ?: restorable.lastIndex
+        val mediaItems = restorable.map { it.second }
         CLog.d(
             TAG,
-            "restoreSnapshot: rid=${snapshot.songs[currentIndex].rid}, positionMs=${snapshot.position}, preparePaused=true"
+            "restoreSnapshot: restored=${mediaItems.size}/${snapshot.songs.size}, currentIndex=$restoredIndex, positionMs=${snapshot.position}, preparePaused=true"
         )
-        player.setMediaItems(mediaItems, currentIndex, snapshot.position.coerceAtLeast(0L))
+        player.setMediaItems(mediaItems, restoredIndex, snapshot.position.coerceAtLeast(0L))
         player.pause()
         // 恢复后预加载当前歌曲以获取时长，但保持暂停，不自动播放。
         player.prepare()
@@ -337,37 +426,70 @@ object PlaybackRepository {
 
     private fun MediaItem.toPlaylistItemInfo(): PlayListItemInfo? {
         val extras = mediaMetadata.extras ?: return null
-        val rid = extras.getString(EXTRA_RID) ?: return null
-        val songInfo = SongInfo(
-            rid = rid,
+        val platform = extras.getString(EXTRA_PLATFORM)?.let { id -> Platform.entries.firstOrNull { it.id == id } } ?: return null
+        val songId = extras.getString(EXTRA_SONG_ID) ?: return null
+        val song = Song(
+            platform = platform,
+            id = songId,
             name = extras.getString(EXTRA_NAME).orEmpty(),
             artist = extras.getString(EXTRA_ARTIST).orEmpty(),
-            pic = extras.getString(EXTRA_PIC).orEmpty(),
-            src = extras.getString(EXTRA_SRC).orEmpty(),
-            downurl = extras.getStringArrayList(EXTRA_DOWNLOAD_URLS).orEmpty()
+            album = null,
+            duration = 0L,
+            cover = extras.getString(EXTRA_COVER)?.takeIf { it.isNotBlank() },
+            availableQualities = extras.getString(EXTRA_AVAILABLE_QUALITIES).qualitiesOf(),
+            extra = extras.getString(EXTRA_PLATFORM_EXTRA).extraOf(),
+            localUri = extras.getString(EXTRA_LOCAL_URI)?.takeIf { it.isNotBlank() },
         )
-        return PlayListItemInfo(key = mediaId, rid = rid, songInfo = songInfo)
+        return PlayListItemInfo(
+            key = mediaId,
+            song = song,
+            quality = extras.getString(EXTRA_QUALITY),
+        )
     }
 
-    private fun buildMediaItem(songInfo: SongInfo): MediaItem {
+    private fun String?.qualitiesOf(): List<Quality> {
+        if (isNullOrBlank()) return emptyList()
+        val ids = GsonUtil.fromJsonByToken<List<String>>(this).orEmpty()
+        return ids.mapNotNull { id -> Quality.entries.firstOrNull { it.id == id } }
+    }
+
+    private fun String?.extraOf(): Map<String, String> {
+        if (isNullOrBlank()) return emptyMap()
+        return GsonUtil.fromJsonByToken<Map<String, String>>(this).orEmpty()
+    }
+
+    private fun playUri(song: Song, quality: Quality) =
+        Uri.Builder()
+            .scheme("cymusic")
+            .authority(song.platform.id)
+            .appendPath(song.id)
+            .appendQueryParameter("q", quality.id)
+            .build()
+
+    private fun buildMediaItem(song: Song, quality: Quality): MediaItem {
+        songMetadataByKey["${song.platform.id}:${song.id}"] = song
         val extras = Bundle().apply {
-            putString(EXTRA_RID, songInfo.rid)
-            putString(EXTRA_NAME, songInfo.name)
-            putString(EXTRA_ARTIST, songInfo.artist)
-            putString(EXTRA_PIC, songInfo.pic)
-            putString(EXTRA_SRC, songInfo.src)
-            putStringArrayList(EXTRA_DOWNLOAD_URLS, ArrayList(songInfo.downurl))
+            putString(EXTRA_PLATFORM, song.platform.id)
+            putString(EXTRA_SONG_ID, song.id)
+            putString(EXTRA_QUALITY, quality.id)
+            putString(EXTRA_NAME, song.name)
+            putString(EXTRA_ARTIST, song.artist)
+            putString(EXTRA_COVER, song.cover.orEmpty())
+            putString(EXTRA_AVAILABLE_QUALITIES, GsonUtil.toJson(song.availableQualities.map { it.id }))
+            putString(EXTRA_PLATFORM_EXTRA, GsonUtil.toJson(song.extra))
+            putString(EXTRA_LOCAL_URI, song.localUri.orEmpty())
         }
         val metadata = MediaMetadata.Builder()
-            .setTitle(songInfo.name)
-            .setArtist(songInfo.artist)
+            .setTitle(song.name)
+            .setArtist(song.artist)
             .setIsPlayable(true)
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-            .setArtworkUri(songInfo.pic.toUri())
+            .setArtworkUri(song.cover?.toUri())
             .setExtras(extras)
             .build()
+        val uri = song.localUri?.toUri() ?: playUri(song, quality)
         return MediaItem.Builder()
-            .setUri(songInfo.rid)
+            .setUri(uri)
             .setMediaId(UUID.randomUUID().toString())
             .setMimeType(MimeTypes.AUDIO_MPEG)
             .setMediaMetadata(metadata)
@@ -388,9 +510,19 @@ object PlaybackRepository {
         }
     }
 
-    fun playSong(songInfo: SongInfo) {
-        if (state.value.currentPlayInfo?.rid == songInfo.rid) return
-        val mediaItem = buildMediaItem(songInfo)
+    fun defaultQuality(): Quality = SettingsStore(PreferenceStringStore).quality()
+
+    fun playSong(song: Song) = playSong(song, defaultQuality())
+
+    fun playSongs(songs: List<Song>) = playSongs(songs, defaultQuality())
+
+    fun addSongs(songs: List<Song>) = addSongs(songs, defaultQuality())
+
+    fun playNext(song: Song) = playNext(song, defaultQuality())
+
+    fun playSong(song: Song, quality: Quality) {
+        if (state.value.currentPlayInfo?.songKey == "${song.platform.id}:${song.id}") return
+        val mediaItem = buildMediaItem(song, quality)
         dispatch { player ->
             val insertIndex = if (player.mediaItemCount > 0) {
                 (player.currentMediaItemIndex + 1).coerceAtLeast(0)
@@ -404,8 +536,8 @@ object PlaybackRepository {
         }
     }
 
-    fun playSongs(songs: List<SongInfo>) {
-        val mediaItems = songs.map(::buildMediaItem)
+    fun playSongs(songs: List<Song>, quality: Quality) {
+        val mediaItems = songs.map { buildMediaItem(it, quality) }
         dispatch { player ->
             player.setMediaItems(mediaItems)
             if (mediaItems.isNotEmpty()) {
@@ -422,18 +554,16 @@ object PlaybackRepository {
         }
     }
 
-    fun addSongs(songs: List<SongInfo>) {
+    fun addSongs(songs: List<Song>, quality: Quality) {
         if (songs.isEmpty()) return
-        val mediaItems = songs.map(::buildMediaItem)
+        val mediaItems = songs.map { buildMediaItem(it, quality) }
         dispatch { player ->
             player.addMediaItems(mediaItems)
-            player.prepare()
-            player.play()
         }
     }
 
-    fun playNext(songInfo: SongInfo) {
-        val mediaItem = buildMediaItem(songInfo)
+    fun playNext(song: Song, quality: Quality) {
+        val mediaItem = buildMediaItem(song, quality)
         dispatch { player ->
             val wasEmpty = player.mediaItemCount == 0
             val insertIndex = if (wasEmpty) {
@@ -500,8 +630,8 @@ object PlaybackRepository {
 
     fun seekTo(position: Long) {
         val targetPosition = position.coerceAtLeast(0L)
-        val rid = state.value.currentPlayInfo?.rid ?: "unknown"
-        CLog.d(TAG, "seekTo requested: rid=$rid, positionMs=$targetPosition")
+        val songKey = state.value.currentPlayInfo?.songKey ?: "unknown"
+        CLog.d(TAG, "seekTo requested: songKey=$songKey, positionMs=$targetPosition")
         dispatch { player -> player.seekTo(targetPosition) }
     }
 
@@ -534,11 +664,27 @@ object PlaybackRepository {
         }
     }
 
-    fun addLrc(rid: String, lrc: String) {
-        lyricsByRid[rid] = lrc
+    private fun ensureLyricLoaded(song: Song) {
+        val songKey = "${song.platform.id}:${song.id}"
+        if (lyricsBySongKey.containsKey(songKey)) return
+        if (!lyricLoadsInFlight.add(songKey)) return
+        scope.launch(Dispatchers.IO) {
+            try {
+                val api = PlatformRegistry.find(song.platform) ?: return@launch
+                api.lyric(song)?.let { lrc -> addLrc(songKey, lrc) }
+            } catch (_: Exception) {
+                // 歌词缺失不影响播放，下次切回该歌曲时会重试。
+            } finally {
+                lyricLoadsInFlight.remove(songKey)
+            }
+        }
+    }
+
+    fun addLrc(songKey: String, lrc: String) {
+        lyricsBySongKey[songKey] = lrc
         scope.launch {
             val current = _state.value.currentPlayInfo
-            if (current?.rid == rid) {
+            if (current?.songKey == songKey) {
                 _state.update { it.copy(currentLrc = lrc) }
             }
         }
@@ -562,10 +708,23 @@ data class PlaybackState(
     val errorMessage: String? = null
 )
 
+/** 播放失败时的降级顺序（高到低）；`flac24bit` 全平台不可用，不参与。 */
+private val DOWNGRADE_ORDER = listOf(Quality.FLAC, Quality.K320, Quality.K128)
+
+/**
+ * 在降级顺序中，取比 [current] 更低且歌曲实际可用的第一个音质；没有则返回 null。
+ * 不会回升到更高音质，当前音质不在降级顺序中时同样返回 null。
+ */
+internal fun nextLowerQuality(current: Quality, available: List<Quality>): Quality? =
+    DOWNGRADE_ORDER
+        .dropWhile { it != current }
+        .drop(1)
+        .firstOrNull { it in available }
+
 @Keep
 private data class PlaybackSnapshot(
     @SerializedName(value = "songs", alternate = ["a"])
-    val songs: List<PersistedSongInfo> = emptyList(),
+    val songs: List<PersistedSong> = emptyList(),
     @SerializedName(value = "currentIndex", alternate = ["b"])
     val currentIndex: Int = 0,
     @SerializedName(value = "position", alternate = ["c"])
@@ -577,19 +736,23 @@ private data class PlaybackSnapshot(
 )
 
 @Keep
-private data class PersistedSongInfo(
-    @SerializedName(value = "rid", alternate = ["a"])
-    val rid: String = "",
-    @SerializedName(value = "name", alternate = ["b"])
+private data class PersistedSong(
+    @SerializedName(value = "platform")
+    val platform: String = "",
+    @SerializedName(value = "id")
+    val id: String = "",
+    @SerializedName(value = "quality")
+    val quality: String = "",
+    @SerializedName(value = "name")
     val name: String = "",
-    @SerializedName(value = "artist", alternate = ["c"])
+    @SerializedName(value = "artist")
     val artist: String = "",
-    @SerializedName(value = "pic", alternate = ["d"])
-    val pic: String = "",
-    @SerializedName(value = "src", alternate = ["e"])
-    val src: String = "",
-    @SerializedName(value = "downurl", alternate = ["f"])
-    val downurl: List<String> = emptyList()
-) {
-    fun toSongInfo() = SongInfo(rid, name, artist, pic, src, downurl)
-}
+    @SerializedName(value = "cover")
+    val cover: String = "",
+    @SerializedName(value = "availableQualities")
+    val availableQualities: List<String> = emptyList(),
+    @SerializedName(value = "extra")
+    val extra: Map<String, String> = emptyMap(),
+    @SerializedName(value = "localUri")
+    val localUri: String = "",
+)

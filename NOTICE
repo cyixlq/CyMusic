@@ -1,0 +1,94 @@
+CyMusic（Cy音乐助手）
+Copyright (C) 2026 CyMusic contributors
+
+本产品包含或参考了以下第三方作品，特此声明。
+
+================================================================================
+1. lx-music-mobile（洛雪音乐移动版）
+================================================================================
+
+    Copyright (C) lyswhut and contributors
+    项目地址：https://github.com/lyswhut/lx-music-mobile
+    许可证：Apache License 2.0
+
+本项目的以下部分移植自或参考了 lx-music-mobile：
+
+  - 音源插件运行时协议与桥接实现
+      app/src/main/assets/script/user-api-preload.js（原样复制，保留版权）
+      app/src/main/java/top/cyixlq/cymusic/source/（SourceEngine、SourceHttp、LxResponse）
+
+  - 平台数据层的接口地址、字段映射与分页策略
+      app/src/main/java/top/cyixlq/cymusic/platform/kw、kg、tx、wy、mg
+      （重写为 Kotlin，未逐行复制 JavaScript 源码）
+
+  - 歌词解码算法
+      platform/kw/KwLyricDecoder（lyricx）
+      platform/kg/KgLyricDecoder（KRC）
+
+  - 加解密原语（移植自对标 android/app/src/main/java/.../crypto/AES.java 与 RSA.java）
+      source/LxCrypto.kt
+
+Apache License 2.0 全文见：https://www.apache.org/licenses/LICENSE-2.0
+
+--------------------------------------------------------------------------------
+对 Apache License 2.0 的补充声明
+--------------------------------------------------------------------------------
+
+以下条款为对上述许可证的补充。如与 Apache License 2.0 冲突，以本条为准。
+
+一、数据来源
+  1.1 本项目的歌单、榜单、搜索、歌词与评论数据，均从其公开服务器接口拉取，
+      与未登录状态在官方客户端获取的数据相同。本项目不对这些数据的合法性、
+      准确性、完整性负责。
+  1.2 本项目自身不具备获取音频数据的能力。播放地址来自内置音源插件，
+      本项目只负责把歌曲信息交给插件、并在插件返回地址后播放该地址。
+      若插件返回的地址与实际歌曲不符或无法播放，属于插件与上游服务的返回结果，
+      本项目无法校验。
+
+二、版权数据
+  2.1 使用过程中可能产生音频、封面、歌词等版权数据。这些数据的所有权归原权利人，
+      本项目不主张任何权利。请勿用于商业用途，并在使用后及时清理本地缓存与
+      已下载文件。
+  2.2 音乐平台不易，请尊重版权，支持正版。
+
+三、合规使用
+  3.1 使用者应自行确认在所在地区使用本项目的合法性。
+  3.2 本项目不提供任何绕过第三方服务访问控制的功能；后端拒绝请求时如实报错，
+      不做规避。
+
+四、免责声明
+  4.1 因使用或无法使用本项目而产生的任何直接、间接、特殊、偶然或结果性损害，
+      由使用者自行承担。
+
+五、接受条款
+  5.1 使用本项目即表示接受上述条款。
+
+================================================================================
+2. 其他第三方组件
+================================================================================
+
+  QuickJS for Android（wang.harlon.quickjs:wrapper-android）
+      MIT License — https://github.com/HarlonWang/quickjs-android
+
+  AndroidX / Jetpack Compose / Media3 / Room / WorkManager
+      Apache License 2.0 — https://developer.android.com/jetpack
+
+  OkHttp、Gson（Square）
+      Apache License 2.0 — https://square.github.io/
+
+  Coil（Coil-Kt）
+      Apache License 2.0 — https://coil-kt.github.io/coil/
+
+  Backdrop（kyant）
+      Apache License 2.0 — https://github.com/Kyant0/AndroidLiquidGlass
+
+  Robolectric、Roborazzi、JUnit（仅测试）
+      MIT / Apache License 2.0
+
+================================================================================
+3. 音源插件
+================================================================================
+
+  app/src/main/res/raw/lx_music_source_v7.js 为内置音源插件，来源与授权状态
+  由项目维护方与插件提供方另行确认，不适用本文件的 Apache License 2.0 条款。
+  该文件中包含的服务端配置值属于运行时凭据，不在本文件或其他源码中重复保存。

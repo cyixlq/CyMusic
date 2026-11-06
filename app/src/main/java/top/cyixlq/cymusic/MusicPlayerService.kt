@@ -2,6 +2,7 @@ package top.cyixlq.cymusic
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
@@ -10,10 +11,14 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.cache.CacheDataSink
+import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
@@ -24,14 +29,20 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import java.util.Random
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.runBlocking
-import top.cyixlq.cymusic.model.BASE_URL
-import top.cyixlq.cymusic.model.CODE_OK
+import org.json.JSONObject
 import top.cyixlq.cymusic.model.PLAYBACK_NOTIFICATION_CHANNEL_ID
 import top.cyixlq.cymusic.model.PLATFORM
 import top.cyixlq.cymusic.model.UA
 import top.cyixlq.cymusic.model.USER_AGENT
-import top.cyixlq.cymusic.model.network.ApiManager
+import top.cyixlq.cymusic.cache.MediaCache
+import top.cyixlq.cymusic.cache.PlayCacheKeyFactory
+import top.cyixlq.cymusic.data.repository.PreferenceStringStore
+import top.cyixlq.cymusic.data.settings.SettingsStore
+import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.source.PlayCacheKeys
+import top.cyixlq.cymusic.source.PlayUrlResult
+import top.cyixlq.cymusic.source.SourceEngine
+import top.cyixlq.cymusic.source.buildMusicInfo
 import top.cyixlq.cymusic.utils.CLog
 import top.cyixlq.cymusic.utils.PlaybackRepository
 
@@ -40,8 +51,20 @@ class MusicPlayerService : MediaSessionService() {
     companion object {
         private const val TAG = "MusicPlayerService"
         private const val PLAYBACK_NOTIFICATION_ID = 1
+        private const val PLAY_URL_TIMEOUT_MILLIS = 15_000L
+        private const val PLAY_URI_SCHEME = "cymusic"
+        private const val PLAY_URI_QUALITY_PARAM = "q"
+
+        fun playCacheKey(uri: Uri): String? {
+            if (uri.scheme != PLAY_URI_SCHEME) return null
+            val platform = uri.host ?: return null
+            val songId = uri.lastPathSegment ?: return null
+            val quality = uri.getQueryParameter(PLAY_URI_QUALITY_PARAM) ?: return null
+            return PlayCacheKeys.format(platform, songId, quality)
+        }
     }
 
+    private var sourceEngine: SourceEngine? = null
     private var mediaSession: MediaSession? = null
     private var player: Player? = null
     private val resolvedPlayUrlByRid = ConcurrentHashMap<String, String>()
@@ -49,27 +72,48 @@ class MusicPlayerService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        val engine = SourceEngine(applicationContext)
+        sourceEngine = engine
+        Thread({ engine.start() }, "SourceEngineBoot").start()
         val httpDataSource = DefaultHttpDataSource.Factory()
             .setUserAgent(USER_AGENT)
             .setDefaultRequestProperties(
                 mapOf(
-                    "Referer" to BASE_URL,
                     "Sec-Ch-Ua" to UA,
                     "Sec-Ch-Ua-Platform" to PLATFORM
                 )
             )
         val dataSourceFactory = ResolvingDataSource.Factory(httpDataSource, object : ResolvingDataSource.Resolver {
             override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
-                val rid = dataSpec.uri.toString()
+                val uri = dataSpec.uri
+                val cacheKey = playCacheKey(uri) ?: return dataSpec
                 CLog.d(
                     TAG,
-                    "resolveDataSpec: rid=$rid, position=${dataSpec.position}, length=${dataSpec.length}"
+                    "resolveDataSpec: key=$cacheKey, position=${dataSpec.position}, length=${dataSpec.length}"
                 )
-                val playUri = getCachedMusicPlayUrl(rid).toUri()
-                CLog.d(TAG, "resolved DataSpec: rid=$rid, position=${dataSpec.position}, host=${playUri.host}")
+                val playUri = getCachedMusicPlayUrl(cacheKey)?.toUri() ?: return dataSpec
+                CLog.d(TAG, "resolved DataSpec: key=$cacheKey, position=${dataSpec.position}, host=${playUri.host}")
                 return dataSpec.withUri(playUri)
             }
         })
+        // 缓存链（技术方案 7.4）：CacheDataSource 在外层，命中缓存时不进入解析器。
+        val settingsStore = SettingsStore(PreferenceStringStore)
+        val cache = MediaCache.get(applicationContext, settingsStore.effectiveCacheBytes())
+        val writeEnabled = settingsStore.cacheWritesEnabled()
+        val cachedDataSourceFactory = CacheDataSource.Factory()
+            .setCache(cache)
+            .setCacheKeyFactory(PlayCacheKeyFactory)
+            .setUpstreamDataSourceFactory(dataSourceFactory)
+            .setCacheWriteDataSinkFactory(
+                if (writeEnabled) CacheDataSink.Factory().setCache(cache) else null,
+            )
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val localAwareDataSourceFactory = DataSource.Factory {
+            LocalAwareDataSource(
+                local = DefaultDataSource.Factory(applicationContext).createDataSource(),
+                remote = cachedDataSourceFactory.createDataSource(),
+            )
+        }
         val loadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy() {
             override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
                 val goneResponseException = generateSequence(loadErrorInfo.exception as Throwable?) { it.cause }
@@ -99,7 +143,7 @@ class MusicPlayerService : MediaSessionService() {
         val exoPlayer = ExoPlayer.Builder(this)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(this)
-                    .setDataSourceFactory(dataSourceFactory)
+                    .setDataSourceFactory(localAwareDataSourceFactory)
                     .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
             )
             .build()
@@ -219,46 +263,46 @@ class MusicPlayerService : MediaSessionService() {
         return ridsToRemove
     }
 
-    private fun getCachedMusicPlayUrl(rid: String): String {
-        resolvedPlayUrlByRid[rid]?.let {
-            CLog.d(TAG, "play URL cache hit: rid=$rid")
+    private fun getCachedMusicPlayUrl(cacheKey: String): String? {
+        resolvedPlayUrlByRid[cacheKey]?.let {
+            CLog.d(TAG, "play URL cache hit: key=$cacheKey")
             return it
         }
 
         var resolvedByThisCall = false
-        val playUrl = resolvedPlayUrlByRid.computeIfAbsent(rid) { key ->
+        val playUrl = resolvedPlayUrlByRid.computeIfAbsent(cacheKey) { key ->
             resolvedByThisCall = true
-            CLog.d(TAG, "play URL cache miss: rid=$key")
-            getMusicPlayUrl(key)
+            CLog.d(TAG, "play URL cache miss: key=$key")
+            getMusicPlayUrl(key) ?: ""
         }
         if (!resolvedByThisCall) {
-            CLog.d(TAG, "play URL cache populated by another resolver: rid=$rid")
+            CLog.d(TAG, "play URL cache populated by another resolver: key=$cacheKey")
         }
         if (playUrl.isBlank()) {
-            resolvedPlayUrlByRid.remove(rid, playUrl)
+            resolvedPlayUrlByRid.remove(cacheKey, playUrl)
+            return null
         }
         return playUrl
     }
 
-    private fun getMusicPlayUrl(rid: String): String {
-        CLog.d(TAG, "getSongPlayInfo request: rid=$rid")
-        return runBlocking {
-            try {
-                val response = ApiManager.getApiService().getSongPlayInfo(rid)
-                if (response.code == CODE_OK && response.data != null) {
-                    PlaybackRepository.addLrc(rid, response.data.lrc)
-                    val playUrl = response.data.url
-                    CLog.d(TAG, "getSongPlayInfo success: rid=$rid, host=${playUrl.toUri().host}")
-                    return@runBlocking playUrl
-                }
-                CLog.w(
-                    TAG,
-                    "getSongPlayInfo rejected: rid=$rid, code=${response.code}, hasData=${response.data != null}"
-                )
-                return@runBlocking ""
-            } catch (exception: Exception) {
-                CLog.e(TAG, "getSongPlayInfo failed: rid=$rid", exception)
-                return@runBlocking ""
+    private fun getMusicPlayUrl(cacheKey: String): String? {
+        val (platform, songId, quality) = PlayCacheKeys.parse(cacheKey) ?: return null
+        val engine = sourceEngine ?: return null
+        val song = PlaybackRepository.songMetadata(platform, songId) ?: run {
+            CLog.w(TAG, "play URL skipped, song metadata missing: key=$cacheKey")
+            return null
+        }
+        CLog.d(TAG, "resolve play URL via source engine: key=$cacheKey")
+        val result = engine.resolve(platform, quality, buildMusicInfo(song), PLAY_URL_TIMEOUT_MILLIS)
+        return when (result) {
+            is PlayUrlResult.Success -> result.url
+            PlayUrlResult.Timeout -> {
+                CLog.w(TAG, "play URL timed out: key=$cacheKey")
+                null
+            }
+            is PlayUrlResult.Failed -> {
+                CLog.w(TAG, "play URL failed: key=$cacheKey, reason=${result.reason}")
+                null
             }
         }
     }
@@ -285,6 +329,8 @@ class MusicPlayerService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        sourceEngine?.shutdown()
+        sourceEngine = null
         resolvedPlayUrlByRid.clear()
         mediaSession?.run {
             PlaybackRepository.persistBeforeServiceStops(player)

@@ -1,0 +1,85 @@
+{
+  "special_db": [
+    {
+      "trans_param": {
+        "special_tag": 0
+      },
+      "play_count": 0,
+      "specialname": "抖音歌曲最火的歌【持续更新】",
+      "nickname": "泪已成海",
+      "total_play_count": "429496.7万",
+      "grade_int": "6",
+      "grade_float": "4",
+      "intro": "超热门，超全面的抖音热歌盘点，一起来接受热歌的洗脑吧~",
+      "suid": 509005624,
+      "srid": 30,
+      "quality": 0,
+      "grade": 6.4,
+      "img": "http://imge.kugou.com/soft/collection/240/20190717/20190717100746592124.jpg",
+      "song_count": 0,
+      "specialid": 636158,
+      "publish_time": "2019-03-27",
+      "collect_count": "271万",
+      "recommend_sort": 0,
+      "recommend_first": 0,
+      "recommend": 0,
+      "sync": 1,
+      "global_collection_id": "collection_3_509005624_30_0",
+      "author": ""
+    },
+    {
+      "trans_param": {
+        "special_tag": 0
+      },
+      "play_count": 0,
+      "specialname": "抖音歌曲最火的歌2026｜精选短视频BGM热歌",
+      "nickname": "无殇少侠",
+      "total_play_count": "371862.9万",
+      "grade_int": "7",
+      "grade_float": 0,
+      "intro": "这首歌单捕捉了网络时代的爱情旋律，适合独自回忆或共同回味，既有抒情伤怀的经典老歌，也有轻快甜蜜的现代流行曲。无论是伤感还是甜蜜，都能在这里找到共鸣。",
+      "suid": 1134858279,
+      "srid": 0,
+      "quality": 0,
+      "grade": 7,
+      "img": "http://c1.kgimg.com/custom/240/20261018/20261018184425665284.jpg",
+      "song_count": 0,
+      "specialid": 378394,
+      "publish_time": "2019-09-12",
+      "collect_count": "264.8万",
+      "recommend_sort": 0,
+      "recommend_first": 0,
+      "recommend": 0,
+      "sync": 0,
+      "global_collection_id": "collection_1_1134858279_378394_0",
+      "author": ""
+    },
+    {
+      "trans_param": {
+        "special_tag": 0
+      },
+      "play_count": 0,
+      "specialname": "抖音歌曲最火的歌2026【持续更新】",
+      "nickname": "枫",
+      "total_play_count": "200777.8万",
+      "grade_int": "0",
+      "grade_float": 0,
+      "intro": "这是一张集合了流行和网络元素的音乐合集，涵盖了从深情对唱到欢快独白的多种情绪。无论是浪漫甜蜜的情歌，还是抒情伤感的失恋曲目，都有应有尽之选。适合在任何时刻播放，营造氛围，无论是KTV独唱还是日常放松时光，都能触动心灵。",
+      "suid": 975665376,
+      "srid": 920,
+      "quality": 0,
+      "grade": 0,
+      "img": "http://c1.kgimg.com/custom/240/20251228/20251228145344492162.jpg",
+      "song_count": 0,
+      "specialid": 1852429,
+      "publish_time": "2020-01-01",
+      "collect_count": "114万",
+      "recommend_sort": 0,
+      "recommend_first": 0,
+      "recommend": 0,
+      "sync": 0,
+      "global_collection_id": "collection_3_975665376_920_0",
+      "author": ""
+    }
+  ]
+}

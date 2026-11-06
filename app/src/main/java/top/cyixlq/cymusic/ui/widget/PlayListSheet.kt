@@ -71,7 +71,7 @@ fun PlayListSheet(
                         key = { playList[it].key }
                     ) {
                         PlayListItem(
-                            songInfo = playList[it].songInfo,
+                            song = playList[it].song,
                             isActive = currentPlayInfo?.key == playList[it].key,
                             onItemClick = {
                                 PlaybackRepository.replaceSong(it)

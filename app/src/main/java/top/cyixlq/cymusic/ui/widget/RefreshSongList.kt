@@ -21,7 +21,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import top.cyixlq.cymusic.R
-import top.cyixlq.cymusic.model.bean.SongInfo
+import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.utils.PlaybackRepository
 import top.cyixlq.cymusic.utils.getString
 import top.cyixlq.cymusic.utils.toastShort
@@ -30,12 +30,12 @@ import top.cyixlq.cymusic.utils.toastShort
 fun RefreshSongList(
     modifier: Modifier = Modifier,
     isRefreshing: Boolean,
-    songList: List<SongInfo>,
+    songList: List<Song>,
     onRefresh: () -> Unit,
     headerContent: (@Composable () -> Unit)? = null,
     actionsContent: (@Composable (onPlayAll: () -> Unit, onAddToPlaylist: () -> Unit) -> Unit)? = null,
-    featuredContent: (@Composable (SongInfo) -> Unit)? = null,
-    songContent: (@Composable (SongInfo, () -> Unit) -> Unit)? = null,
+    featuredContent: (@Composable (Song) -> Unit)? = null,
+    songContent: (@Composable (song: Song, index: Int, onClick: () -> Unit) -> Unit)? = null,
     emptyContent: (@Composable () -> Unit)? = null,
     content: (@Composable BoxScope.() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues()
@@ -78,7 +78,7 @@ fun RefreshSongList(
 
                 if (hasFeaturedSong) {
                     val featuredSong = songList.first()
-                    item(key = "featured_${featuredSong.rid}") {
+                    item(key = "featured_${featuredSong.platform.id}:${featuredSong.id}") {
                         featuredContent(featuredSong)
                     }
                 }
@@ -106,17 +106,17 @@ fun RefreshSongList(
 
                 items(
                     count = songList.size - firstSongIndex,
-                    key = { index -> songList[index + firstSongIndex].rid },
+                    key = { index -> songList[index + firstSongIndex].let { "${it.platform.id}:${it.id}" } },
                     contentType = { "song" }
                 ) { index ->
                     val song = songList[index + firstSongIndex]
                     val onSongClick = { PlaybackRepository.playSong(song) }
                     if (songContent != null) {
-                        songContent(song, onSongClick)
+                        songContent(song, index + firstSongIndex + 1, onSongClick)
                     } else {
                         SongCard(
                             modifier = Modifier.fillMaxWidth(),
-                            songInfo = song,
+                            song = song,
                             onClick = onSongClick
                         )
                     }

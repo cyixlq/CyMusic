@@ -106,14 +106,6 @@ object Utils {
         }
     }
 
-    fun startBrowserUrl(url: String) {
-        val browserIntent = Intent(Intent.ACTION_VIEW, url.toUri())
-        browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            CyMusicApp.instance.startActivity(browserIntent)
-        } catch (_: Exception) {
-        }
-    }
 
     fun materialSharedAxisXIn(
         forward: Boolean,

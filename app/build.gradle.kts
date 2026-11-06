@@ -1,12 +1,16 @@
 import com.android.build.gradle.AppExtension
 import com.android.build.gradle.api.ApkVariantOutput
 import org.gradle.api.Action
+import java.io.File
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.jetbrains.kotlin.serialization)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -19,10 +23,14 @@ android {
         applicationId = "top.cyixlq.cymusic"
         minSdk = 24
         targetSdk = 36
-        versionCode = 11002
-        versionName = "1.1.0.2"
+        versionCode = 20000
+        versionName = "2.0.0.0 beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
     signingConfigs {
         create("release") {
@@ -64,6 +72,20 @@ android {
     }
 }
 
+/**
+ * 截图基线纳入版本控制（M13）。
+ *
+ * 录制：`.\gradlew.bat recordRoborazziDebug`；校验：`verifyRoborazziDebug`（不覆盖基线）。
+ * 基线存放在 `app/src/test/screenshots/`，随代码提交。
+ */
+roborazzi {
+    outputDir = file("src/test/screenshots")
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 extensions.configure<AppExtension>("android") {
     applicationVariants.all(Action {
         val variant = this
@@ -97,6 +119,13 @@ dependencies {
     implementation(libs.backdrop)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.datasource)
+    implementation(libs.androidx.media3.database)
+    implementation(libs.quickjs.wrapper.android)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+    implementation(libs.androidx.work.runtime.ktx)
     testImplementation(libs.junit)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
@@ -104,8 +133,40 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.quickjs.wrapper.android)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+val releasePluginSource = file("src/main/res/raw/lx_music_source_v7.js")
+val releaseApkDirectory = layout.buildDirectory.dir("outputs/apk/release").get().asFile
+
+val verifyReleasePlugin by tasks.registering {
+    doLast {
+        val expected = sha256(releasePluginSource.readBytes())
+        val apk = releaseApkDirectory.listFiles { file: File -> file.extension == "apk" }
+            ?.maxByOrNull { it.lastModified() }
+            ?: throw GradleException("未找到 release APK：$releaseApkDirectory")
+        val packaged = ZipFile(apk).use { zip ->
+            zip.entries().toList()
+                .filter { !it.isDirectory && it.name.startsWith("res/") }
+                .any { entry -> sha256(zip.getInputStream(entry).use { it.readBytes() }) == expected }
+        }
+        if (!packaged) {
+            throw GradleException(
+                "release APK 缺少插件资源 lx_music_source_v7.js（字节需与源文件一致）。" +
+                    "请检查 app/src/main/res/raw/keep.xml（技术方案 5.8）。"
+            )
+        }
+    }
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy(verifyReleasePlugin)
+}
+
+fun sha256(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

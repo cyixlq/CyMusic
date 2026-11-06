@@ -16,3 +16,6 @@ fun Int.dp2px(): Int =
 
 fun Int.getString(): String =
     CyMusicApp.instance.getString(this)
+
+fun Int.getString(vararg args: Any): String =
+    CyMusicApp.instance.getString(this, *args)

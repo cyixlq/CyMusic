@@ -24,11 +24,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.cyixlq.cymusic.R
-import top.cyixlq.cymusic.model.bean.SongInfo
+import top.cyixlq.cymusic.model.bean.Platform
+import top.cyixlq.cymusic.model.bean.Song
 
 @Composable
 fun PlayListItem(
-    songInfo: SongInfo,
+    song: Song,
     isActive: Boolean,
     onItemClick: () -> Unit,
     onClearClick: () -> Unit
@@ -40,10 +41,10 @@ fun PlayListItem(
             Text(
                 text = buildAnnotatedString {
                     withStyle(style = SpanStyle(fontSize = 15.sp)) {
-                        append(songInfo.name)
+                        append(song.name)
                     }
                     withStyle(style = SpanStyle(fontSize = 12.sp, color = Color.Gray)) {
-                        append("- ${songInfo.artist}")
+                        append("- ${song.artist}")
                     }
                 },
                 color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -70,13 +71,15 @@ fun PlayListItem(
 @Composable
 fun PlayListItemPreview() {
     PlayListItem(
-        songInfo = SongInfo(
-            "111",
-            "大鱼",
-            "周深",
-            "444",
-            "555",
-            emptyList(),
+        song = Song(
+            platform = Platform.KW,
+            id = "111",
+            name = "大鱼",
+            artist = "周深",
+            album = null,
+            duration = 0L,
+            cover = null,
+            availableQualities = emptyList(),
         ),
         isActive = false,
         onItemClick = {},

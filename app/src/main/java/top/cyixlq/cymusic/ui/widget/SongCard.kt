@@ -21,12 +21,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import top.cyixlq.cymusic.R
-import top.cyixlq.cymusic.model.bean.SongInfo
+import top.cyixlq.cymusic.model.bean.Platform
+import top.cyixlq.cymusic.model.bean.Song
 
 @Composable
 fun SongCard(
     modifier: Modifier = Modifier,
-    songInfo: SongInfo,
+    song: Song,
     onClick: (() -> Unit)? = null
 ) {
     Card(
@@ -39,7 +40,7 @@ fun SongCard(
             modifier = Modifier.padding(6.dp)
         ) {
             AsyncImage(
-                model = songInfo.pic,
+                model = song.cover,
                 placeholder = painterResource(R.drawable.ic_thumb_placeholder),
                 error = painterResource(R.drawable.ic_thumb_placeholder),
                 contentDescription = stringResource(R.string.song_cover),
@@ -50,13 +51,13 @@ fun SongCard(
                 modifier = modifier.padding(start = 6.dp)
             ) {
                 Text(
-                    text = songInfo.name,
+                    text = song.name,
                     maxLines = 2,
                     fontSize = 18.sp,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = songInfo.artist,
+                    text = song.artist,
                     maxLines = 1,
                     fontSize = 14.sp,
                     overflow = TextOverflow.Ellipsis,
@@ -72,16 +73,15 @@ fun SongCard(
 fun SongCardPreview() {
     SongCard(
         modifier = Modifier.fillMaxWidth(),
-        songInfo = SongInfo(
-            rid = "115997",
+        song = Song(
+            platform = Platform.KW,
+            id = "115997",
             name = "万里",
             artist = "周深",
-            pic = "https://img.qqmp3.vip/image/20260123/20260123124637_9683.webp",
-            downurl = listOf(
-                "FLAC下载\$\$https://pan.quark.cn/s/5f490686f9c8",
-                "MP3下载\$\$https://pan.quark.cn/s/f9bef593e226"
-            ),
-            src = "https://www.qqmp3.vip/api/kw.php?type=mp3&level=exhigh&lrc=true&rid=115997"
+            album = null,
+            duration = 0L,
+            cover = null,
+            availableQualities = emptyList(),
         )
     )
 }

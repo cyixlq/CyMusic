@@ -1,0 +1,1063 @@
+{
+  "code": "000000",
+  "songResultData": {
+    "totalCount": "274",
+    "resultList": [
+      [
+        {
+          "id": "1140505222",
+          "resourceType": "2",
+          "contentId": "600929000000096577",
+          "copyrightId": "60054704965",
+          "name": "圣诞星（feat. 杨瑞代）",
+          "highlightStr": [
+            "周杰伦"
+          ],
+          "singers": [
+            {
+              "id": "112",
+              "name": "周杰伦"
+            }
+          ],
+          "albums": [
+            {
+              "id": "1140505221",
+              "name": "圣诞星",
+              "type": "1"
+            }
+          ],
+          "tags": [
+            "国语",
+            "爱情",
+            "圣诞节",
+            "嘻哈",
+            "流行说唱",
+            "派对",
+            "录音室版",
+            "周杰伦",
+            "累积评论1000至9999",
+            "累积收藏1w至99999",
+            "思念",
+            "抖音",
+            "累积播放500w至9999999",
+            "每日播放1000至4999",
+            "运营推荐巴黎奥运2024",
+            "原创单曲",
+            "原唱"
+          ],
+          "lyricUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/2t/1l/38a861e9806641448f8cab425b1f2b18",
+          "trcUrl": "",
+          "imgItems": [
+            {
+              "imgSizeType": "01",
+              "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5u/7q/d0ebff37292f4a958bb5c193310859d0.webp"
+            },
+            {
+              "imgSizeType": "02",
+              "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5u/7q/02c701729f0142b8b8938d8cf11eaf22.webp"
+            },
+            {
+              "imgSizeType": "03",
+              "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5u/7q/959ba4e19cf64d488f1f623f95892bf2.webp"
+            }
+          ],
+          "televisionNames": [
+            ""
+          ],
+          "tones": [
+            {
+              "id": "600929000000096575",
+              "copyrightId": "60054704965",
+              "price": "200",
+              "expireDate": "2030-12-31"
+            }
+          ],
+          "mvList": [
+            {
+              "id": "600906000000423829",
+              "copyrightId": "600547Y0514",
+              "resourceType": "D",
+              "price": "300",
+              "expireDate": "2030-12-31",
+              "mvPicUrl": [
+                {
+                  "imgSizeType": "02",
+                  "img": "https://d.musicapp.migu.cn/data/oss/resource/00/2t/1q/7d4ea8539a14427d8440aa450389fee9.webp"
+                },
+                {
+                  "imgSizeType": "03",
+                  "img": "https://d.musicapp.migu.cn/data/oss/resource/00/2t/1q/3c38296993a046dabcf9725af3536316.webp"
+                }
+              ],
+              "playNum": "5234182",
+              "mvType": "0"
+            }
+          ],
+          "relatedSongs": [
+            {
+              "resourceType": "E",
+              "resourceTypeName": "无损",
+              "copyrightId": "60054704965",
+              "productId": "600929000000096577"
+            },
+            {
+              "resourceType": "1",
+              "resourceTypeName": "振铃",
+              "copyrightId": "60054704965",
+              "productId": "600929000000096576"
+            },
+            {
+              "resourceType": "0",
+              "resourceTypeName": "彩铃",
+              "copyrightId": "60054704965",
+              "productId": "600929000000096575"
+            },
+            {
+              "resourceType": "3",
+              "resourceTypeName": "随身听",
+              "copyrightId": "60054704965",
+              "productId": "600929000000096578"
+            },
+            {
+              "resourceType": "D",
+              "resourceTypeName": "视频",
+              "copyrightId": "600547Y0514",
+              "productId": "600906000000423829"
+            }
+          ],
+          "toneControl": "111111",
+          "rateFormats": [
+            {
+              "resourceType": "3",
+              "formatType": "LQ",
+              "format": "000019",
+              "size": "1462731",
+              "fileType": "mp3",
+              "price": "400"
+            },
+            {
+              "resourceType": "2",
+              "formatType": "PQ",
+              "format": "020007",
+              "size": "2925089",
+              "fileType": "mp3",
+              "price": "400",
+              "showTag": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "HQ",
+              "format": "020010",
+              "size": "7312407",
+              "fileType": "mp3",
+              "price": "400",
+              "showTag": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "E",
+              "formatType": "SQ",
+              "format": "011002",
+              "size": "19853411",
+              "price": "400",
+              "androidFileType": "flac",
+              "iosFileType": "m4a",
+              "iosSize": "20022015",
+              "androidSize": "19853411",
+              "iosFormat": "011003",
+              "androidFormat": "011002",
+              "iosAccuracyLevel": "16bit",
+              "androidAccuracyLevel": "16bit",
+              "showTag": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "AV3A",
+              "format": "020041",
+              "size": "19008764",
+              "fileType": "m4a",
+              "price": "400",
+              "showTag": [
+                "vip"
+              ]
+            }
+          ],
+          "newRateFormats": [
+            {
+              "resourceType": "2",
+              "formatType": "PQ",
+              "format": "020007",
+              "size": "2925089",
+              "fileType": "mp3",
+              "price": "400",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "HQ",
+              "format": "020010",
+              "size": "7312407",
+              "fileType": "mp3",
+              "price": "400",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "E",
+              "formatType": "SQ",
+              "format": "011002",
+              "size": "19853411",
+              "price": "400",
+              "androidFileType": "flac",
+              "iosFileType": "m4a",
+              "iosSize": "20022015",
+              "androidSize": "19853411",
+              "iosFormat": "011003",
+              "androidFormat": "011002",
+              "iosAccuracyLevel": "16bit",
+              "androidAccuracyLevel": "16bit",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "ZQ",
+              "price": "400",
+              "androidFileType": "flac",
+              "iosFileType": "m4a",
+              "iosSize": "37564009",
+              "androidSize": "37059571",
+              "iosFormat": "011006",
+              "androidFormat": "011005",
+              "androidNewFormat": "011005",
+              "iosBit": 24,
+              "androidBit": 24,
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "tl-vip",
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "AV3A",
+              "format": "020041",
+              "size": "19008764",
+              "fileType": "m4a",
+              "price": "400",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "tl-vip",
+                "vip"
+              ]
+            }
+          ],
+          "songType": "01",
+          "isInDAlbum": "0",
+          "copyright": "1",
+          "digitalColumnId": "",
+          "mrcurl": "https://d.musicapp.migu.cn/data/oss/resource/00/2t/1l/e90d83efd6554e2880f2275780691718",
+          "songDescs": "",
+          "invalidateDate": "2030-12-31",
+          "isInSalesPeriod": "0",
+          "dalbumId": "",
+          "isInSideDalbum": "0",
+          "vipType": "",
+          "chargeAuditions": "1",
+          "scopeOfcopyright": "01",
+          "mvCopyright": "01"
+        }
+      ],
+      [
+        {
+          "id": "1142543097",
+          "resourceType": "2",
+          "contentId": "600919000007816342",
+          "copyrightId": "6902739Z01T",
+          "name": "圣诞星 (feat. 杨瑞代)",
+          "highlightStr": [
+            "周杰伦"
+          ],
+          "singers": [
+            {
+              "id": "112",
+              "name": "周杰伦"
+            },
+            {
+              "id": "75073",
+              "name": "杨瑞代"
+            }
+          ],
+          "albums": [
+            {
+              "id": "1142521343",
+              "name": "太阳之子",
+              "type": "2"
+            }
+          ],
+          "tags": [
+            "爱情",
+            "圣诞节",
+            "驾车",
+            "录音室版",
+            "动感",
+            "周杰伦",
+            "流行",
+            "国语",
+            "中国台湾",
+            "杨瑞代",
+            "原创单曲",
+            "竞品高收藏",
+            "原唱",
+            "累积收藏1000至9999",
+            "每日播放1000至4999",
+            "累积播放100w至4999999"
+          ],
+          "lyricUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/5l/4x/e35440950dfe4d3da3426528c4d9f5c1",
+          "trcUrl": "",
+          "imgItems": [
+            {
+              "imgSizeType": "01",
+              "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5k/zu/37ab854845734866892082ac60eff282.webp"
+            },
+            {
+              "imgSizeType": "02",
+              "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5k/zu/e26108637d694a5e8fe26cbd5261c0e5.webp"
+            },
+            {
+              "imgSizeType": "03",
+              "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5k/zu/3c5e83605c694669b740491c0df8a0dc.webp"
+            }
+          ],
+          "televisionNames": [
+            ""
+          ],
+          "tones": [
+            {
+              "id": "600919000007816340",
+              "copyrightId": "6902739Z01T",
+              "price": "200",
+              "expireDate": "2030-12-31"
+            }
+          ],
+          "relatedSongs": [
+            {
+              "resourceType": "E",
+              "resourceTypeName": "无损",
+              "copyrightId": "6902739Z01T",
+              "productId": "600919000007816342"
+            },
+            {
+              "resourceType": "1",
+              "resourceTypeName": "振铃",
+              "copyrightId": "6902739Z01T",
+              "productId": "600919000007816341"
+            },
+            {
+              "resourceType": "0",
+              "resourceTypeName": "彩铃",
+              "copyrightId": "6902739Z01T",
+              "productId": "600919000007816340"
+            },
+            {
+              "resourceType": "3",
+              "resourceTypeName": "随身听",
+              "copyrightId": "6902739Z01T",
+              "productId": "600919000007816343"
+            }
+          ],
+          "toneControl": "111111",
+          "rateFormats": [
+            {
+              "resourceType": "3",
+              "formatType": "LQ",
+              "format": "000019",
+              "size": "1451655",
+              "fileType": "mp3",
+              "price": "400"
+            },
+            {
+              "resourceType": "2",
+              "formatType": "PQ",
+              "format": "020007",
+              "size": "2902937",
+              "fileType": "mp3",
+              "price": "400",
+              "showTag": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "HQ",
+              "format": "020010",
+              "size": "7257027",
+              "fileType": "mp3",
+              "price": "400",
+              "showTag": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "E",
+              "formatType": "SQ",
+              "format": "011002",
+              "size": "21022541",
+              "price": "400",
+              "androidFileType": "flac",
+              "iosFileType": "m4a",
+              "iosSize": "21103585",
+              "androidSize": "21022541",
+              "iosFormat": "011003",
+              "androidFormat": "011002",
+              "iosAccuracyLevel": "16bit",
+              "androidAccuracyLevel": "16bit",
+              "showTag": [
+                "vip"
+              ]
+            }
+          ],
+          "newRateFormats": [
+            {
+              "resourceType": "2",
+              "formatType": "PQ",
+              "format": "020007",
+              "size": "2902937",
+              "fileType": "mp3",
+              "price": "400",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "HQ",
+              "format": "020010",
+              "size": "7257027",
+              "fileType": "mp3",
+              "price": "400",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "E",
+              "formatType": "SQ",
+              "format": "011002",
+              "size": "21022541",
+              "price": "400",
+              "androidFileType": "flac",
+              "iosFileType": "m4a",
+              "iosSize": "21103585",
+              "androidSize": "21022541",
+              "iosFormat": "011003",
+              "androidFormat": "011002",
+              "iosAccuracyLevel": "16bit",
+              "androidAccuracyLevel": "16bit",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "ZQ",
+              "price": "400",
+              "androidFileType": "flac",
+              "iosFileType": "m4a",
+              "iosSize": "38514021",
+              "androidSize": "38244455",
+              "iosFormat": "011006",
+              "androidFormat": "011005",
+              "androidNewFormat": "011005",
+              "iosBit": 24,
+              "androidBit": 24,
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "tl-vip",
+                "vip"
+              ]
+            }
+          ],
+          "songType": "01",
+          "isInDAlbum": "0",
+          "copyright": "1",
+          "digitalColumnId": "87688201",
+          "mrcurl": "https://d.musicapp.migu.cn/data/oss/resource/00/5l/4x/40abefcb2f3a41bead1c327043003e1a",
+          "songDescs": "",
+          "invalidateDate": "2030-12-31",
+          "isInSalesPeriod": "0",
+          "dalbumId": "600927015009001083",
+          "isInSideDalbum": "1",
+          "vipType": "",
+          "chargeAuditions": "1",
+          "scopeOfcopyright": "01"
+        }
+      ],
+      [
+        {
+          "id": "6868",
+          "resourceType": "2",
+          "contentId": "600902000006889294",
+          "copyrightId": "60054701941",
+          "name": "我的地盘",
+          "highlightStr": [
+            "周杰伦"
+          ],
+          "singers": [
+            {
+              "id": "112",
+              "name": "周杰伦"
+            }
+          ],
+          "albums": [
+            {
+              "id": "7949",
+              "name": "七里香",
+              "type": "1"
+            }
+          ],
+          "tags": [
+            "原创单曲",
+            "周杰伦",
+            "每日播放1000至4999",
+            "运营推荐巴黎奥运2024",
+            "欢快",
+            "国语",
+            "嘻哈",
+            "KTV金曲",
+            "广告",
+            "流行说唱",
+            "00年代",
+            "青春校园",
+            "累积播放500w至9999999",
+            "累积收藏10w以上",
+            "测试6",
+            "派对",
+            "录音室版",
+            "竞品高收藏",
+            "原唱",
+            "累积评论1000至9999"
+          ],
+          "lyricUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/23/52/9z",
+          "trcUrl": "",
+          "imgItems": [
+            {
+              "imgSizeType": "01",
+              "img": "https://d.musicapp.migu.cn/data/oss/resource/00/41/zf/65057d42f5f247cf9fc8879cf0ec677c.webp"
+            },
+            {
+              "imgSizeType": "02",
+              "img": "https://d.musicapp.migu.cn/data/oss/resource/00/41/zf/2cfa4a5ffcf7458693a9c962fef4105b.webp"
+            },
+            {
+              "imgSizeType": "03",
+              "img": "https://d.musicapp.migu.cn/data/oss/resource/00/41/zf/098e1270d4fa4d84a8899909de009ff4.webp"
+            }
+          ],
+          "televisionNames": [
+            ""
+          ],
+          "tones": [
+            {
+              "id": "600902000006889292",
+              "copyrightId": "60054701941",
+              "price": "200",
+              "expireDate": "2030-12-31"
+            },
+            {
+              "id": "600902000003455451",
+              "copyrightId": "60057000050",
+              "price": "0",
+              "expireDate": "2009-06-30"
+            }
+          ],
+          "mvList": [
+            {
+              "id": "600906000000389834",
+              "copyrightId": "600547Y0355",
+              "resourceType": "D",
+              "price": "300",
+              "expireDate": "2030-12-31",
+              "mvPicUrl": [
+                {
+                  "imgSizeType": "02",
+                  "img": "https://d.musicapp.migu.cn/data/oss/resource/00/2c/f6/np.webp"
+                },
+                {
+                  "imgSizeType": "03",
+                  "img": "https://d.musicapp.migu.cn/data/oss/resource/00/2c/f6/nq.webp"
+                }
+              ],
+              "playNum": "13353538",
+              "mvType": "0"
+            }
+          ],
+          "relatedSongs": [
+            {
+              "resourceType": "E",
+              "resourceTypeName": "无损",
+              "copyrightId": "60054701941",
+              "productId": "600902000006889294"
+            },
+            {
+              "resourceType": "1",
+              "resourceTypeName": "振铃",
+              "copyrightId": "60054701941",
+              "productId": "600902000006889293"
+            },
+            {
+              "resourceType": "0",
+              "resourceTypeName": "彩铃",
+              "copyrightId": "60054701941",
+              "productId": "600902000006889292"
+            },
+            {
+              "resourceType": "3",
+              "resourceTypeName": "随身听",
+              "copyrightId": "60054701941",
+              "productId": "600902000006889295"
+            },
+            {
+              "resourceType": "D",
+              "resourceTypeName": "视频",
+              "copyrightId": "600547Y0355",
+              "productId": "600906000000389834"
+            }
+          ],
+          "toneControl": "111111",
+          "rateFormats": [
+            {
+              "resourceType": "3",
+              "formatType": "LQ",
+              "format": "000019",
+              "size": "1958222",
+              "fileType": "mp3",
+              "price": "200"
+            },
+            {
+              "resourceType": "2",
+              "formatType": "PQ",
+              "format": "020007",
+              "size": "3916071",
+              "fileType": "mp3",
+              "price": "200",
+              "showTag": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "HQ",
+              "format": "020010",
+              "size": "9789861",
+              "fileType": "mp3",
+              "price": "200",
+              "showTag": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "E",
+              "formatType": "SQ",
+              "format": "011002",
+              "size": "29157167",
+              "price": "200",
+              "androidFileType": "flac",
+              "iosFileType": "m4a",
+              "iosSize": "29444071",
+              "androidSize": "29157167",
+              "iosFormat": "011003",
+              "androidFormat": "011002",
+              "iosAccuracyLevel": "16bit",
+              "androidAccuracyLevel": "16bit",
+              "showTag": [
+                "vip"
+              ]
+            }
+          ],
+          "newRateFormats": [
+            {
+              "resourceType": "2",
+              "formatType": "PQ",
+              "format": "020007",
+              "size": "3916071",
+              "fileType": "mp3",
+              "price": "200",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "HQ",
+              "format": "020010",
+              "size": "9789861",
+              "fileType": "mp3",
+              "price": "200",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "E",
+              "formatType": "SQ",
+              "format": "011002",
+              "size": "29157167",
+              "price": "200",
+              "androidFileType": "flac",
+              "iosFileType": "m4a",
+              "iosSize": "29444071",
+              "androidSize": "29157167",
+              "iosFormat": "011003",
+              "androidFormat": "011002",
+              "iosAccuracyLevel": "16bit",
+              "androidAccuracyLevel": "16bit",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "ZQ",
+              "price": "200",
+              "androidFileType": "flac",
+              "iosFileType": "m4a",
+              "iosSize": "54662141",
+              "androidSize": "53929288",
+              "iosFormat": "011006",
+              "androidFormat": "011005",
+              "androidNewFormat": "011005",
+              "iosBit": 24,
+              "androidBit": 24,
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "tl-vip",
+                "vip"
+              ]
+            }
+          ],
+          "songType": "01",
+          "isInDAlbum": "0",
+          "copyright": "1",
+          "digitalColumnId": "",
+          "mrcurl": "https://d.musicapp.migu.cn/data/oss/resource/00/23/52/a0",
+          "songDescs": "",
+          "songAliasName": "",
+          "translateName": "",
+          "invalidateDate": "2030-12-31",
+          "isInSalesPeriod": "0",
+          "dalbumId": "",
+          "isInSideDalbum": "0",
+          "vipType": "1",
+          "chargeAuditions": "1",
+          "scopeOfcopyright": "01",
+          "mvCopyright": "01"
+        },
+        {
+          "id": "1104959442",
+          "resourceType": "2",
+          "contentId": "600919000007788058",
+          "copyrightId": "60054704607",
+          "name": "我的地盘 (Live)",
+          "highlightStr": [
+            "周杰伦"
+          ],
+          "singers": [
+            {
+              "id": "112",
+              "name": "周杰伦"
+            }
+          ],
+          "albums": [
+            {
+              "id": "23799",
+              "name": "周杰伦 2004 无与伦比 演唱会 Live CD",
+              "type": "1"
+            }
+          ],
+          "tags": [
+            "欢快",
+            "国语",
+            "嘻哈",
+            "驾车",
+            "流行说唱",
+            "00年代",
+            "原创单曲",
+            "周杰伦",
+            "累积收藏1w至99999",
+            "累积播放10w至999999",
+            "Live版",
+            "竞品高收藏"
+          ],
+          "lyricUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/23/px/go",
+          "trcUrl": "",
+          "imgItems": [
+            {
+              "imgSizeType": "01",
+              "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5k/yo/258ca1213ef64db49f4b8ecb1f124c95.webp"
+            },
+            {
+              "imgSizeType": "02",
+              "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5k/yo/ae0190f58ff749a1989a236cdd22f6e9.webp"
+            },
+            {
+              "imgSizeType": "03",
+              "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5k/yo/d00869828c2e4ca2b1ca4144ec7e7a41.webp"
+            }
+          ],
+          "televisionNames": [
+            ""
+          ],
+          "tones": [
+            {
+              "id": "600919000007788056",
+              "copyrightId": "60054704607",
+              "price": "200",
+              "expireDate": "2030-12-31"
+            }
+          ],
+          "mvList": [
+            {
+              "id": "600906000000389706",
+              "copyrightId": "600547Y0277",
+              "resourceType": "D",
+              "price": "300",
+              "expireDate": "2030-12-31",
+              "mvPicUrl": [
+                {
+                  "imgSizeType": "02",
+                  "img": "https://d.musicapp.migu.cn/data/oss/resource/00/4g/ng/096dddac526e4192ac226159fe7bcfe0.webp"
+                },
+                {
+                  "imgSizeType": "03",
+                  "img": "https://d.musicapp.migu.cn/data/oss/resource/00/4g/mo/787c82bd91cc46d497c2496e4c56f260.webp"
+                }
+              ],
+              "playNum": "658567",
+              "mvType": "0"
+            }
+          ],
+          "relatedSongs": [
+            {
+              "resourceType": "E",
+              "resourceTypeName": "无损",
+              "copyrightId": "60054704607",
+              "productId": "600919000007788058"
+            },
+            {
+              "resourceType": "1",
+              "resourceTypeName": "振铃",
+              "copyrightId": "60054704607",
+              "productId": "600919000007788057"
+            },
+            {
+              "resourceType": "0",
+              "resourceTypeName": "彩铃",
+              "copyrightId": "60054704607",
+              "productId": "600919000007788056"
+            },
+            {
+              "resourceType": "3",
+              "resourceTypeName": "随身听",
+              "copyrightId": "60054704607",
+              "productId": "600919000007788059"
+            },
+            {
+              "resourceType": "D",
+              "resourceTypeName": "视频",
+              "copyrightId": "600547Y0277",
+              "productId": "600906000000389706"
+            }
+          ],
+          "toneControl": "111100",
+          "rateFormats": [
+            {
+              "resourceType": "3",
+              "formatType": "LQ",
+              "format": "000019",
+              "size": "1915799",
+              "fileType": "mp3",
+              "price": "200"
+            },
+            {
+              "resourceType": "2",
+              "formatType": "PQ",
+              "format": "020007",
+              "size": "3831225",
+              "fileType": "mp3",
+              "price": "200",
+              "showTag": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "HQ",
+              "format": "020010",
+              "size": "9577746",
+              "fileType": "mp3",
+              "price": "200",
+              "showTag": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "E",
+              "formatType": "SQ",
+              "format": "011002",
+              "size": "31511255",
+              "price": "200",
+              "androidFileType": "flac",
+              "iosFileType": "m4a",
+              "iosSize": "31879830",
+              "androidSize": "31511255",
+              "iosFormat": "011003",
+              "androidFormat": "011002",
+              "iosAccuracyLevel": "16bit",
+              "androidAccuracyLevel": "16bit",
+              "showTag": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "AV3A",
+              "format": "020041",
+              "size": "24900229",
+              "fileType": "m4a",
+              "price": "200",
+              "showTag": [
+                "vip"
+              ]
+            }
+          ],
+          "newRateFormats": [
+            {
+              "resourceType": "2",
+              "formatType": "PQ",
+              "format": "020007",
+              "size": "3831225",
+              "fileType": "mp3",
+              "price": "200",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "HQ",
+              "format": "020010",
+              "size": "9577746",
+              "fileType": "mp3",
+              "price": "200",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "E",
+              "formatType": "SQ",
+              "format": "011002",
+              "size": "31511255",
+              "price": "200",
+              "androidFileType": "flac",
+              "iosFileType": "m4a",
+              "iosSize": "31879830",
+              "androidSize": "31511255",
+              "iosFormat": "011003",
+              "androidFormat": "011002",
+              "iosAccuracyLevel": "16bit",
+              "androidAccuracyLevel": "16bit",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "vip"
+              ]
+            },
+            {
+              "resourceType": "2",
+              "formatType": "AV3A",
+              "format": "020041",
+              "size": "24900229",
+              "fileType": "m4a",
+              "price": "200",
+              "showTag": [
+                "vip"
+              ],
+              "showTagNew": [
+                "tl-vip",
+                "vip"
+              ]
+            }
+          ],
+          "songType": "01",
+          "isInDAlbum": "0",
+          "copyright": "1",
+          "digitalColumnId": "",
+          "mrcurl": "https://d.musicapp.migu.cn/data/oss/resource/00/23/px/gn",
+          "songDescs": "",
+          "songAliasName": "My Territory (Live)",
+          "invalidateDate": "2030-12-31",
+          "isInSalesPeriod": "0",
+          "dalbumId": "",
+          "isInSideDalbum": "0",
+          "vipType": "1",
+          "chargeAuditions": "1",
+          "scopeOfcopyright": "01",
+          "mvCopyright": "01"
+        }
+      ]
+    ]
+  }
+}

@@ -20,9 +20,14 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import top.cyixlq.cymusic.ui.boards.BoardDetailScreen
 import top.cyixlq.cymusic.ui.player.PlayerScreen
 import top.cyixlq.cymusic.ui.home.HomeScreen
+import top.cyixlq.cymusic.ui.mylist.MyPlaylistDetailScreen
+import top.cyixlq.cymusic.ui.playlists.PlaylistDetailScreen
 import top.cyixlq.cymusic.ui.search.SearchScreen
+import top.cyixlq.cymusic.ui.settings.AboutScreen
+import top.cyixlq.cymusic.ui.settings.SettingsScreen
 import top.cyixlq.cymusic.ui.theme.CyMusicTheme
 
 @Composable
@@ -57,6 +62,49 @@ fun AppNav() {
                     is Route.Search -> NavEntry(key) {
                         SearchScreen()
                     }
+                    is Route.PlaylistDetail -> NavEntry(key) {
+                        PlaylistDetailScreen(
+                            platform = key.platform,
+                            playlistId = key.playlistId,
+                            onBack = { backStack.removeLastOrNull() },
+                        )
+                    }
+                    is Route.MyPlaylistDetail -> NavEntry(key) {
+                        MyPlaylistDetailScreen(
+                            playlistId = key.playlistId,
+                            onBack = { backStack.removeLastOrNull() },
+                        )
+                    }
+                    is Route.Settings -> NavEntry(key) {
+                        SettingsScreen(
+                            onBack = { backStack.removeLastOrNull() },
+                            onOpenAbout = { backStack.add(Route.About) },
+                            onOpenDesktopLyric = { backStack.add(Route.DesktopLyricSettings) },
+                        )
+                    }
+                    is Route.DesktopLyricSettings -> NavEntry(key) {
+                        top.cyixlq.cymusic.ui.settings.DesktopLyricSettingsScreen(
+                            onBack = { backStack.removeLastOrNull() },
+                        )
+                    }
+                    is Route.BoardDetail -> NavEntry(key) {
+                        BoardDetailScreen(
+                            platform = key.platform,
+                            boardId = key.boardId,
+                            boardName = key.boardName,
+                            boardCover = key.boardCover,
+                            boardUpdateNote = key.boardUpdateNote,
+                            onBack = { backStack.removeLastOrNull() },
+                        )
+                    }
+                    is Route.DownloadManager -> NavEntry(key) {
+                        top.cyixlq.cymusic.ui.download.DownloadManagerScreen(
+                            onBack = { backStack.removeLastOrNull() },
+                        )
+                    }
+                    is Route.About -> NavEntry(key) {
+                        AboutScreen(onBack = { backStack.removeLastOrNull() })
+                    }
                     is Route.Player -> NavEntry(
                         key = key,
                         metadata = NavDisplay.transitionSpec {
@@ -75,3 +123,4 @@ fun AppNav() {
         )
     }
 }
+

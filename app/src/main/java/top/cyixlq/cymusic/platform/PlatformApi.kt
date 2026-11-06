@@ -1,0 +1,38 @@
+package top.cyixlq.cymusic.platform
+
+import top.cyixlq.cymusic.model.bean.Board
+import top.cyixlq.cymusic.model.bean.Comment
+import top.cyixlq.cymusic.model.bean.CommentKind
+import top.cyixlq.cymusic.model.bean.PageResult
+import top.cyixlq.cymusic.model.bean.Platform
+import top.cyixlq.cymusic.model.bean.PlaylistSort
+import top.cyixlq.cymusic.model.bean.PlaylistSummary
+import top.cyixlq.cymusic.model.bean.Song
+
+interface PlatformApi {
+    val platform: Platform
+    val playlistSorts: Set<PlaylistSort>
+    suspend fun playlists(sort: PlaylistSort, page: Int): PageResult<PlaylistSummary>
+    suspend fun playlistInfo(id: String): PlaylistSummary
+    suspend fun playlistSongs(id: String, page: Int): PageResult<Song>
+    suspend fun boards(): List<Board>
+
+    /**
+     * 榜单歌曲（Q22 已解除暂缓）。
+     *
+     * [id] 为 [Board.id]；[page] 从 1 开始，每页条数由各平台数据层决定（界面每页 50）。
+     * 平台返回总数时用 `nextPage` 表达是否还有下一页。
+     */
+    suspend fun boardSongs(id: String, page: Int): PageResult<Song>
+
+    suspend fun searchSongs(keyword: String, page: Int): PageResult<Song>
+
+    /** 歌单搜索（Q23 已解除暂缓）。[page] 从 1 开始。 */
+    suspend fun searchPlaylists(keyword: String, page: Int): PageResult<PlaylistSummary>
+
+    /** 返回 LRC 文本；无歌词时返回 null。 */
+    suspend fun lyric(song: Song): String?
+
+    /** 评论（R6）；[kind] 区分热门与最新，[page] 从 1 开始。 */
+    suspend fun comments(song: Song, kind: CommentKind, page: Int): PageResult<Comment>
+}

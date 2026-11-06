@@ -190,10 +190,12 @@ fun PlayerScreen() {
         }
     }
 
-    var isDownloadMenuExpanded by remember { mutableStateOf(false) }
     var isDraggingSlider by remember { mutableStateOf(false) }
     var position by remember { mutableLongStateOf(0L) }
     var isShowBottomSheet by rememberSaveable { mutableStateOf(false) }
+    var showFavoriteSheet by rememberSaveable { mutableStateOf(false) }
+    var showCommentSheet by rememberSaveable { mutableStateOf(false) }
+    var showDownloadSheet by rememberSaveable { mutableStateOf(false) }
     var areTopControlsVisible by rememberSaveable { mutableStateOf(false) }
     val playbackState by PlaybackRepository.state.collectAsStateWithLifecycle()
     val currentPlayInfo = playbackState.currentPlayInfo
@@ -201,6 +203,14 @@ fun PlayerScreen() {
     val duration = playbackState.duration
     val isPlaying = playbackState.isPlaying
     val playMode = playbackState.playMode
+    val currentSong = currentPlayInfo?.song
+    val isFavorite by remember(currentSong) {
+        if (currentSong == null) {
+            kotlinx.coroutines.flow.flowOf(emptySet())
+        } else {
+            top.cyixlq.cymusic.data.AppContainer.library().observeMembership(currentSong)
+        }
+    }.collectAsStateWithLifecycle(initialValue = emptySet<Long>())
 
     LaunchedEffect(playbackState.position, isDraggingSlider) {
         if (!isDraggingSlider) position = playbackState.position
@@ -212,10 +222,9 @@ fun PlayerScreen() {
         }
     }
 
-    val songName = currentPlayInfo?.songInfo?.name
-    val artist = currentPlayInfo?.songInfo?.artist
-    val pic = currentPlayInfo?.songInfo?.pic
-    val downloadItems = currentPlayInfo?.songInfo?.getDownloadItem() ?: emptyList()
+    val songName = currentPlayInfo?.song?.name
+    val artist = currentPlayInfo?.song?.artist
+    val pic = currentPlayInfo?.song?.cover
     val lyric = remember(currentLrc) { LrcParser.parse(currentLrc) }
     var artworkPalette by remember { mutableStateOf<ArtworkPalette?>(null) }
     val artworkColorScope = rememberCoroutineScope()
@@ -256,7 +265,6 @@ fun PlayerScreen() {
         label = "playerLyricHighlight"
     )
     val toggleTopControls = {
-        if (areTopControlsVisible) isDownloadMenuExpanded = false
         areTopControlsVisible = !areTopControlsVisible
     }
 
@@ -323,15 +331,8 @@ fun PlayerScreen() {
                 ) {
                     TransparentTopBar(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        isDownloadMenuExpanded = isDownloadMenuExpanded,
                         onBack = { LocalNavController.get()?.removeLastOrNull() },
-                        onDownloadClick = { isDownloadMenuExpanded = true },
-                        downloadItems = downloadItems,
-                        onDownloadItemClick = { url ->
-                            Utils.startBrowserUrl(url)
-                            isDownloadMenuExpanded = false
-                        },
-                        onDismissDownload = { isDownloadMenuExpanded = false }
+                        onDownload = { if (currentSong != null) showDownloadSheet = true },
                     )
                 }
 
@@ -378,25 +379,11 @@ fun PlayerScreen() {
                             }
                         },
                         actions = {
-                            IconButton(onClick = { isDownloadMenuExpanded = true }) {
+                            IconButton(onClick = { if (currentSong != null) showDownloadSheet = true }) {
                                 Icon(
                                     painter = painterResource(R.drawable.baseline_download_24),
                                     contentDescription = stringResource(R.string.download)
                                 )
-                            }
-                            DropdownMenu(
-                                expanded = isDownloadMenuExpanded,
-                                onDismissRequest = { isDownloadMenuExpanded = false }
-                            ) {
-                                for (downloadItem in downloadItems) {
-                                    DropdownMenuItem(
-                                        text = { Text(downloadItem.first) },
-                                        onClick = {
-                                            Utils.startBrowserUrl(downloadItem.second)
-                                            isDownloadMenuExpanded = false
-                                        }
-                                    )
-                                }
                             }
                         }
                     )
@@ -408,6 +395,37 @@ fun PlayerScreen() {
                                 .padding(horizontal = 12.dp)
                                 .windowInsetsPadding(NavigationBarDefaults.windowInsets)
                         ) {
+                            // 收藏与评论放在进度条上方，分别对齐进度条左右端（需求 4）。
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(
+                                    modifier = Modifier.size(28.dp),
+                                    onClick = { if (currentSong != null) showFavoriteSheet = true }
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            if (isFavorite.isNotEmpty()) R.drawable.ic_favorite_24
+                                            else R.drawable.ic_favorite_border_24,
+                                        ),
+                                        contentDescription = stringResource(R.string.favorite_to_playlist),
+                                        tint = if (isFavorite.isNotEmpty()) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.weight(1f))
+                                IconButton(
+                                    modifier = Modifier.size(28.dp),
+                                    onClick = { if (currentSong != null) showCommentSheet = true }
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_comment_24),
+                                        contentDescription = stringResource(R.string.comments),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
                             Slider(
                                 value = position.toFloat(),
                                 onValueChange = {
@@ -476,7 +494,7 @@ fun PlayerScreen() {
                                     onClick = { isShowBottomSheet = true }
                                 ) {
                                     Icon(
-                                        painter = painterResource(R.drawable.outline_playlist_play_24),
+                                        painter = painterResource(R.drawable.outline_queue_music_24),
                                         contentDescription = stringResource(R.string.play_list),
                                         modifier = Modifier.size(35.dp)
                                     )
@@ -499,7 +517,25 @@ fun PlayerScreen() {
                 PlayListSheet(isShowBottomSheet) {
                     isShowBottomSheet = false
                 }
+                if (showFavoriteSheet && currentSong != null) {
+                    top.cyixlq.cymusic.ui.mylist.PlaylistPickerSheet(
+                        songs = listOf(currentSong),
+                        onDismiss = { showFavoriteSheet = false },
+                    )
+                }
+                if (showCommentSheet && currentSong != null) {
+                    top.cyixlq.cymusic.ui.comment.CommentSheet(
+                        song = currentSong,
+                        onDismiss = { showCommentSheet = false },
+                    )
+                }
             }
+        }
+        if (showDownloadSheet && currentSong != null) {
+            top.cyixlq.cymusic.ui.download.DownloadQualitySheet(
+                song = currentSong,
+                onDismiss = { showDownloadSheet = false },
+            )
         }
     }
 }
@@ -577,7 +613,7 @@ internal fun ExpandedPlaybackControls(
         }
         IconButton(modifier = Modifier.size(42.dp), onClick = onShowPlaylist) {
             Icon(
-                painter = painterResource(R.drawable.outline_playlist_play_24),
+                painter = painterResource(R.drawable.outline_queue_music_24),
                 contentDescription = stringResource(R.string.play_list),
                 tint = Color.White,
                 modifier = Modifier.size(30.dp)
@@ -589,12 +625,8 @@ internal fun ExpandedPlaybackControls(
 @Composable
 private fun TransparentTopBar(
     modifier: Modifier = Modifier,
-    isDownloadMenuExpanded: Boolean,
     onBack: () -> Unit,
-    onDownloadClick: () -> Unit,
-    downloadItems: List<Pair<String, String>>,
-    onDownloadItemClick: (String) -> Unit,
-    onDismissDownload: () -> Unit
+    onDownload: () -> Unit,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -607,24 +639,11 @@ private fun TransparentTopBar(
                 contentDesc = stringResource(R.string.back),
                 onClick = onBack
             )
-            Box {
-                CircleIconButton(
-                    iconRes = R.drawable.baseline_download_24,
-                    contentDesc = stringResource(R.string.download),
-                    onClick = onDownloadClick
-                )
-                DropdownMenu(
-                    expanded = isDownloadMenuExpanded,
-                    onDismissRequest = onDismissDownload
-                ) {
-                    for (downloadItem in downloadItems) {
-                        DropdownMenuItem(
-                            text = { Text(downloadItem.first) },
-                            onClick = { onDownloadItemClick(downloadItem.second) }
-                        )
-                    }
-                }
-            }
+            CircleIconButton(
+                iconRes = R.drawable.baseline_download_24,
+                contentDesc = stringResource(R.string.download),
+                onClick = onDownload
+            )
         }
     }
 }
@@ -736,7 +755,7 @@ internal fun FloatingControlCard(
                     onClick = onShowPlaylist
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.outline_playlist_play_24),
+                        painter = painterResource(R.drawable.outline_queue_music_24),
                         contentDescription = stringResource(R.string.play_list),
                         modifier = Modifier.size(30.dp)
                     )

@@ -8,7 +8,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import top.cyixlq.cymusic.R
-import top.cyixlq.cymusic.model.bean.SongInfo
+import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.ui.widget.BatchSelectionState
 import top.cyixlq.cymusic.ui.widget.RefreshSongList
 import top.cyixlq.cymusic.ui.widget.SongCollectionActions
 import top.cyixlq.cymusic.ui.widget.SongListItem
@@ -17,10 +18,11 @@ import top.cyixlq.cymusic.ui.widget.SongListItem
 internal fun SearchSongResults(
     modifier: Modifier = Modifier,
     isRefreshing: Boolean,
-    songs: List<SongInfo>,
+    songs: List<Song>,
     hasError: Boolean,
     onRefresh: () -> Unit,
-    contentPadding: PaddingValues = PaddingValues()
+    contentPadding: PaddingValues = PaddingValues(),
+    batch: BatchSelectionState? = null,
 ) {
     RefreshSongList(
         modifier = modifier,
@@ -34,8 +36,17 @@ internal fun SearchSongResults(
                 onAddToPlaylist = onAddToPlaylist
             )
         },
-        songContent = { song, onClick ->
-            SongListItem(song = song, onClick = onClick)
+        songContent = { song, index, onClick ->
+            val selectionMode = batch?.isActive == true
+            SongListItem(
+                song = song,
+                onClick = {
+                    if (batch != null && selectionMode) batch.toggle(song) else onClick()
+                },
+                selectionMode = selectionMode,
+                selected = batch?.isSelected(song) == true,
+                index = index,
+            )
         },
         content = {
             if (hasError || songs.isEmpty()) {

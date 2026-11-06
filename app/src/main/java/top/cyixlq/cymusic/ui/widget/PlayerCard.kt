@@ -52,7 +52,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import top.cyixlq.cymusic.R
-import top.cyixlq.cymusic.model.bean.SongInfo
+import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
 import top.cyixlq.cymusic.utils.PlaybackRepository
@@ -69,7 +69,7 @@ fun PlayerCard(backdrop: Backdrop, modifier: Modifier = Modifier) {
         PlayerCardContent(
             modifier = modifier,
             backdrop = backdrop,
-            songInfo = it.songInfo,
+            song = it.song,
             isPlaying = isPlaying,
             progress = if (duration <= 0) 0f else position / duration.toFloat(),
             isShowBottomSheet = isShowBottomSheet,
@@ -81,7 +81,7 @@ fun PlayerCard(backdrop: Backdrop, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PlayerArtworkWithProgress(
-    songInfo: SongInfo,
+    song: Song,
     progress: Float,
     modifier: Modifier = Modifier
 ) {
@@ -123,7 +123,7 @@ private fun PlayerArtworkWithProgress(
             )
         }
         AsyncImage(
-            model = songInfo.pic,
+            model = song.cover,
             placeholder = painterResource(R.drawable.ic_thumb_placeholder),
             error = painterResource(R.drawable.ic_thumb_placeholder),
             contentDescription = stringResource(R.string.song_cover),
@@ -139,7 +139,7 @@ private fun PlayerArtworkWithProgress(
 private fun PlayerCardContent(
     modifier: Modifier,
     backdrop: Backdrop,
-    songInfo: SongInfo,
+    song: Song,
     isPlaying: Boolean,
     progress: Float,
     isShowBottomSheet: Boolean,
@@ -245,7 +245,7 @@ private fun PlayerCardContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             PlayerArtworkWithProgress(
-                songInfo = songInfo,
+                song = song,
                 progress = progress,
                 modifier = Modifier.padding(start = 4.dp, end = 8.dp)
             )
@@ -253,13 +253,13 @@ private fun PlayerCardContent(
                 .padding(vertical = 4.dp, horizontal = 6.dp)
                 .weight(1f)) {
                 Text(
-                    text = songInfo.name,
+                    text = song.name,
                     fontSize = 16.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = songInfo.artist,
+                    text = song.artist,
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -282,7 +282,7 @@ private fun PlayerCardContent(
                 modifier = Modifier.align(Alignment.CenterVertically)
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.outline_playlist_play_24),
+                    painter = painterResource(R.drawable.outline_queue_music_24),
                     contentDescription = stringResource(R.string.play_list),
                     modifier = Modifier.size(30.dp)
                 )

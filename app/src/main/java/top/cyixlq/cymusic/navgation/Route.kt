@@ -2,7 +2,6 @@ package top.cyixlq.cymusic.navgation
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
-import top.cyixlq.cymusic.model.bean.SongInfo
 
 sealed class Route: NavKey {
 
@@ -14,5 +13,38 @@ sealed class Route: NavKey {
 
     @Serializable
     data object Search : Route()
+
+    /** 平台歌单详情；参数只携带平台与 ID（R3 需求 8）。 */
+    @Serializable
+    data class PlaylistDetail(val platform: String, val playlistId: String) : Route()
+
+    /** 自建歌单详情；路由传参为字符串，入页转 Long（UI 规格 v1.3）。 */
+    @Serializable
+    data class MyPlaylistDetail(val playlistId: Long) : Route()
+
+    @Serializable
+    data object Settings : Route()
+
+    /** 榜单详情；榜单名与更新说明一并带上，避免详情页再查列表（Q22 已解除暂缓）。 */
+    @Serializable
+    data class BoardDetail(
+        val platform: String,
+        val boardId: String,
+        val boardName: String,
+        val boardCover: String? = null,
+        val boardUpdateNote: String? = null,
+    ) : Route()
+
+    /** 下载管理（需求 3）。 */
+    @Serializable
+    data object DownloadManager : Route()
+
+    /** 关于与使用声明（Q17）。 */
+    @Serializable
+    data object About : Route()
+
+    /** 状态栏歌词二级设置页。 */
+    @Serializable
+    data object DesktopLyricSettings : Route()
 
 }

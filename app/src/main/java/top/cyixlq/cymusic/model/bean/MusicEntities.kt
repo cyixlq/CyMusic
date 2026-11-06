@@ -1,0 +1,52 @@
+package top.cyixlq.cymusic.model.bean
+
+import com.google.gson.annotations.SerializedName
+
+/**
+ * 公用实体（R2）。
+ *
+ * **每个字段都必须有 `@SerializedName`**：release 开启 R8 会重命名字段，
+ * 而 Gson 默认按字段名读写 JSON，缺注解会导致快照/下载任务等持久化数据在 release 下解析失败。
+ * 同时 `extra` 的键名是平台字段（如 `copyrightId`、`hash`），也必须稳定：
+ * 这里通过 `@SerializedName` 固定外层字段，`extra` 作为 Map 其键本身不受字段重命名影响。
+ */
+data class Song(
+    @SerializedName("platform") val platform: Platform,
+    @SerializedName("id") val id: String,
+    @SerializedName("name") val name: String,
+    @SerializedName("artist") val artist: String,
+    @SerializedName("album") val album: String?,
+    @SerializedName("duration") val duration: Long,
+    @SerializedName("cover") val cover: String?,
+    @SerializedName("availableQualities") val availableQualities: List<Quality>,
+    /** 平台解析播放地址所需的附加字段（技术方案 4.2），kw 为空。 */
+    @SerializedName("extra") val extra: Map<String, String> = emptyMap(),
+    /** 已下载到本地时的播放地址（MediaStore content:// 或 file://），有值则直接播放本地文件。 */
+    @SerializedName("localUri") val localUri: String? = null,
+)
+
+data class PlaylistSummary(
+    @SerializedName("platform") val platform: Platform,
+    @SerializedName("id") val id: String,
+    @SerializedName("name") val name: String,
+    @SerializedName("cover") val cover: String?,
+    @SerializedName("author") val author: String,
+    @SerializedName("playCount") val playCount: Long,
+    @SerializedName("favoriteCount") val favoriteCount: Long?,
+    @SerializedName("songCount") val songCount: Int,
+    @SerializedName("description") val description: String?,
+)
+
+data class Board(
+    @SerializedName("platform") val platform: Platform,
+    @SerializedName("id") val id: String,
+    @SerializedName("name") val name: String,
+    @SerializedName("cover") val cover: String?,
+    @SerializedName("updateNote") val updateNote: String?,
+    @SerializedName("group") val group: String?,
+)
+
+data class PageResult<T>(
+    @SerializedName("items") val items: List<T>,
+    @SerializedName("nextPage") val nextPage: Int?,
+)
