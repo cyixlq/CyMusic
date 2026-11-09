@@ -72,6 +72,18 @@ internal fun TxPlaylistDetail.toSummary(id: String): PlaylistSummary = PlaylistS
     description = desc?.replace("<br>", "\n")?.let(HtmlText::decode)?.takeIf { it.isNotBlank() },
 )
 
+internal fun TxDissInfoData.toPlaylistDetail(): TxPlaylistDetail? {
+    val info = dirinfo ?: return null
+    return TxPlaylistDetail(
+        dissname = info.title,
+        logo = info.picurl,
+        nickname = info.hostNick,
+        visitnum = info.listennum,
+        desc = info.desc,
+        songlist = songlist,
+    )
+}
+
 internal fun TxSong.toSong(): Song {
     val albumMid = album?.mid
     return Song(

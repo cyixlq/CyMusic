@@ -19,10 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -34,17 +32,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
-import top.cyixlq.cymusic.ui.mylist.PlaylistPickerSheet
-import top.cyixlq.cymusic.ui.widget.BatchActionBar
-import top.cyixlq.cymusic.ui.widget.BatchSelectionState
+import top.cyixlq.cymusic.ui.batch.openBatchSongs
 import top.cyixlq.cymusic.ui.widget.PlayerCard
-import top.cyixlq.cymusic.ui.widget.enqueueBatchDownload
-import top.cyixlq.cymusic.utils.getString
-import top.cyixlq.cymusic.utils.toastShort
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalCoroutinesApi::class)
 @Composable
@@ -60,11 +52,11 @@ fun SearchScreen() {
     val playlistResult by searchViewModel.playlistResult.collectAsStateWithLifecycle()
     val playlistLoading by searchViewModel.playlistLoading.collectAsStateWithLifecycle()
     val playlistError by searchViewModel.playlistError.collectAsStateWithLifecycle()
+    val songsNextPage by searchViewModel.songsNextPage.collectAsStateWithLifecycle()
+    val loadingMoreSongs by searchViewModel.loadingMoreSongs.collectAsStateWithLifecycle()
+    val playlistNextPage by searchViewModel.playlistNextPage.collectAsStateWithLifecycle()
+    val loadingMorePlaylists by searchViewModel.loadingMorePlaylists.collectAsStateWithLifecycle()
     val nav = LocalNavController.get()
-    val batch = remember { BatchSelectionState() }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var showBatchPicker by remember { mutableStateOf(false) }
 
     val keyboardController = LocalSoftwareKeyboardController.current
     val backgroundColor = MaterialTheme.colorScheme.background
@@ -101,6 +93,17 @@ fun SearchScreen() {
                                 contentDescription = stringResource(R.string.search)
                             )
                         },
+                        trailingIcon = {
+                            // 参考 UI：输入框右侧的清空按钮，仅在有内容时出现。
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.clear),
+                                        contentDescription = stringResource(R.string.clear),
+                                    )
+                                }
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                 },
@@ -116,44 +119,13 @@ fun SearchScreen() {
                         )
                     }
                 },
-                actions = {
-                    if (!batch.isActive && searchResult.isNotEmpty()) {
-                        IconButton(onClick = { batch.enter() }) {
-                            Icon(
-                                painter = painterResource(R.drawable.outline_checklist_24),
-                                contentDescription = stringResource(R.string.batch_mode),
-                            )
-                        }
-                    }
-                }
             )
         },
         bottomBar = {
-            if (batch.isActive) {
-                BatchActionBar(
-                    count = batch.count,
-                    total = searchResult.size,
-                    onExit = { batch.exit() },
-                    onSelectAll = { batch.selectAll(searchResult) },
-                    onSelectNone = { batch.clear() },
-                    onDownload = {
-                        val selected = batch.songs
-                        batch.exit()
-                        scope.launch {
-                            enqueueBatchDownload(context, selected)
-                            R.string.download_started.getString().toastShort()
-                        }
-                    },
-                    secondaryLabel = stringResource(R.string.batch_add_to_playlist),
-                    secondaryIconRes = R.drawable.outline_playlist_add_24,
-                    onSecondary = { showBatchPicker = true },
-                )
-            } else {
-                PlayerCard(
-                    backdrop = backdrop,
-                    modifier = Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                )
-            }
+            PlayerCard(
+                backdrop = backdrop,
+                modifier = Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
+            )
         }
     ) { innerPadding ->
         Column(
@@ -181,7 +153,10 @@ fun SearchScreen() {
                     hasError = error != null,
                     onRefresh = { searchViewModel.searchSong() },
                     contentPadding = PaddingValues(bottom = bottomPadding),
-                    batch = batch,
+                    onOpenBatch = { openBatchSongs(searchResult) },
+                    hasMore = songsNextPage != null,
+                    loadingMore = loadingMoreSongs,
+                    onLoadMore = { searchViewModel.loadMoreSongs() },
                 )
 
                 SearchTab.PLAYLIST -> SearchPlaylistResults(
@@ -193,18 +168,11 @@ fun SearchScreen() {
                         nav?.add(Route.PlaylistDetail(summary.platform.id, summary.id))
                     },
                     contentPadding = PaddingValues(bottom = bottomPadding),
+                    hasMore = playlistNextPage != null,
+                    loadingMore = loadingMorePlaylists,
+                    onLoadMore = { searchViewModel.loadMorePlaylists() },
                 )
             }
         }
-    }
-
-    if (showBatchPicker) {
-        PlaylistPickerSheet(
-            songs = batch.songs,
-            onDismiss = {
-                showBatchPicker = false
-                batch.exit()
-            },
-        )
     }
 }

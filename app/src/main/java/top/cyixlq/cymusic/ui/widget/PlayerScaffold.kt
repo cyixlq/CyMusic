@@ -41,13 +41,11 @@ fun PlayerScaffold(
     contentBottomPadding: Dp = PLAYER_CARD_RESERVED_HEIGHT,
     /** 设置页及其子页面不展示迷你播放器（需求：设置界面不需要播放器卡片）。 */
     showPlayer: Boolean = true,
-    /** 批量模式下替换迷你播放器的底部操作条。 */
-    batchBar: (@Composable () -> Unit)? = null,
     content: @Composable (contentPadding: PaddingValues) -> Unit,
 ) {
     val playbackState by PlaybackRepository.state.collectAsStateWithLifecycle()
-    val hasPlayer = (showPlayer && playbackState.currentPlayInfo != null) || batchBar != null
-    // 迷你播放器/批量条会额外占用导航栏高度，列表底部要一并让出。
+    val hasPlayer = showPlayer && playbackState.currentPlayInfo != null
+    // 迷你播放器会额外占用导航栏高度，列表底部要一并让出。
     val navigationBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val backgroundColor = MaterialTheme.colorScheme.background
     val backdrop = rememberLayerBackdrop {
@@ -59,9 +57,8 @@ fun PlayerScaffold(
         modifier = modifier.fillMaxSize(),
         topBar = toolbar,
         bottomBar = {
-            when {
-                batchBar != null -> batchBar()
-                showPlayer -> Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
+            if (showPlayer) {
+                Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
                     PlayerCard(backdrop = backdrop)
                 }
             }
@@ -102,13 +99,12 @@ fun FloatingToolbarPlayerScaffold(
     modifier: Modifier = Modifier,
     contentBottomPadding: Dp = PLAYER_CARD_RESERVED_HEIGHT,
     showPlayer: Boolean = true,
-    batchBar: (@Composable () -> Unit)? = null,
     content: @Composable (contentPadding: PaddingValues) -> Unit,
 ) {
     val playbackState by PlaybackRepository.state.collectAsStateWithLifecycle()
-    val hasPlayer = (showPlayer && playbackState.currentPlayInfo != null) || batchBar != null
+    val hasPlayer = showPlayer && playbackState.currentPlayInfo != null
     // 迷你播放器自带导航栏内边距，列表底部也必须让出同样的高度，
-    // 否则最后一项会被播放器（或批量操作条）压住一截。
+    // 否则最后一项会被播放器压住一截。
     val navigationBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val backgroundColor = MaterialTheme.colorScheme.background
     val backdrop = rememberLayerBackdrop {
@@ -119,9 +115,8 @@ fun FloatingToolbarPlayerScaffold(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         bottomBar = {
-            when {
-                batchBar != null -> batchBar()
-                showPlayer -> Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
+            if (showPlayer) {
+                Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
                     PlayerCard(backdrop = backdrop)
                 }
             }

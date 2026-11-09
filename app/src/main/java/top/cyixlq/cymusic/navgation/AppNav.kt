@@ -20,6 +20,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import top.cyixlq.cymusic.ui.batch.BatchSongsScreen
 import top.cyixlq.cymusic.ui.boards.BoardDetailScreen
 import top.cyixlq.cymusic.ui.player.PlayerScreen
 import top.cyixlq.cymusic.ui.home.HomeScreen
@@ -104,6 +105,12 @@ fun AppNav() {
                     }
                     is Route.About -> NavEntry(key) {
                         AboutScreen(onBack = { backStack.removeLastOrNull() })
+                    }
+                    is Route.BatchSongs -> NavEntry(key) {
+                        BatchSongsScreen(
+                            removeFromPlaylistId = key.removeFromPlaylistId,
+                            onBack = { backStack.removeLastOrNull() },
+                        )
                     }
                     is Route.Player -> NavEntry(
                         key = key,

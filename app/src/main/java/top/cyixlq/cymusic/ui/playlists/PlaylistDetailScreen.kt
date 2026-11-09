@@ -1,16 +1,14 @@
 package top.cyixlq.cymusic.ui.playlists
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -18,46 +16,34 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
+import top.cyixlq.cymusic.ui.batch.openBatchSongs
 import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
-import top.cyixlq.cymusic.ui.mylist.PlaylistPickerSheet
 import top.cyixlq.cymusic.ui.widget.AppToolBar
-import top.cyixlq.cymusic.ui.widget.BatchActionBar
-import top.cyixlq.cymusic.ui.widget.BatchSelectionState
 import top.cyixlq.cymusic.ui.widget.CollapsingCoverHeader
 import top.cyixlq.cymusic.ui.widget.FloatingToolbarPlayerScaffold
+import top.cyixlq.cymusic.ui.widget.PlayAllAction
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.ui.widget.ToolbarCircleButton
-import top.cyixlq.cymusic.ui.widget.batchBarOrNull
-import top.cyixlq.cymusic.ui.widget.enqueueBatchDownload
 import top.cyixlq.cymusic.utils.PlaybackRepository
-import top.cyixlq.cymusic.utils.getString
-import top.cyixlq.cymusic.utils.toastShort
 
 /** 工具栏开始淡出的滚动距离（dp）。超过后能保证 ToolBar 不遮挡列表内容。 */
 private val TOOLBAR_FADE_START_DP = 220.dp
@@ -77,10 +63,6 @@ fun PlaylistDetailScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
-    val batch = remember { BatchSelectionState() }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var showBatchPicker by remember { mutableStateOf(false) }
 
     val shouldLoadMore by remember {
         derivedStateOf {
@@ -109,26 +91,6 @@ fun PlaylistDetailScreen(
     FloatingToolbarPlayerScaffold(
         modifier = modifier,
         collapsedFraction = collapsedFraction,
-        batchBar = batchBarOrNull(batch.isActive) {
-            BatchActionBar(
-                count = batch.count,
-                total = state.songs.size,
-                onExit = { batch.exit() },
-                onSelectAll = { batch.selectAll(state.songs) },
-                onSelectNone = { batch.clear() },
-                onDownload = {
-                    val selected = batch.songs
-                    batch.exit()
-                    scope.launch {
-                        enqueueBatchDownload(context, selected)
-                        R.string.download_started.getString().toastShort()
-                    }
-                },
-                secondaryLabel = stringResource(R.string.batch_add_to_playlist),
-                secondaryIconRes = R.drawable.outline_playlist_add_24,
-                onSecondary = { showBatchPicker = true },
-            )
-        },
         toolbar = { fraction ->
             AppToolBar(
                 title = state.summary?.name ?: stringResource(R.string.tab_playlists),
@@ -138,8 +100,8 @@ fun PlaylistDetailScreen(
                 titleOnCollapseOnly = true,
                 onBack = onBack,
                 actions = {
-                    if (!batch.isActive && state.songs.isNotEmpty()) {
-                        ToolbarCircleButton(onClick = { batch.enter() }) {
+                    if (state.songs.isNotEmpty()) {
+                        ToolbarCircleButton(onClick = { openBatchSongs(state.songs) }) {
                             Icon(
                                 painter = painterResource(R.drawable.outline_checklist_24),
                                 contentDescription = stringResource(R.string.batch_mode),
@@ -192,11 +154,7 @@ fun PlaylistDetailScreen(
                     itemsIndexed(state.songs, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
                         SongListItem(
                             song = song,
-                            onClick = {
-                                if (batch.isActive) batch.toggle(song) else PlaybackRepository.playSong(song)
-                            },
-                            selectionMode = batch.isActive,
-                            selected = batch.isSelected(song),
+                            onClick = { PlaybackRepository.playSong(song) },
                             index = index + 1,
                         )
                     }
@@ -211,16 +169,6 @@ fun PlaylistDetailScreen(
                 }
             }
         }
-    }
-
-    if (showBatchPicker) {
-        PlaylistPickerSheet(
-            songs = batch.songs,
-            onDismiss = {
-                showBatchPicker = false
-                batch.exit()
-            },
-        )
     }
 }
 
@@ -252,24 +200,11 @@ internal fun PlaybackActions(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = enabled, onClick = onPlayAll)
-            .padding(vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_play_circle_fill),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(36.dp),
-        )
-        Text(
-            text = stringResource(R.string.play_all_songs),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f),
-        )
+        PlayAllAction(onClick = onPlayAll, enabled = enabled)
+        Spacer(modifier = Modifier.weight(1f))
         Text(
             text = stringResource(R.string.add_to_queue),
             style = MaterialTheme.typography.labelLarge,

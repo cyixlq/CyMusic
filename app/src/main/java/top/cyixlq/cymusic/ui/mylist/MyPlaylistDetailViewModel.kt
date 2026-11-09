@@ -64,13 +64,6 @@ class MyPlaylistDetailViewModel(private val playlistId: Long) : ViewModel() {
         }
     }
 
-    fun removeAll(songs: List<Song>) {
-        viewModelScope.launch {
-            runCatching { songs.forEach { library.removeSong(playlistId, it) } }
-                .onFailure { _error.value = it }
-        }
-    }
-
     fun delete(onDeleted: () -> Unit) {
         viewModelScope.launch {
             runCatching { library.deletePlaylist(playlistId) }

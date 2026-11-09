@@ -158,7 +158,11 @@
     <string name="batch_select_all">全选</string>
     <string name="search_tab_song">单曲</string>
     <string name="search_tab_playlist">歌单</string>
+    <string name="playlist_song_count_short">%1$d首</string>
     <string name="batch_select_none">取消全选</string>
+    <string name="batch_page_title">多选</string>
+    <string name="batch_close">关闭</string>
+    <string name="batch_action_failed">操作失败，请重试</string>
     <string name="batch_quality_preferred">批量下载优先音质</string>
     <string name="download_no_quality_source">无该音质源</string>
     <string name="download_batch_all_failed">%1$s 下载失败</string>

@@ -313,7 +313,46 @@ class TxPlatformApi(
             TX_PLAYLIST_HEADERS,
         )
         if (body.code != 0) throw PlatformParseException("tx playlist detail code=${body.code}")
-        return body.cdlist.firstOrNull() ?: throw PlatformParseException("tx playlist detail is empty")
+        val detail = body.cdlist.firstOrNull()
+        if (body.subcode == 0 && detail != null) return detail
+        return fetchDissInfo(id)
+    }
+
+    /** cdinfo 对部分歌单返回 subcode 4000，回退到 uniform_get_Dissinfo（与 lx-music-mobile 一致）。 */
+    private suspend fun fetchDissInfo(id: String): TxPlaylistDetail {
+        val disstid = id.toLongOrNull() ?: throw PlatformParseException("tx playlist id not numeric: $id")
+        val payload = mapOf(
+            "comm" to mapOf(
+                "cv" to 4747474,
+                "ct" to 24,
+                "format" to "json",
+                "inCharset" to "utf-8",
+                "outCharset" to "utf-8",
+                "platform" to "yqq.json",
+                "needNewCode" to 1,
+                "uin" to 0,
+            ),
+            "req_1" to mapOf(
+                "module" to "music.srfDissInfo.aiDissInfo",
+                "method" to "uniform_get_Dissinfo",
+                "param" to mapOf(
+                    "disstid" to disstid,
+                    "userinfo" to 1,
+                    "tag" to 1,
+                    "orderlist" to 1,
+                    "song_begin" to 0,
+                    "song_num" to DISS_INFO_SONG_LIMIT,
+                    "onlysonglist" to 0,
+                    "enc_host_uin" to "",
+                ),
+            ),
+        )
+        val headers = TX_PLAYLIST_HEADERS + mapOf("Referer" to "https://y.qq.com/n/yqq/playsquare/$disstid.html")
+        val body = http.postJson(MUSICU, GsonUtil.toJson(payload), TxDissInfoResponse::class.java, headers)
+        if (body.code != 0 || body.req?.code != 0) {
+            throw PlatformParseException("tx playlist detail fallback code=${body.code}")
+        }
+        return body.req?.data?.toPlaylistDetail() ?: throw PlatformParseException("tx playlist detail fallback is empty")
     }
 
     private fun slice(all: List<Song>, page: Int): PageResult<Song> {
@@ -338,6 +377,7 @@ class TxPlatformApi(
         const val SEARCH_PAGE_SIZE = 30
         const val COMMENT_PAGE_SIZE = 20
         const val BOARD_FETCH_LIMIT = 300
+        private const val DISS_INFO_SONG_LIMIT = 100000
 
         private val TX_HEADERS = mapOf(
             "User-Agent" to "Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; WOW64; Trident/5.0)",

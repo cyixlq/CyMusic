@@ -89,7 +89,7 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 - kw 歌词是三层编码：zlib 压缩 → base64 → `yeelion` 循环异或（`platform/kw/KwLyricDecoder`）。
 - 分页参数 `pn` 从 0 开始；界面页码从 1 开始，转换在平台层完成。
 - wy：`api/cloudsearch/pc` 的歌曲结构与 `api/v3/playlist/detail` 一致（`al`/`ar`/`dt`/`privilege`）；歌单详情一次最多 200 首，超出按 `trackIds` 每批 100 首补取；热门评论固定 15 条、不可分页。
-- tx：搜索走无需签名的 `client_search_cp`（结果含 `songid`，写入 `extra.songId`）；歌单详情 `cdlist[0]`；歌词优先老接口的 Base64 LRC，QRC 接口的 `lyric` 是 3DES 加密，本期不解密。
+- tx：搜索走无需签名的 `client_search_cp`（结果含 `songid`，写入 `extra.songId`）；歌单详情先取 `cdinfo` 的 `cdlist[0]`，`subcode=4000`（隐私拒绝）时回退 `uniform_get_Dissinfo`（与对标 `tx/songList.js` 一致，维护方已确认）；歌词优先老接口的 Base64 LRC，QRC 接口的 `lyric` 是 3DES 加密，本期不解密。
 - mg：搜索结果里歌曲 ID 在 `id` 字段（**不是** `songId`），评论与歌词接口要求这个数字 ID；`copyrightId` 另外放进 `extra`。歌单广场用 `MIGUM2.0/v2.0/content/getMusicData.do`。封面可能是相对路径 `/data/oss/...`，需补全为 `https://d.musicapp.migu.cn`。歌词取 `lrcUrl` 或 `lyricUrl`，均是标准 LRC。
 - kg：歌单列表用 `yueku/v9/special/getSpecial` 的 `t` 参数（6 最热、7 最新），不需要 `infSign` 签名库；该接口与评论接口**只在 HTTP 上可用**（HTTPS 证书不匹配），是唯一使用明文地址的平台；评论 `replys` 可能是 `""` 而非数组，必须用 `JsonElement` 接收；歌词 KRC 需 `KgLyricDecoder`（去 4 字节头 → 16 字节 key 异或 → zlib → 时间标签转换）。
 - 各平台候选音质都必须经 `availableQualitiesOf()` 过滤（`flac24bit` 本期不参与候选）。
@@ -116,7 +116,7 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 - 中文注释很常见 —— 编辑时保持与周围注释一致的语言。
 - Java 源码/目标兼容性为 11。
 - 已移除 qqmp3（`www.qqmp3.vip`）数据层；不要再引入该站点或旧 `SongInfo`/`PlayInfo`/`ApiService` 类型。
-- **不要绕过第三方服务端的访问控制**（如伪造签名、复用他人指纹）。后端返回拒绝时如实上报，不做规避。
+- **不要绕过第三方服务端的访问控制**（如伪造签名、复用他人指纹）。后端返回拒绝时如实上报，不做规避。tx 歌单详情的 `subcode=4000` 回退见平台数据层说明，是维护方确认的例外。
 
 ## 发布包约束
 

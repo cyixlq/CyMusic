@@ -123,4 +123,16 @@ class TxMappingTest {
         assertEquals("李四", hot.userName)
         assertEquals(9, hot.likeCount)
     }
+
+    @Test
+    fun playlistDetailFallbackMapsDissInfoSongs() {
+        val body = fixture("playlist_dissinfo.json", TxDissInfoResponse::class.java)
+        val detail = body.req!!.data!!.toPlaylistDetail()!!
+        assertTrue(detail.dissname.isNotBlank())
+        assertEquals(2, detail.songlist.size)
+
+        val songs = detail.songlist.map { it.toSong() }
+        assertTrue(songs.all { it.platform == Platform.TX && it.id.isNotBlank() && it.name.isNotBlank() })
+        assertTrue(songs.all { it.duration > 0 && it.availableQualities.isNotEmpty() })
+    }
 }

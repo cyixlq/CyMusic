@@ -39,6 +39,10 @@ sealed class Route: NavKey {
     @Serializable
     data object DownloadManager : Route()
 
+    /** 批量操作页；仅自建歌单传入 removeFromPlaylistId。 */
+    @Serializable
+    data class BatchSongs(val removeFromPlaylistId: Long? = null) : Route()
+
     /** 关于与使用声明（Q17）。 */
     @Serializable
     data object About : Route()

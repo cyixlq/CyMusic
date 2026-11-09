@@ -104,6 +104,30 @@ data class TxFile(
     @SerializedName("size_hires") val sizeHires: Long? = null,
 )
 
+/** 歌单详情回退（`uniform_get_Dissinfo`）。 */
+data class TxDissInfoResponse(
+    @SerializedName("code") val code: Int = 0,
+    @SerializedName("req_1") val req: TxDissInfoPayload? = null,
+)
+
+data class TxDissInfoPayload(
+    @SerializedName("code") val code: Int = 0,
+    @SerializedName("data") val data: TxDissInfoData? = null,
+)
+
+data class TxDissInfoData(
+    @SerializedName("dirinfo") val dirinfo: TxDirInfo? = null,
+    @SerializedName("songlist") val songlist: List<TxSong> = emptyList(),
+)
+
+data class TxDirInfo(
+    @SerializedName("title") val title: String = "",
+    @SerializedName("picurl") val picurl: String? = null,
+    @SerializedName("desc") val desc: String? = null,
+    @SerializedName("host_nick") val hostNick: String = "",
+    @SerializedName("listennum") val listennum: Long? = null,
+)
+
 /** 搜索（`client_search_cp`，无需签名）。 */
 data class TxSearchResponse(
     @SerializedName("code") val code: Int = 0,

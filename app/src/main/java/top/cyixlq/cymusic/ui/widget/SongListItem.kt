@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -91,9 +90,6 @@ fun SongListItem(
     song: Song,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    /** 批量模式下显示勾选框（需求 4）。 */
-    selectionMode: Boolean = false,
-    selected: Boolean = false,
     /** 自建歌单内传入，菜单末尾追加「从此歌单移除」。 */
     onRemoveFromPlaylist: (() -> Unit)? = null,
     /** 下载列表等不需要歌手的场景传 false。 */
@@ -117,12 +113,6 @@ fun SongListItem(
             .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (selectionMode) {
-            Checkbox(
-                checked = selected,
-                onCheckedChange = { onClick() },
-            )
-        }
         if (index != null) {
             Text(
                 text = index.toString(),
@@ -172,22 +162,20 @@ fun SongListItem(
                 }
             }
         }
-        if (!selectionMode) {
-            trailing?.invoke()
-            SongOverflowMenu(
-                song = song,
-                onPlay = onClick,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                onRemoveFromPlaylist = onRemoveFromPlaylist,
-                menuExtras = menuExtras,
-                showDownload = showDownload,
-            )
-        }
+        trailing?.invoke()
+        SongOverflowMenu(
+            song = song,
+            onPlay = onClick,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            onRemoveFromPlaylist = onRemoveFromPlaylist,
+            menuExtras = menuExtras,
+            showDownload = showDownload,
+        )
     }
 }
 
 @Composable
-private fun PlatformTag(platform: Platform) {
+internal fun PlatformTag(platform: Platform) {
     val textColor = platformTagColor(platform)
     Text(
         text = platformTagLabel(platform),
