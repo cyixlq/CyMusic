@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +46,9 @@ import top.cyixlq.cymusic.model.bean.Comment
 import top.cyixlq.cymusic.model.bean.CommentKind
 import top.cyixlq.cymusic.model.bean.Song
 
+/** 页签顺序与 Pager 页序一致：热门在前、最新在后。 */
+private val COMMENT_KINDS = listOf(CommentKind.HOT, CommentKind.LATEST)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommentSheet(
@@ -55,16 +61,15 @@ fun CommentSheet(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val listState = rememberLazyListState()
+    val pagerState = rememberPagerState(initialPage = COMMENT_KINDS.indexOf(state.kind)) { COMMENT_KINDS.size }
 
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last >= listState.layoutInfo.totalItemsCount - 3
+    // 滑动切换时同步 ViewModel 的页签，滚动到未加载的页则按需拉取。
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { index ->
+            val kind = COMMENT_KINDS[index]
+            viewModel.selectKind(kind)
+            viewModel.ensureLoaded(kind)
         }
-    }
-    LaunchedEffect(shouldLoadMore, state.nextPage, state.loading) {
-        if (shouldLoadMore && state.nextPage != null && !state.loading) viewModel.loadMore()
     }
 
     ModalBottomSheet(
@@ -86,65 +91,101 @@ fun CommentSheet(
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         )
 
-        PrimaryTabRow(selectedTabIndex = if (state.kind == CommentKind.HOT) 0 else 1) {
-            Tab(
-                selected = state.kind == CommentKind.HOT,
-                onClick = { viewModel.selectKind(CommentKind.HOT) },
-                text = { Text(stringResource(R.string.comments_hot)) },
-            )
-            Tab(
-                selected = state.kind == CommentKind.LATEST,
-                onClick = { viewModel.selectKind(CommentKind.LATEST) },
-                text = { Text(stringResource(R.string.comments_latest)) },
-            )
+        PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
+            COMMENT_KINDS.forEachIndexed { index, kind ->
+                Tab(
+                    selected = pagerState.currentPage == index,
+                    onClick = { viewModel.selectKind(kind) },
+                    text = {
+                        Text(
+                            stringResource(
+                                if (kind == CommentKind.HOT) R.string.comments_hot else R.string.comments_latest,
+                            ),
+                        )
+                    },
+                )
+            }
         }
 
-        when {
-            state.loading && state.comments.isEmpty() -> Box(
-                modifier = Modifier.fillMaxWidth().height(180.dp),
-                contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.heightIn(max = 520.dp),
+            verticalAlignment = Alignment.Top,
+        ) { page ->
+            val kind = COMMENT_KINDS[page]
+            CommentList(
+                kindState = state.of(kind),
+                onRetry = { viewModel.retry(kind) },
+                onLoadMore = { viewModel.loadMore(kind) },
+            )
+        }
+    }
+}
 
-            state.error != null && state.comments.isEmpty() -> Box(
-                modifier = Modifier.fillMaxWidth().height(180.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = stringResource(R.string.comment_load_error),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = viewModel::retry) {
-                        Text(stringResource(R.string.retry))
-                    }
-                }
-            }
+/** 单个页签的评论列表：空态 / 错误态 / 列表 + 触底加载。 */
+@Composable
+private fun CommentList(
+    kindState: CommentKindState,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    val listState = rememberLazyListState()
 
-            state.comments.isEmpty() -> Box(
-                modifier = Modifier.fillMaxWidth().height(180.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= listState.layoutInfo.totalItemsCount - 3
+        }
+    }
+    LaunchedEffect(shouldLoadMore, kindState.nextPage, kindState.loading, kindState.loadingMore) {
+        if (shouldLoadMore && kindState.nextPage != null && !kindState.loading) onLoadMore()
+    }
+
+    when {
+        kindState.loading && kindState.comments.isEmpty() -> Box(
+            modifier = Modifier.fillMaxWidth().height(180.dp),
+            contentAlignment = Alignment.Center,
+        ) { CircularProgressIndicator() }
+
+        kindState.error != null && kindState.comments.isEmpty() -> Box(
+            modifier = Modifier.fillMaxWidth().height(180.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = stringResource(R.string.no_comment),
+                    text = stringResource(R.string.comment_load_error),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-
-            else -> LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(vertical = 8.dp),
-                modifier = Modifier.heightIn(max = 520.dp),
-            ) {
-                items(state.comments, key = { it.id }) { comment ->
-                    CommentRow(comment)
+                TextButton(onClick = onRetry) {
+                    Text(stringResource(R.string.retry))
                 }
-                if (state.loadingMore) {
-                    item {
-                        Box(modifier = Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        }
+            }
+        }
+
+        kindState.comments.isEmpty() -> Box(
+            modifier = Modifier.fillMaxWidth().height(180.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.no_comment),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        else -> LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+        ) {
+            items(kindState.comments, key = { it.id }) { comment ->
+                CommentRow(comment)
+            }
+            if (kindState.loadingMore) {
+                item {
+                    Box(modifier = Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
                     }
                 }
             }

@@ -204,13 +204,6 @@ fun PlayerScreen() {
     val isPlaying = playbackState.isPlaying
     val playMode = playbackState.playMode
     val currentSong = currentPlayInfo?.song
-    val isFavorite by remember(currentSong) {
-        if (currentSong == null) {
-            kotlinx.coroutines.flow.flowOf(emptySet())
-        } else {
-            top.cyixlq.cymusic.data.AppContainer.library().observeMembership(currentSong)
-        }
-    }.collectAsStateWithLifecycle(initialValue = emptySet<Long>())
 
     LaunchedEffect(playbackState.position, isDraggingSlider) {
         if (!isDraggingSlider) position = playbackState.position
@@ -405,12 +398,8 @@ fun PlayerScreen() {
                                     onClick = { if (currentSong != null) showFavoriteSheet = true }
                                 ) {
                                     Icon(
-                                        painter = painterResource(
-                                            if (isFavorite.isNotEmpty()) R.drawable.ic_favorite_24
-                                            else R.drawable.ic_favorite_border_24,
-                                        ),
+                                        painter = painterResource(R.drawable.baseline_add_circle_outline_24),
                                         contentDescription = stringResource(R.string.favorite_to_playlist),
-                                        tint = if (isFavorite.isNotEmpty()) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }

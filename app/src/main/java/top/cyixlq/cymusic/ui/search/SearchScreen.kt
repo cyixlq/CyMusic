@@ -1,9 +1,14 @@
 package top.cyixlq.cymusic.ui.search
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -20,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -56,6 +62,8 @@ fun SearchScreen() {
     val loadingMoreSongs by searchViewModel.loadingMoreSongs.collectAsStateWithLifecycle()
     val playlistNextPage by searchViewModel.playlistNextPage.collectAsStateWithLifecycle()
     val loadingMorePlaylists by searchViewModel.loadingMorePlaylists.collectAsStateWithLifecycle()
+    val history by searchViewModel.history.collectAsStateWithLifecycle()
+    val hasSearched by searchViewModel.hasSearched.collectAsStateWithLifecycle()
     val nav = LocalNavController.get()
 
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -96,7 +104,12 @@ fun SearchScreen() {
                         trailingIcon = {
                             // 参考 UI：输入框右侧的清空按钮，仅在有内容时出现。
                             if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
+                                IconButton(
+                                    onClick = {
+                                        searchQuery = ""
+                                        searchViewModel.resetToHistory()
+                                    }
+                                ) {
                                     Icon(
                                         painter = painterResource(R.drawable.clear),
                                         contentDescription = stringResource(R.string.clear),
@@ -138,6 +151,42 @@ fun SearchScreen() {
                     end = innerPadding.calculateRightPadding(LayoutDirection.Ltr),
                 ),
         ) {
+            // 尚未搜索时只展示搜索历史，搜索框下方、紧贴顶部。
+            if (!hasSearched) {
+                Spacer(modifier = Modifier.height(8.dp))
+                if (history.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.no_search_suggestions_yet),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    // 历史最多 20 条，展开后可能超出一屏，这里让它可滚动。
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        SearchHistoryPanel(
+                            history = history,
+                            onSelect = { word ->
+                                searchQuery = word
+                                keyboardController?.hide()
+                                searchViewModel.searchSong(word)
+                            },
+                            onRemove = { searchViewModel.removeHistory(it) },
+                            onClearAll = { searchViewModel.clearHistory() },
+                        )
+                    }
+                }
+                return@Column
+            }
+
             SearchTabRow(
                 selected = tab,
                 onSelect = { searchViewModel.selectTab(it) },

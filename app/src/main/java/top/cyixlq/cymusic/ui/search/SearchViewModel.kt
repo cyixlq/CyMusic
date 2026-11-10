@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
+import top.cyixlq.cymusic.data.repository.SearchHistoryStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.model.bean.PageResult
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
@@ -67,6 +68,15 @@ class SearchViewModel : ViewModel() {
     /** 记录当前关键词下歌单是否已加载，切换页签时避免重复请求。 */
     private var playlistLoadedFor = ""
 
+    private val historyStore = SearchHistoryStore(PreferenceStringStore)
+
+    private val _history = MutableStateFlow(historyStore.read())
+    val history = _history.asStateFlow()
+
+    /** 是否有过搜索（决定显示历史面板还是结果列表）。 */
+    private val _hasSearched = MutableStateFlow(false)
+    val hasSearched = _hasSearched.asStateFlow()
+
     fun selectTab(tab: SearchTab) {
         if (_tab.value == tab) return
         _tab.value = tab
@@ -77,7 +87,11 @@ class SearchViewModel : ViewModel() {
     }
 
     fun searchSong(keyword: String = this.keyword) {
-        this.keyword = keyword
+        val trimmed = keyword.trim()
+        if (trimmed.isEmpty()) return
+        this.keyword = trimmed
+        _hasSearched.value = true
+        _history.value = historyStore.add(trimmed)
         playlistLoadedFor = ""
         _songsNextPage.value = null
         viewModelScope.launch {
@@ -138,6 +152,19 @@ class SearchViewModel : ViewModel() {
         } catch (error: Exception) {
             throw ResponseError(0, error.message.orEmpty())
         }
+    }
+
+    fun removeHistory(keyword: String) {
+        _history.value = historyStore.remove(keyword)
+    }
+
+    fun clearHistory() {
+        _history.value = historyStore.clear()
+    }
+
+    /** 回到初始态（搜索框被清空时），显示搜索历史面板。 */
+    fun resetToHistory() {
+        _hasSearched.value = false
     }
 
     fun searchPlaylist(keyword: String = this.keyword) {

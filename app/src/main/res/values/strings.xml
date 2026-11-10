@@ -6,6 +6,13 @@
     <string name="pls_enter_song_name_to_search">请输入歌曲名称进行搜索</string>
     <string name="clear">清空</string>
     <string name="no_search_suggestions_yet">暂无搜索建议</string>
+    <string name="search_history">搜索历史</string>
+    <string name="search_history_clear_all">全部删除</string>
+    <string name="search_history_done">完成</string>
+    <string name="search_history_delete">删除搜索历史</string>
+    <string name="search_history_delete_one">删除「%1$s」</string>
+    <string name="search_history_expand">展开更多搜索历史</string>
+    <string name="search_history_collapse">收起搜索历史</string>
     <string name="pause">暂停</string>
     <string name="play">播放</string>
     <string name="unknow_song_name">未知歌曲名</string>
