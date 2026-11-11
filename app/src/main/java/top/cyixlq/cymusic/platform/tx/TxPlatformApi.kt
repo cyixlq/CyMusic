@@ -8,6 +8,7 @@ import top.cyixlq.cymusic.model.bean.PageResult
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
+import top.cyixlq.cymusic.model.bean.PlaylistTag
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.platform.PlatformApi
 import top.cyixlq.cymusic.platform.PlatformHttp
@@ -60,8 +61,48 @@ class TxPlatformApi(
         return PageResult(items, if (items.size >= PLAYLIST_PAGE_SIZE) page + 1 else null)
     }
 
+    /**
+     * 带标签的歌单列表：与 [categoryPlaylists] 同接口，只把 `titleid` 换成标签 ID。
+     *
+     * 没选标签时退化为普通分类列表，选定标签后「推荐」也按标签走（与对标项目一致）。
+     */
+    override suspend fun playlists(
+        sort: PlaylistSort,
+        tag: PlaylistTag?,
+        page: Int,
+    ): PageResult<PlaylistSummary> {
+        if (tag == null) return playlists(sort, page)
+        val titleId = tag.id.toIntOrNull() ?: return playlists(sort, page)
+        return categoryPlaylists(titleId, page)
+    }
+
+    /** 分类标签：`get_all_categories` 返回「热门 / 主题 / 场景」等分组。 */
+    override suspend fun playlistTags(sort: PlaylistSort): List<PlaylistTag> {
+        val payload = mapOf(
+            "tags" to mapOf(
+                "method" to "get_all_categories",
+                "param" to mapOf("qq" to ""),
+                "module" to "playlist.PlaylistAllCategoriesServer",
+            ),
+        )
+        val url = "$MUSICU?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8" +
+            "&notice=0&platform=wk_v15.json&needNewCode=0&data=" +
+            URLEncoder.encode(GsonUtil.toJson(payload), "UTF-8").replace("+", "%20")
+        val body = http.getJson(url, TxTagsResponse::class.java, TX_HEADERS)
+        if (body.code != 0) throw PlatformParseException("tx tags code=${body.code}")
+        return body.tags?.data?.groups.orEmpty().flatMap { group ->
+            group.items.map { tag ->
+                PlaylistTag(id = tag.id.toString(), name = tag.name, group = group.groupName)
+            }
+        }
+    }
+
     private suspend fun categoryPlaylists(sort: PlaylistSort, page: Int): PageResult<PlaylistSummary> {
         val titleId = if (sort == PlaylistSort.NEW) 2 else 3
+        return categoryPlaylists(titleId, page)
+    }
+
+    private suspend fun categoryPlaylists(titleId: Int, page: Int): PageResult<PlaylistSummary> {
         val payload = mapOf(
             "comm" to mapOf("cv" to 1602, "ct" to 20),
             "playlist" to mapOf(

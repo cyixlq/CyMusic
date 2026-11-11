@@ -6,6 +6,7 @@ import top.cyixlq.cymusic.model.bean.PageResult
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
+import top.cyixlq.cymusic.model.bean.PlaylistTag
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.platform.PlatformApi
 import top.cyixlq.cymusic.platform.PlatformRegistry
@@ -18,12 +19,25 @@ class PlatformRepository(
     fun api(platform: Platform): PlatformApi =
         registry(platform) ?: throw UnsupportedOperationException("platform ${platform.id} not implemented")
 
-    suspend fun playlists(platform: Platform, sort: PlaylistSort, page: Int): PageResult<PlaylistSummary> {
-        val key = "list.${platform.id}.${sort.name}.$page"
+    suspend fun playlists(platform: Platform, sort: PlaylistSort, page: Int): PageResult<PlaylistSummary> =
+        playlists(platform, sort, null, page)
+
+    /** 带标签的歌单列表；缓存键把标签 ID 也算进去，避免不同标签互相覆盖。 */
+    suspend fun playlists(
+        platform: Platform,
+        sort: PlaylistSort,
+        tag: PlaylistTag?,
+        page: Int,
+    ): PageResult<PlaylistSummary> {
+        val key = "list.${platform.id}.${sort.name}.${tag?.id.orEmpty()}.$page"
         val type = TypeToken.getParameterized(PageResult::class.java, PlaylistSummary::class.java).type
         cache.read<PageResult<PlaylistSummary>>(key, type)?.let { return it }
-        return api(platform).playlists(sort, page).also { cache.write(key, it) }
+        return api(platform).playlists(sort, tag, page).also { cache.write(key, it) }
     }
+
+    /** 歌单分类标签；平台不支持时返回空列表（界面隐藏展开三角）。 */
+    suspend fun playlistTags(platform: Platform, sort: PlaylistSort): List<PlaylistTag> =
+        api(platform).playlistTags(sort)
 
     suspend fun playlistSongs(platform: Platform, id: String, page: Int): PageResult<Song> =
         api(platform).playlistSongs(id, page)

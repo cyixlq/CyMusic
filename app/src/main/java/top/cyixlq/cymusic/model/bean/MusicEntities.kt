@@ -37,6 +37,18 @@ data class PlaylistSummary(
     @SerializedName("description") val description: String?,
 )
 
+/**
+ * 歌单分类标签（对标项目的「标签筛选」）。
+ *
+ * [group] 是标签所属的分类名（如「场景」「曲风流派」），仅用于浮窗分组展示；
+ * [id] 原样透传给平台数据层，跨平台不通用。
+ */
+data class PlaylistTag(
+    @SerializedName("id") val id: String,
+    @SerializedName("name") val name: String,
+    @SerializedName("group") val group: String? = null,
+)
+
 data class Board(
     @SerializedName("platform") val platform: Platform,
     @SerializedName("id") val id: String,

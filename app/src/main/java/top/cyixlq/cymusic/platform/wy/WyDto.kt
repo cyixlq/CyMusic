@@ -9,6 +9,18 @@ data class WyPlaylistListResponse(
     @SerializedName("playlists") val playlists: List<WyPlaylistItem> = emptyList(),
 )
 
+/** 歌单分类（`weapi/playlist/catalogue`）。[categories] 是「分类 id → 分类名」映射。 */
+data class WyCatalogueResponse(
+    @SerializedName("code") val code: Int = 0,
+    @SerializedName("categories") val categories: Map<String, String>? = null,
+    @SerializedName("sub") val sub: List<WyCatalogueTag> = emptyList(),
+)
+
+data class WyCatalogueTag(
+    @SerializedName("name") val name: String = "",
+    @SerializedName("category") val category: Int = 0,
+)
+
 data class WyPlaylistItem(
     @SerializedName("id") val id: Long = 0,
     @SerializedName("name") val name: String = "",

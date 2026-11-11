@@ -189,6 +189,25 @@ data class MgCommentUser(
 
 data class MgCommentOpNum(@SerializedName("thumbNum") val thumbNum: Int? = null)
 
+/** 歌单分类标签（`pc/v1.0/template/musiclistplaza-taglist`）。 */
+data class MgTagListResponse(
+    @SerializedName("code") val code: String? = null,
+    @SerializedName("data") val data: List<MgTagGroup>? = null,
+)
+
+data class MgTagGroup(
+    @SerializedName("header") val header: MgTagHeader? = null,
+    @SerializedName("content") val content: List<MgTagContent> = emptyList(),
+)
+
+/** 分组标题嵌在 `header.title` 下，不在分组本身。 */
+data class MgTagHeader(@SerializedName("title") val title: String = "")
+
+data class MgTagContent(
+    /** `[显示名, 标签 ID, URL 编码名]`。 */
+    @SerializedName("texts") val texts: List<String> = emptyList(),
+)
+
 /** 歌单搜索结果（`search_all.do` 打开 songlist 开关）。 */
 data class MgPlaylistSearchResponse(
     @SerializedName("code") val code: String? = null,

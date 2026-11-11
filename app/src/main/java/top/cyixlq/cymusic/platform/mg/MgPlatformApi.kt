@@ -7,6 +7,7 @@ import top.cyixlq.cymusic.model.bean.PageResult
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
+import top.cyixlq.cymusic.model.bean.PlaylistTag
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.platform.PlatformApi
 import top.cyixlq.cymusic.platform.PlatformHttp
@@ -27,6 +28,40 @@ class MgPlatformApi(
 
     override val platform = Platform.MG
     override val playlistSorts = setOf(PlaylistSort.RECOMMEND)
+
+    /** 带标签的歌单列表（`musiclistplaza-listbytag`），未选标签时退化为广场列表。 */
+    override suspend fun playlists(
+        sort: PlaylistSort,
+        tag: PlaylistTag?,
+        page: Int,
+    ): PageResult<PlaylistSummary> {
+        if (tag == null) return playlists(sort, page)
+        val body = http.getJson(
+            "$API/pc/v1.0/template/musiclistplaza-listbytag/release" +
+                "?pageNumber=$page&templateVersion=2&tagId=${tag.id}",
+            MgPlazaResponse::class.java,
+            MG_HEADERS,
+        )
+        if (body.code != SUCCESS) throw PlatformParseException("mg tag playlist code=${body.code}")
+        val items = body.data?.contentItemList.orEmpty()
+            .flatMap { it.itemList }
+            .mapNotNull { it.toSummary() }
+        // 与广场列表一致：接口不返回总数，按"本页有数据就还能翻"处理。
+        return PageResult(items, if (items.isNotEmpty()) page + 1 else null)
+    }
+
+    /** 分类标签：`musiclistplaza-taglist` 的第一个分组是「热门」，其余是「风格 / 语种」等。 */
+    override suspend fun playlistTags(sort: PlaylistSort): List<PlaylistTag> {
+        val body = http.getJson(MG_TAG_URL, MgTagListResponse::class.java, MG_HEADERS)
+        if (body.code != SUCCESS) throw PlatformParseException("mg tag list code=${body.code}")
+        return body.data.orEmpty().flatMap { group ->
+            group.content.mapNotNull { item ->
+                // `texts` = [显示名, 标签 ID, URL 编码名]，标签 ID 是第二个元素。
+                val id = item.texts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                PlaylistTag(id = id, name = item.texts.firstOrNull().orEmpty(), group = group.header?.title)
+            }
+        }
+    }
 
     override suspend fun playlists(sort: PlaylistSort, page: Int): PageResult<PlaylistSummary> {
         // getMusicData 返回扁平歌单列表（`contentItemList[].itemList[]`），`start` 从 1 开始。
@@ -229,6 +264,9 @@ class MgPlatformApi(
         private const val TAG = "MgPlatformApi"
         private const val API = "https://app.c.nf.migu.cn"
         private const val SUCCESS = "000000"
+
+        /** 标签列表；第一个分组是「热门」。 */
+        private const val MG_TAG_URL = "$API/pc/v1.0/template/musiclistplaza-taglist/release"
         const val PLAYLIST_PAGE_SIZE = 30
         const val SONG_PAGE_SIZE = 50
         const val SEARCH_PAGE_SIZE = 30

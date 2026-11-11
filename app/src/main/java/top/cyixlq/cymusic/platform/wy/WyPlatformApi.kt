@@ -8,6 +8,7 @@ import top.cyixlq.cymusic.model.bean.PageResult
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
+import top.cyixlq.cymusic.model.bean.PlaylistTag
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.platform.PlatformApi
 import top.cyixlq.cymusic.platform.PlatformHttp
@@ -28,6 +29,45 @@ class WyPlatformApi(
 
     override val platform = Platform.WY
     override val playlistSorts = setOf(PlaylistSort.HOT)
+
+    /** 带标签的歌单列表：`cat` 直接传标签名（网易云的标签就是分类名）。 */
+    override suspend fun playlists(
+        sort: PlaylistSort,
+        tag: PlaylistTag?,
+        page: Int,
+    ): PageResult<PlaylistSummary> {
+        if (tag == null) return playlists(sort, page)
+        val body = weapiPost(
+            "${BASE}/weapi/playlist/list",
+            mapOf(
+                "cat" to tag.name,
+                "order" to "hot",
+                "limit" to PLAYLIST_PAGE_SIZE,
+                "offset" to (page - 1) * PLAYLIST_PAGE_SIZE,
+                "total" to true,
+            ),
+            WyPlaylistListResponse::class.java,
+        )
+        if (body.code != 200) throw PlatformParseException("wy tag playlist code=${body.code}")
+        val items = body.playlists.map { it.toSummary() }
+        val total = body.total ?: 0
+        val fetched = (page - 1) * PLAYLIST_PAGE_SIZE + items.size
+        return PageResult(items, if (items.isNotEmpty() && fetched < total) page + 1 else null)
+    }
+
+    /** 分类标签：`playlist/catalogue` 返回 `categories`（分类名前缀）与 `sub`（标签名）。 */
+    override suspend fun playlistTags(sort: PlaylistSort): List<PlaylistTag> {
+        val body = weapiPost("${BASE}/weapi/playlist/catalogue", emptyMap(), WyCatalogueResponse::class.java)
+        if (body.code != 200) throw PlatformParseException("wy catalogue code=${body.code}")
+        // `sub[].category` 是 categories 里的数字键；标签本身按名字请求（见上面的 playlists）。
+        return body.sub.map { item ->
+            PlaylistTag(
+                id = item.name,
+                name = item.name,
+                group = body.categories?.get(item.category.toString()) ?: item.category.toString(),
+            )
+        }
+    }
 
     override suspend fun playlists(sort: PlaylistSort, page: Int): PageResult<PlaylistSummary> {
         val body = weapiPost(

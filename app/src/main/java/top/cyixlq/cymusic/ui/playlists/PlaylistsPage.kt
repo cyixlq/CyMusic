@@ -1,36 +1,47 @@
 package top.cyixlq.cymusic.ui.playlists
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,9 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
+import top.cyixlq.cymusic.model.bean.PlaylistTag
 import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 
@@ -65,39 +78,199 @@ fun PlaylistsPage(
     val pagerState = rememberPagerState(pageCount = { sorts.size })
     val scope = rememberCoroutineScope()
 
+    // 展开的标签浮窗归属哪个页签；null 表示没有浮窗。
+    var tagSheet by rememberSaveable { mutableStateOf<PlaylistSort?>(null) }
+
     LaunchedEffect(pagerState.currentPage, sorts) {
         sorts.getOrNull(pagerState.currentPage)?.let { viewModel.ensureLoaded(it) }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        if (sorts.size > 1) {
-            PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
-                sorts.forEachIndexed { index, sort ->
-                    Tab(
-                        selected = pagerState.currentPage == index,
-                        onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                        text = { Text(stringResource(sortLabel(sort))) },
+        // 只有一个排序的平台（wy / mg）也保留页签：再点一次就是展开标签浮窗的入口。
+        PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
+            sorts.forEachIndexed { index, sort ->
+                val selected = pagerState.currentPage == index
+                val tag = state.stateOf(sort).tag
+                Tab(
+                    selected = selected,
+                    onClick = {
+                        tagSheet = null
+                        if (selected) {
+                            // 再次点击当前页签：展开标签浮窗，标签在浮窗内按需加载。
+                            viewModel.ensureTags(sort)
+                            tagSheet = sort
+                        } else {
+                            scope.launch { pagerState.animateScrollToPage(index) }
+                        }
+                    },
+                    text = { SortTabLabel(sort = sort, tag = tag) },
+                )
+            }
+        }
+
+        // 浮窗只覆盖列表区域：页签始终可点，切换页签时浮窗自动关闭。
+        Box(modifier = Modifier.fillMaxSize()) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 0,
+            ) { page ->
+                val sort = sorts.getOrNull(page) ?: return@HorizontalPager
+                SortGrid(
+                    sortState = state.stateOf(sort),
+                    onRetry = { viewModel.refresh(sort) },
+                    onLoadMore = { viewModel.loadMore(sort) },
+                    onOpenPlaylist = onOpenPlaylist,
+                    bottomContentPadding = bottomContentPadding,
+                )
+            }
+
+            val sheetSort = tagSheet
+            if (sheetSort != null) {
+                // 半透明遮罩：点空白处关闭浮窗。
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            tagSheet = null
+                        },
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    PlaylistTagSheet(
+                        tags = state.tagsOf(sheetSort),
+                        loaded = state.tagsLoaded(sheetSort),
+                        loading = sheetSort in state.tagsLoading,
+                        selected = state.stateOf(sheetSort).tag,
+                        onSelect = { tag ->
+                            viewModel.selectTag(sheetSort, tag)
+                            tagSheet = null
+                        },
                     )
                 }
             }
         }
+    }
+}
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = 0,
-        ) { page ->
-            val sort = sorts.getOrNull(page) ?: return@HorizontalPager
-            SortGrid(
-                sortState = state.stateOf(sort),
-                onRetry = { viewModel.refresh(sort) },
-                onLoadMore = { viewModel.loadMore(sort) },
-                onOpenPlaylist = onOpenPlaylist,
-                bottomContentPadding = bottomContentPadding,
+/** 页签文本：选中的标签拼在排序名后面（如「最新-运动」），末尾带展开三角。 */
+@Composable
+private fun SortTabLabel(sort: PlaylistSort, tag: PlaylistTag?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = buildString {
+                append(stringResource(sortLabel(sort)))
+                if (tag != null) {
+                    append('-')
+                    append(tag.name)
+                }
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Icon(
+            painter = painterResource(R.drawable.baseline_arrow_drop_down_24),
+            contentDescription = stringResource(R.string.playlist_tag_expand),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlaylistTagSheet(
+    tags: List<PlaylistTag>,
+    loaded: Boolean,
+    loading: Boolean,
+    selected: PlaylistTag?,
+    onSelect: (PlaylistTag?) -> Unit,
+) {
+    val groups = remember(tags) { tags.groupBy { it.group.orEmpty() } }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        tonalElevation = 3.dp,
+        shadowElevation = 6.dp,
+        // 吞掉浮窗内部的点击，避免落到外层遮罩上被当成「点空白关闭」。
+        modifier = Modifier
+            .padding(top = 8.dp, start = 8.dp, end = 8.dp)
+            .tagSheetWidth()
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+    ) {
+        Column(
+            modifier = Modifier
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            TagChip(
+                text = stringResource(R.string.playlist_tag_all),
+                selected = selected == null,
+                onClick = { onSelect(null) },
             )
+            when {
+                loading && tags.isEmpty() -> Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
+
+                loaded && tags.isEmpty() -> Text(
+                    text = stringResource(R.string.playlist_tag_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+            }
+            groups.forEach { (groupName, groupTags) ->
+                if (groupName.isNotBlank()) {
+                    Text(
+                        text = groupName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+                    )
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    groupTags.forEach { tag ->
+                        TagChip(
+                            text = tag.name,
+                            selected = selected?.id == tag.id,
+                            onClick = { onSelect(tag) },
+                        )
+                    }
+                }
+            }
         }
     }
 }
+
+/** 标签浮窗里的圆角小标签；选中态用主色填充。 */
+@Composable
+private fun TagChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val background =
+        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+    val content =
+        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = content,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .background(background)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
+
+/** 标签浮窗的最大宽度：屏幕较宽时不铺满整屏。 */
+private fun Modifier.tagSheetWidth(): Modifier = this.fillMaxWidth(0.92f)
 
 @Composable
 private fun SortGrid(

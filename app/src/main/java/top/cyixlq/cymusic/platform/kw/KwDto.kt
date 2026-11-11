@@ -26,6 +26,25 @@ data class KwPlaylistItem(
     @SerializedName("digest") val digest: String? = null,
 )
 
+/** 歌单分类标签列表（`classify/playlist/getTagList`）。 */
+data class KwTagListResponse(
+    @SerializedName("code") val code: Int = 0,
+    @SerializedName("data") val data: List<KwTagGroup>? = null,
+)
+
+data class KwTagGroup(
+    @SerializedName("id") val id: String = "",
+    @SerializedName("name") val name: String = "",
+    @SerializedName("data") val data: List<KwTag>? = null,
+)
+
+data class KwTag(
+    @SerializedName("id") val id: String = "",
+    @SerializedName("name") val name: String = "",
+    /** `10000` 是普通歌单标签；`43` 是专区，列表走另一个接口。 */
+    @SerializedName("digest") val digest: String? = null,
+)
+
 data class KwPlaylistDetailResponse(
     @SerializedName("result") val result: String = "",
     @SerializedName("id") val id: Long = 0,

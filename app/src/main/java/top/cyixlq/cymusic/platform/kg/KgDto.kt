@@ -225,3 +225,21 @@ data class KgSpecialSearchData(
     @SerializedName("total") val total: Int? = null,
     @SerializedName("info") val info: List<KgPlaylist> = emptyList(),
 )
+
+/** 歌单分类标签（`yueku/v9/special/getSpecial` 不带 t/c/p 的响应）。 */
+data class KgTagResponse(
+    @SerializedName("status") val status: Int = 0,
+    @SerializedName("data") val data: KgTagData? = null,
+)
+
+data class KgTagData(
+    /** 「分组名 → 该组标签列表」的映射，分组名只在 JSON 的键上。 */
+    @SerializedName("tagids") val tagIds: Map<String, KgTagGroup> = emptyMap(),
+)
+
+data class KgTagGroup(@SerializedName("data") val data: List<KgTag> = emptyList())
+
+data class KgTag(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("name") val name: String = "",
+)

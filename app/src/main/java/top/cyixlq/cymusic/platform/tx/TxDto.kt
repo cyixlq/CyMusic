@@ -61,6 +61,28 @@ data class TxCoverUrls(
 
 data class TxCreator(@SerializedName("nick") val nick: String = "")
 
+/** 歌单分类标签（`musicu.fcg` 的 `playlist.PlaylistAllCategoriesServer`）。 */
+data class TxTagsResponse(
+    @SerializedName("code") val code: Int = 0,
+    @SerializedName("tags") val tags: TxTagsPayload? = null,
+)
+
+data class TxTagsPayload(@SerializedName("data") val data: TxTagsData? = null)
+
+data class TxTagsData(
+    @SerializedName("v_group") val groups: List<TxTagGroup> = emptyList(),
+)
+
+data class TxTagGroup(
+    @SerializedName("group_name") val groupName: String = "",
+    @SerializedName("v_item") val items: List<TxTagItem> = emptyList(),
+)
+
+data class TxTagItem(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("name") val name: String = "",
+)
+
 /** 歌单详情（`fcg_ucc_getcdinfo_byids_cp.fcg`）。 */
 data class TxPlaylistDetailResponse(
     @SerializedName("code") val code: Int = 0,

@@ -7,6 +7,7 @@ import top.cyixlq.cymusic.model.bean.PageResult
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
+import top.cyixlq.cymusic.model.bean.PlaylistTag
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.platform.PlatformApi
 import top.cyixlq.cymusic.platform.PlatformHttp
@@ -34,14 +35,46 @@ class KgPlatformApi(
     override suspend fun playlists(sort: PlaylistSort, page: Int): PageResult<PlaylistSummary> {
         // t=6 最热，t=7 最新（技术方案 2.3 的排序表）。
         val type = if (sort == PlaylistSort.HOT) 6 else 7
+        return specialPlaylists(type, null, page)
+    }
+
+    /** 带标签的歌单列表：`c` 参数是标签 ID，为空表示全部（对标 `kg/songList.js`）。 */
+    override suspend fun playlists(
+        sort: PlaylistSort,
+        tag: PlaylistTag?,
+        page: Int,
+    ): PageResult<PlaylistSummary> {
+        if (tag == null) return playlists(sort, page)
+        val type = if (sort == PlaylistSort.HOT) 6 else 7
+        return specialPlaylists(type, tag.id, page)
+    }
+
+    private suspend fun specialPlaylists(
+        type: Int,
+        tagId: String?,
+        page: Int,
+    ): PageResult<PlaylistSummary> {
         val body = http.getJson(
-            "http://www2.kugou.kugou.com/yueku/v9/special/getSpecial?is_ajax=1&cdn=cdn&t=$type&c=&p=$page",
+            "http://www2.kugou.kugou.com/yueku/v9/special/getSpecial" +
+                "?is_ajax=1&cdn=cdn&t=$type&c=${tagId.orEmpty()}&p=$page",
             KgSpecialListResponse::class.java,
             KG_HEADERS,
         )
         val items = body.specialDb.orEmpty().map { it.toSummary() }
         // web 接口不返回总数，按"本页有数据就还能翻"处理。
         return PageResult(items, if (items.isNotEmpty()) page + 1 else null)
+    }
+
+    /** 分类标签：`getSpecial`（不带 t/c/分页）返回 `tagids` 分组。 */
+    override suspend fun playlistTags(sort: PlaylistSort): List<PlaylistTag> {
+        val body = http.getJson(KG_TAG_URL, KgTagResponse::class.java, KG_HEADERS)
+        if (body.status != 1) throw PlatformParseException("kg tags status=${body.status}")
+        // `tagids` 是「分组名 → { id, data[] }」的映射，分组名在 JSON 的键上。
+        return body.data?.tagIds.orEmpty().flatMap { (groupName, group) ->
+            group.data.map { tag ->
+                PlaylistTag(id = tag.id.toString(), name = tag.name, group = groupName)
+            }
+        }
     }
 
     override suspend fun playlistInfo(id: String): PlaylistSummary {
@@ -236,6 +269,10 @@ class KgPlatformApi(
         /** 评论接口要求固定设备标识与 `code`；均为对标项目中的公开常量，不含用户凭据。 */
         private const val COMMENT_MID = "16249512204336365674023395779019"
         private const val COMMENT_CODE = "fc4be23b4e972707f36b8a828a93ba8a"
+
+        /** 标签接口：不带 `t`/`c`/`p` 时返回 `tagids` 全部分组。 */
+        private const val KG_TAG_URL =
+            "http://www2.kugou.kugou.com/yueku/v9/special/getSpecial?is_smarty=1&cdn=cdn"
 
         const val PLAYLIST_PAGE_SIZE = 30
         const val SONG_PAGE_SIZE = 50

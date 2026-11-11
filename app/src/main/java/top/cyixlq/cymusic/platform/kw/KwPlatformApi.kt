@@ -9,6 +9,7 @@ import top.cyixlq.cymusic.model.bean.PageResult
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
+import top.cyixlq.cymusic.model.bean.PlaylistTag
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.platform.PlatformApi
 import top.cyixlq.cymusic.utils.CLog
@@ -33,6 +34,41 @@ class KwPlatformApi(
         val fetched = data.pn * PLAYLIST_PAGE_SIZE + items.size
         val total = data.total?.toIntOrNull() ?: fetched
         return PageResult(items, if (fetched < total && items.isNotEmpty()) page + 1 else null)
+    }
+
+    /**
+     * 带标签的歌单列表（对标 `kw/songList.js` 的 `getTagPlayList`）。
+     *
+     * 标签 ID 形如 `366-10000`（`id-digest`），请求只需前半段；该接口不支持排序参数，
+     * 因此「最新 / 最热」在选定标签后由同一份数据提供。
+     */
+    override suspend fun playlists(
+        sort: PlaylistSort,
+        tag: PlaylistTag?,
+        page: Int,
+    ): PageResult<PlaylistSummary> {
+        if (tag == null) return playlists(sort, page)
+        val tagId = tag.id.substringBefore('-')
+        val data = fetcher.getJson(
+            "https://wapi.kuwo.cn/api/pc/classify/playlist/getTagPlayList" +
+                "?loginUid=0&loginSid=0&appUid=76039576&id=$tagId&pn=${page - 1}&rn=$PLAYLIST_PAGE_SIZE",
+            KwPlaylistListResponse::class.java,
+        ).data ?: throw KwParseException("tag playlist list has no data")
+        val items = data.data.map { it.toSummary() }
+        val fetched = data.pn * PLAYLIST_PAGE_SIZE + items.size
+        val total = data.total?.toIntOrNull() ?: fetched
+        return PageResult(items, if (fetched < total && items.isNotEmpty()) page + 1 else null)
+    }
+
+    /** 分类标签：`getTagList` 返回按「场景 / 心情 / 曲风流派」等分组的标签。 */
+    override suspend fun playlistTags(sort: PlaylistSort): List<PlaylistTag> {
+        val body = fetcher.getJson(KW_TAG_LIST_URL, KwTagListResponse::class.java)
+        if (body.code != 200) throw KwParseException("tag list code=${body.code}")
+        return body.data.orEmpty().flatMap { group ->
+            group.data.orEmpty()
+                .filter { it.digest == TAG_DIGEST_PLAYLIST }
+                .map { tag -> PlaylistTag(id = "${tag.id}-${tag.digest}", name = tag.name, group = group.name) }
+        }
     }
 
     override suspend fun playlistInfo(id: String): PlaylistSummary =
@@ -188,6 +224,18 @@ class KwPlatformApi(
         )
         private const val BOARD_TREE_URL =
             "https://qukudata.kuwo.cn/q.k?op=query&cont=tree&node=2&pn=0&rn=1000&fmt=json&level=2"
+
+        /**
+         * 歌单分类标签列表。
+         *
+         * `digest` 区分标签类型：`10000` 是普通歌单标签（可用 `getTagPlayList` 列表），
+         * `43` 是「专区」，它的列表走另一个接口，这里直接过滤掉。
+         */
+        private const val KW_TAG_LIST_URL =
+            "https://wapi.kuwo.cn/api/pc/classify/playlist/getTagList" +
+                "?cmd=rcm_keyword_playlist&user=0&prod=kwplayer_pc_9.0.5.0&vipver=9.0.5.0" +
+                "&source=kwplayer_pc_9.0.5.0&loginUid=0&loginSid=0&appUid=76039576"
+        private const val TAG_DIGEST_PLAYLIST = "10000"
     }
 }
 
