@@ -243,3 +243,19 @@ data class KgTag(
     @SerializedName("id") val id: Long = 0,
     @SerializedName("name") val name: String = "",
 )
+
+/** 搜索联想（`searchtip.kugou.com/getSearchTip`）。 */
+data class KgSuggestResponse(
+    @SerializedName("status") val status: Int = 0,
+    @SerializedName("data") val data: List<KgSuggestGroup>? = null,
+)
+
+data class KgSuggestGroup(
+    @SerializedName("RecordDatas") val recordDatas: List<KgSuggestItem>? = null,
+    @SerializedName("LableName") val labelName: String? = null,
+)
+
+data class KgSuggestItem(
+    @SerializedName("HintInfo") val hintInfo: String? = null,
+    @SerializedName("subtitle") val subtitle: String? = null,
+)

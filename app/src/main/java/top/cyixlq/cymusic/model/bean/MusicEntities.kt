@@ -49,6 +49,18 @@ data class PlaylistTag(
     @SerializedName("group") val group: String? = null,
 )
 
+/**
+ * 搜索联想词。
+ *
+ * [keyword] 是点击后真正拿去搜索的文本（通常是「歌名」或「歌名 歌手」）；
+ * [hint] 是展示给用户的补充说明（如分类、歌手名），为空时只展示 [keyword]。
+ * 各平台联想接口结构差异大，统一收敛成「关键词 + 可选说明」两栏。
+ */
+data class SearchSuggestion(
+    @SerializedName("keyword") val keyword: String,
+    @SerializedName("hint") val hint: String? = null,
+)
+
 data class Board(
     @SerializedName("platform") val platform: Platform,
     @SerializedName("id") val id: String,

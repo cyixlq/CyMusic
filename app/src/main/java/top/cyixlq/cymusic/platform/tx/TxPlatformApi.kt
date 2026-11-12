@@ -9,6 +9,7 @@ import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
+import top.cyixlq.cymusic.model.bean.SearchSuggestion
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.platform.PlatformApi
 import top.cyixlq.cymusic.platform.PlatformHttp
@@ -95,6 +96,38 @@ class TxPlatformApi(
                 PlaylistTag(id = tag.id.toString(), name = tag.name, group = group.groupName)
             }
         }
+    }
+
+    /**
+     * 搜索联想：`smartbox_new.fcg` 一次返回歌曲/歌手/专辑三组候选。
+     *
+     * 歌曲候选带上歌手名（「七里香 周杰伦」）更利于点选后精确命中；
+     * 歌手与专辑只在歌曲不足时补充，避免联想列表被非歌曲项占满。
+     */
+    override suspend fun searchSuggestions(keyword: String): List<SearchSuggestion> {
+        val encoded = URLEncoder.encode(keyword, "UTF-8").replace("+", "%20")
+        val body = http.getJson(
+            "$SMARTBOX?key=$encoded&format=json",
+            TxSmartBoxResponse::class.java,
+            TX_SEARCH_HEADERS,
+        )
+        if (body.code != 0) return emptyList()
+        val data = body.data ?: return emptyList()
+        val songs = data.song?.itemlist.orEmpty().mapNotNull { item ->
+            val name = item.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val singer = item.singer?.takeIf { it.isNotBlank() }
+            SearchSuggestion(
+                // 与对标项目一致用「歌名 - 歌手」，搜索接口对这种格式的匹配更好。
+                keyword = if (singer != null) "$name - $singer" else name,
+                hint = singer,
+            )
+        }
+        val others = data.singer?.itemlist.orEmpty().mapNotNull { item ->
+            item.name?.takeIf { it.isNotBlank() }?.let { SearchSuggestion(it, "歌手") }
+        } + data.album?.itemlist.orEmpty().mapNotNull { item ->
+            item.name?.takeIf { it.isNotBlank() }?.let { SearchSuggestion(it, "专辑") }
+        }
+        return (songs + others).distinctBy { it.keyword }.take(SUGGESTION_LIMIT)
     }
 
     private suspend fun categoryPlaylists(sort: PlaylistSort, page: Int): PageResult<PlaylistSummary> {
@@ -410,6 +443,8 @@ class TxPlatformApi(
         private const val SEARCH = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp"
         private const val PLAYLIST_SEARCH = "https://c.y.qq.com/soso/fcgi-bin/client_music_search_songlist"
         private const val TOP_LIST = "https://c.y.qq.com/v8/fcg-bin/fcg_myqq_toplist.fcg"
+        private const val SMARTBOX = "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg"
+        private const val SUGGESTION_LIMIT = 10
         private const val TOP_LIST_QUERY =
             "g_tk=1928093487&inCharset=utf-8&outCharset=utf-8&notice=0&format=json&uin=0&needNewCode=1&platform=h5"
         private const val SONG_DETAIL_QUERY = "format=json&data=%7B%22comm%22%3A%7B%22ct%22%3A24%2C%22cv%22%3A0%7D%7D"

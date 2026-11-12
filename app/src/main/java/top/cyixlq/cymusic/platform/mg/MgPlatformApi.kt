@@ -8,6 +8,7 @@ import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
+import top.cyixlq.cymusic.model.bean.SearchSuggestion
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.platform.PlatformApi
 import top.cyixlq.cymusic.platform.PlatformHttp
@@ -148,6 +149,34 @@ class MgPlatformApi(
         return PageResult(items, if (from + items.size < all.size) page + 1 else null)
     }
 
+    /**
+     * 搜索联想：`search_suggest.do` 返回 `songSuggests` 与 `albumSuggests` 两组。
+     *
+     * 歌曲项带 `singerName`，拼成「歌名 歌手」更利于点选后精确命中。
+     */
+    override suspend fun searchSuggestions(keyword: String): List<SearchSuggestion> {
+        val encoded = URLEncoder.encode(keyword, "UTF-8").replace("+", "%20")
+        val body = http.getJson(
+            "$API/MIGUM2.0/v1.0/content/search_suggest.do?text=$encoded",
+            MgSuggestResponse::class.java,
+            MG_HEADERS,
+        )
+        if (body.code != SUCCESS) return emptyList()
+        val songs = body.songSuggests.mapNotNull { item ->
+            val name = item.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val singer = item.singerName?.takeIf { it.isNotBlank() }
+            SearchSuggestion(
+                // 与对标项目一致用「歌名 - 歌手」。
+                keyword = if (singer != null) "$name - $singer" else name,
+                hint = singer,
+            )
+        }
+        val albums = body.albumSuggests.mapNotNull { item ->
+            item.name?.takeIf { it.isNotBlank() }?.let { SearchSuggestion(it, "专辑") }
+        }
+        return (songs + albums).distinctBy { it.keyword }.take(SUGGESTION_LIMIT)
+    }
+
     override suspend fun searchSongs(keyword: String, page: Int): PageResult<Song> {
         val encoded = URLEncoder.encode(keyword, "UTF-8").replace("+", "%20")
         val switch = URLEncoder.encode(SEARCH_SWITCH, "UTF-8").replace("+", "%20")
@@ -267,6 +296,7 @@ class MgPlatformApi(
 
         /** 标签列表；第一个分组是「热门」。 */
         private const val MG_TAG_URL = "$API/pc/v1.0/template/musiclistplaza-taglist/release"
+        private const val SUGGESTION_LIMIT = 10
         const val PLAYLIST_PAGE_SIZE = 30
         const val SONG_PAGE_SIZE = 50
         const val SEARCH_PAGE_SIZE = 30

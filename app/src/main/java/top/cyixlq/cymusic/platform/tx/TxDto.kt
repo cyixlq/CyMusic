@@ -295,3 +295,25 @@ data class TxPlaylistSearchItem(
     @SerializedName("song_count") val song_count: Int? = null,
     @SerializedName("introduction") val introduction: String? = null,
 )
+
+/** 搜索联想（`smartbox_new.fcg`）；歌曲/歌手/专辑各自带一组候选。 */
+data class TxSmartBoxResponse(
+    @SerializedName("code") val code: Int = 0,
+    @SerializedName("data") val data: TxSmartBoxData? = null,
+)
+
+data class TxSmartBoxData(
+    @SerializedName("song") val song: TxSmartBoxGroup? = null,
+    @SerializedName("singer") val singer: TxSmartBoxGroup? = null,
+    @SerializedName("album") val album: TxSmartBoxGroup? = null,
+)
+
+data class TxSmartBoxGroup(
+    @SerializedName("count") val count: Int? = null,
+    @SerializedName("itemlist") val itemlist: List<TxSmartBoxItem> = emptyList(),
+)
+
+data class TxSmartBoxItem(
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("singer") val singer: String? = null,
+)

@@ -8,6 +8,7 @@ import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
+import top.cyixlq.cymusic.model.bean.SearchSuggestion
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.platform.PlatformApi
 import top.cyixlq.cymusic.platform.PlatformHttp
@@ -149,6 +150,29 @@ class KgPlatformApi(
         return PageResult(items, if (items.isNotEmpty() && fetched < total) page + 1 else null)
     }
 
+    /**
+     * 搜索联想：`searchtip.kugou.com/getSearchTip`。
+     *
+     * `data` 是分组数组，第一组是歌名候选（「七里香」「七里香 周杰伦」…），
+     * 第二组多为歌手/专辑；统一按 `HintInfo` 取关键词，保持平台给的顺序。
+     */
+    override suspend fun searchSuggestions(keyword: String): List<SearchSuggestion> {
+        val encoded = URLEncoder.encode(keyword, "UTF-8").replace("+", "%20")
+        val body = http.getJson(
+            "https://searchtip.kugou.com/getSearchTip?keyword=$encoded" +
+                "&MusicTipCount=$SUGGESTION_LIMIT&MVTipCount=0&albumCount=0&foldername=",
+            KgSuggestResponse::class.java,
+            KG_HEADERS,
+        )
+        if (body.status != 1) return emptyList()
+        return body.data.orEmpty()
+            .flatMap { group -> group.recordDatas.orEmpty() }
+            .mapNotNull { item -> item.hintInfo?.takeIf { it.isNotBlank() } }
+            .distinct()
+            .take(SUGGESTION_LIMIT)
+            .map { SearchSuggestion(it) }
+    }
+
     override suspend fun searchSongs(keyword: String, page: Int): PageResult<Song> {
         val encoded = URLEncoder.encode(keyword, "UTF-8").replace("+", "%20")
         val body = http.getJson(
@@ -279,6 +303,7 @@ class KgPlatformApi(
         const val SEARCH_PAGE_SIZE = 30
         const val COMMENT_PAGE_SIZE = 20
         const val BOARD_PAGE_SIZE = 50
+        private const val SUGGESTION_LIMIT = 10
         private const val SERVER_PAGE_SIZE = 30
 
         private val UA =

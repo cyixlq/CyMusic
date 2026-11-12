@@ -229,3 +229,15 @@ data class MgPlaylistSearchItem(
     @SerializedName("musicListPicUrl") val cover: String? = null,
     @SerializedName("summary") val summary: String? = null,
 )
+
+/** 搜索联想（`content/search_suggest.do`）。 */
+data class MgSuggestResponse(
+    @SerializedName("code") val code: String? = null,
+    @SerializedName("songSuggests") val songSuggests: List<MgSuggestItem> = emptyList(),
+    @SerializedName("albumSuggests") val albumSuggests: List<MgSuggestItem> = emptyList(),
+)
+
+data class MgSuggestItem(
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("singerName") val singerName: String? = null,
+)

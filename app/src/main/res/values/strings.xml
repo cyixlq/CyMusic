@@ -20,6 +20,9 @@
     <string name="search_error">搜索异常啦~~~</string>
     <string name="no_result">没有搜索结果~~~</string>
     <string name="play_error">播放失败</string>
+    <!-- 降级到最低音质仍失败：带歌曲名，说明所有音质都没有有效地址。 -->
+    <string name="play_error_quality">《%1$s》所有音质播放失败</string>
+    <string name="play_error_quality_skip">《%1$s》所有音质播放失败，即将播放下一首</string>
     <string name="tip">提示</string>
     <string name="need_notification_permission">需要通知权限用来在通知栏展示音乐控制条</string>
     <string name="reject_notification_permission_forever">您已永久拒绝了通知权限，需要通知权限用来在通知栏展示音乐控制条</string>

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
@@ -17,6 +19,7 @@ import top.cyixlq.cymusic.data.repository.SearchHistoryStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.model.bean.PageResult
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
+import top.cyixlq.cymusic.model.bean.SearchSuggestion
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.model.network.ResponseError
 import top.cyixlq.cymusic.platform.PlatformRegistry
@@ -26,7 +29,15 @@ enum class SearchTab { SONG, PLAYLIST }
 
 @OptIn(FlowPreview::class)
 @ExperimentalCoroutinesApi
-class SearchViewModel : ViewModel() {
+class SearchViewModel(
+    /** 联想数据来源；默认走当前平台的 API，测试可注入替身。 */
+    private val suggestionsProvider: suspend (String) -> List<SearchSuggestion> = { keyword ->
+        val platform = SettingsStore(PreferenceStringStore).platform()
+        PlatformRegistry.find(platform)?.searchSuggestions(keyword).orEmpty()
+    },
+    /** 搜索历史存储；默认走 SharedPreferences，测试可注入内存实现。 */
+    historyStore: SearchHistoryStore = SearchHistoryStore(PreferenceStringStore),
+) : ViewModel() {
 
     private var keyword = ""
 
@@ -68,7 +79,7 @@ class SearchViewModel : ViewModel() {
     /** 记录当前关键词下歌单是否已加载，切换页签时避免重复请求。 */
     private var playlistLoadedFor = ""
 
-    private val historyStore = SearchHistoryStore(PreferenceStringStore)
+    private val historyStore = historyStore
 
     private val _history = MutableStateFlow(historyStore.read())
     val history = _history.asStateFlow()
@@ -76,6 +87,57 @@ class SearchViewModel : ViewModel() {
     /** 是否有过搜索（决定显示历史面板还是结果列表）。 */
     private val _hasSearched = MutableStateFlow(false)
     val hasSearched = _hasSearched.asStateFlow()
+
+    /** 输入联想候选；输入过程中展示在搜索框下方。 */
+    private val _suggestions = MutableStateFlow(emptyList<SearchSuggestion>())
+    val suggestions = _suggestions.asStateFlow()
+
+    /**
+     * 联想请求的防抖任务与序号。
+     *
+     * 输入很快时每敲一个字都会触发一次；用序号丢弃过期回包，
+     * 避免先发的「七」覆盖后发的「七里香」。
+     */
+    private var suggestJob: Job? = null
+    private var suggestSeq = 0
+
+    /**
+     * 输入框内容变化时调用：延迟 [SUGGEST_DEBOUNCE_MILLIS] 再请求联想，
+     * 空串直接清空候选。
+     */
+    fun onQueryChanged(query: String) {
+        suggestJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            _suggestions.value = emptyList()
+            return
+        }
+        suggestSeq++
+        val seq = suggestSeq
+        suggestJob = viewModelScope.launch {
+            delay(SUGGEST_DEBOUNCE_MILLIS)
+            val result = runCatching { fetchSuggestions(trimmed) }.getOrDefault(emptyList())
+            // 过期回包（期间又敲了字或已经发起搜索）直接丢弃。
+            if (seq != suggestSeq) return@launch
+            _suggestions.value = result
+        }
+    }
+
+    /** 用户点了某个候选词或直接搜索：收起联想列表。 */
+    fun clearSuggestions() {
+        suggestJob?.cancel()
+        suggestSeq++
+        _suggestions.value = emptyList()
+    }
+
+    private suspend fun fetchSuggestions(keyword: String): List<SearchSuggestion> = try {
+        suggestionsProvider(keyword)
+    } catch (cancellation: kotlinx.coroutines.CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        // 联想失败不影响正常搜索，静默忽略。
+        emptyList()
+    }
 
     fun selectTab(tab: SearchTab) {
         if (_tab.value == tab) return
@@ -89,6 +151,8 @@ class SearchViewModel : ViewModel() {
     fun searchSong(keyword: String = this.keyword) {
         val trimmed = keyword.trim()
         if (trimmed.isEmpty()) return
+        // 搜索一旦发起，联想列表就该收起，避免盖住结果。
+        clearSuggestions()
         this.keyword = trimmed
         _hasSearched.value = true
         _history.value = historyStore.add(trimmed)
@@ -165,6 +229,7 @@ class SearchViewModel : ViewModel() {
     /** 回到初始态（搜索框被清空时），显示搜索历史面板。 */
     fun resetToHistory() {
         _hasSearched.value = false
+        clearSuggestions()
     }
 
     fun searchPlaylist(keyword: String = this.keyword) {
@@ -219,5 +284,10 @@ class SearchViewModel : ViewModel() {
         } catch (error: Exception) {
             throw ResponseError(0, error.message.orEmpty())
         }
+    }
+
+    private companion object {
+        /** 输入防抖：停止输入这么久之后才请求联想，避免每敲一个字都打一次网络。 */
+        const val SUGGEST_DEBOUNCE_MILLIS = 250L
     }
 }

@@ -199,17 +199,19 @@ object PlaybackRepository {
 
         override fun onPlayerError(error: PlaybackException) {
             val controller = mediaController
+            // 优先降级：只要能再降一档就继续试，不判失败、不切歌。
             if (controller != null && retryWithLowerQuality(controller)) return
-            val message = appContext?.getString(R.string.play_error) ?: error.message
-            _state.update { it.copy(errorMessage = message) }
-            message?.toastShort()
-            controller?.let(::skipAfterFailedPlayback)
+            // 所有音质都拿不到有效地址：判播放失败，提示后切下一首。
+            reportPlaybackFailure(controller, error)
         }
     }
 
     /**
-     * 当前音质解析失败时，按 [DOWNGRADE_ORDER] 逐级降级重试：只尝试歌曲真实可用、且低于当前音质的档位。
-     * 替换的是当前媒体项本身，因此返回 true 表示已发起重试，调用方不再报错。
+     * 当前音质解析失败时，按 [DOWNGRADE_ORDER] 逐级降级重试。
+     *
+     * 每首歌失败后都要把降级顺序走完才算失败：平台声明的 `availableQualities` 并不可靠
+     * （曾出现声明 320k 但解析不出地址），因此没有更低的**已声明**档位时仍会兜底尝试
+     * 更低档，不能凭声明集合提前放弃。替换的是当前媒体项本身，返回 true 表示已发起重试。
      */
     private fun retryWithLowerQuality(player: Player): Boolean {
         val current = player.currentMediaItem ?: return false
@@ -217,7 +219,7 @@ object PlaybackRepository {
         val currentQuality = info.quality?.let { id -> Quality.entries.firstOrNull { it.id == id } } ?: return false
         val next = nextLowerQuality(currentQuality, info.song.availableQualities)
         if (next == null) {
-            CLog.w(TAG, "playback failed at ${currentQuality.id}; no lower quality left for ${info.songKey}")
+            CLog.w(TAG, "playback failed at ${currentQuality.id}; all qualities exhausted for ${info.songKey}")
             return false
         }
         CLog.i(TAG, "playback failed at ${currentQuality.id}; retry ${info.songKey} at ${next.id}")
@@ -228,15 +230,49 @@ object PlaybackRepository {
         return true
     }
 
-    /** 全部音质失败后：有下一首则 5 秒后切过去，否则暂停，避免一直报错循环。 */
-    private fun skipAfterFailedPlayback(controller: Player) {
-        if (controller.hasNextMediaItem()) {
-            mainHandler.postDelayed({
-                if (controller.hasNextMediaItem()) controller.seekToNextMediaItem()
-            }, SKIP_AFTER_FAILURE_MILLIS)
-        } else {
-            controller.pause()
+    /** 降级到最低档仍失败：提示播放失败，再切下一首（单曲 / 单曲循环时暂停，避免死循环）。 */
+    private fun reportPlaybackFailure(controller: Player?, error: PlaybackException) {
+        val currentItem = controller?.currentMediaItem
+        val songName = currentItem?.toPlaylistItemInfo()?.song?.name.orEmpty()
+        val failedItemId = currentItem?.mediaId
+        // 失败瞬间的状态与播放意图都在这里取：延迟期间播放器状态会变，事后再读不可靠。
+        // 播放失败后 `playWhenReady` 可能已被重置，不能直接拿来当"用户想继续播"的依据。
+        val failedState = controller?.playbackState ?: Player.STATE_IDLE
+        val shouldKeepPlaying = controller?.playWhenReady == true ||
+            controller?.playbackState == Player.STATE_BUFFERING ||
+            controller?.playbackState == Player.STATE_READY
+        val canSkip = controller != null && shouldSkipAfterFailure(
+            repeatMode = controller.repeatMode,
+            mediaItemCount = controller.mediaItemCount,
+            hasNextMediaItem = controller.hasNextMediaItem(),
+        )
+        val context = appContext
+        val message = when {
+            context == null -> error.message.orEmpty()
+            songName.isBlank() -> context.getString(R.string.play_error)
+            canSkip -> context.getString(R.string.play_error_quality_skip, songName)
+            else -> context.getString(R.string.play_error_quality, songName)
         }
+        CLog.w(TAG, "playback failed after downgrade: song=$songName, canSkip=$canSkip, reason=${error.errorCodeName}")
+        _state.update { it.copy(errorMessage = message) }
+        message.toastShort()
+        if (!canSkip) {
+            controller?.pause()
+            return
+        }
+        mainHandler.postDelayed({
+            // 这几秒里用户可能已经自己切歌或重试，只在仍停留在失败曲目时才自动跳过。
+            if (controller.currentMediaItem?.mediaId != failedItemId) return@postDelayed
+            if (!controller.hasNextMediaItem()) return@postDelayed
+            CLog.i(TAG, "skip to next after failure: from ${failedItemId?.take(8)}, state=$failedState, keepPlaying=$shouldKeepPlaying")
+            controller.seekToNextMediaItem()
+            // 失败后播放器停在 STATE_IDLE，seekToNextMediaItem 只换索引不会加载新曲目；
+            // 不显式 prepare 的话下一首既不出声也不会再报错，表现为卡住不再自动跳过。
+            if (needsPrepareAfterSeek(failedState) || needsPrepareAfterSeek(controller.playbackState)) {
+                controller.prepare()
+            }
+            if (shouldKeepPlaying) controller.play()
+        }, SKIP_AFTER_FAILURE_MILLIS)
     }
 
     private fun startPositionUpdates() {
@@ -712,14 +748,41 @@ data class PlaybackState(
 private val DOWNGRADE_ORDER = listOf(Quality.FLAC, Quality.K320, Quality.K128)
 
 /**
- * 在降级顺序中，取比 [current] 更低且歌曲实际可用的第一个音质；没有则返回 null。
- * 不会回升到更高音质，当前音质不在降级顺序中时同样返回 null。
+ * 在降级顺序中，取比 [current] 更低的一档；没有则返回 null。
+ *
+ * 优先取歌曲**声明可用**的档位，声明集合里没有更低档时仍会返回更低档：
+ * 平台的 `availableQualities` 只是元信息，实测出现过「声明 320k 但解析不出地址」，
+ * 若在这里凭声明就放弃，会让一次本可降级成功的播放直接判失败并切歌。
+ * 不会回升到更高音质；当前音质不在降级顺序中（如 `flac24bit`）时返回 null。
  */
-internal fun nextLowerQuality(current: Quality, available: List<Quality>): Quality? =
-    DOWNGRADE_ORDER
+internal fun nextLowerQuality(current: Quality, available: List<Quality>): Quality? {
+    val lower = DOWNGRADE_ORDER
         .dropWhile { it != current }
         .drop(1)
-        .firstOrNull { it in available }
+    return lower.firstOrNull { it in available } ?: lower.firstOrNull()
+}
+
+/**
+ * 所有音质都失败后是否还能切下一首。
+ *
+ * 单曲循环或队列只有一首时不能切：`hasNextMediaItem()` 在 `REPEAT_MODE_ONE` 下仍为真，
+ * 切过去还是同一首，会变成每 5 秒一次的失败循环，因此这两种情况直接暂停。
+ */
+internal fun shouldSkipAfterFailure(
+    repeatMode: Int,
+    mediaItemCount: Int,
+    hasNextMediaItem: Boolean,
+): Boolean = repeatMode != Player.REPEAT_MODE_ONE && mediaItemCount > 1 && hasNextMediaItem
+
+/**
+ * 切换媒体项后是否需要显式 `prepare()`。
+ *
+ * 播放失败时播放器停在 `STATE_IDLE`，此时 `seekToNextMediaItem()` 只换索引、不会加载新曲目：
+ * 不补 `prepare()` 的话下一首既不出声也不会再报错，表现为「第一首自动跳过，第二首卡住」。
+ * `STATE_ENDED` 同样不会自动重新加载，一并覆盖。
+ */
+internal fun needsPrepareAfterSeek(playbackState: Int): Boolean =
+    playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED
 
 @Keep
 private data class PlaybackSnapshot(

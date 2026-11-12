@@ -2,8 +2,11 @@ package top.cyixlq.cymusic.ui.home
 
 import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -17,11 +20,19 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
@@ -38,6 +49,9 @@ private const val TAB_PLAYLISTS = 0
 private const val TAB_BOARDS = 1
 private const val TAB_MINE = 2
 
+/** Material3 `NavigationBar` 的内容高度（不含系统导航栏 inset）。 */
+private val NAVIGATION_BAR_CONTENT_HEIGHT: Dp = 80.dp
+
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,6 +66,14 @@ fun HomeScreen(
         drawContent()
     }
     val nav = LocalNavController.get()
+    // 底部导航条的实际高度（组件内容 + 系统导航栏 inset）。用它把列表底边收在导航条上沿：
+    // 导航条不透明，列表画到它下面只是多一遍看不见的绘制。初值按 Material3 的 80dp
+    // 加系统 inset 估算，避免首帧按 0 计算。
+    val density = LocalDensity.current
+    val systemNavInset = WindowInsets.navigationBars
+        .asPaddingValues()
+        .calculateBottomPadding()
+    var navigationBarHeight by remember { mutableStateOf(NAVIGATION_BAR_CONTENT_HEIGHT + systemNavInset) }
     val onOpenPlaylist: (PlaylistSummary) -> Unit = { summary ->
         nav?.add(Route.PlaylistDetail(summary.platform.id, summary.id))
     }
@@ -97,7 +119,17 @@ fun HomeScreen(
         bottomBar = {
             Column {
                 PlayerCard(backdrop = backdrop)
-                NavigationBar(modifier = modifier.fillMaxWidth()) {
+                NavigationBar(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        // 实测导航条高度，供列表把底边收在它上沿。
+                        .onSizeChanged {
+                            val measured = with(density) { it.height.toDp() }
+                            if (measured > 0.dp && measured != navigationBarHeight) {
+                                navigationBarHeight = measured
+                            }
+                        },
+                ) {
                     NavigationBarItem(
                         selected = pagerState.currentPage == TAB_PLAYLISTS,
                         onClick = { scope.launch { pagerState.animateScrollToPage(TAB_PLAYLISTS) } },
@@ -135,10 +167,13 @@ fun HomeScreen(
             }
         },
     ) { innerPadding ->
+        // 导航栏是不透明的，列表画到它下面只是白画一遍（GPU 过度绘制）。
+        // 这里把内容区底边收在导航栏顶部：仍然盖到迷你播放器下方让玻璃折射列表内容，
+        // 但不会再多叠一层看不见的绘制。
         HorizontalPager(
             state = pagerState,
             key = { it },
-            // 内容铺满到迷你播放器与导航栏下方，液态玻璃才能折射到列表内容；
+            // 内容铺到迷你播放器下方，液态玻璃才能折射到列表内容；
             // 列表自身的底部内边距由各页面通过 contentBottomPadding 预留，
             // 保证最后一项仍可滚到播放器上方（否则最后一排点不到）。
             modifier = modifier
@@ -148,12 +183,13 @@ fun HomeScreen(
                     top = innerPadding.calculateTopPadding(),
                     start = innerPadding.calculateLeftPadding(LayoutDirection.Ltr),
                     end = innerPadding.calculateRightPadding(LayoutDirection.Ltr),
+                    bottom = navigationBarHeight,
                 ),
         ) { page ->
-            // bottomBar 的实测高度（迷你播放器 + 导航栏）。列表要在自身 contentPadding 里
-            // 预留这么多，否则最后一项会被播放器盖住。pager 本身不消费这个 padding，
-            // 所以内容仍绘制到播放器下方供玻璃折射。
-            val bottomBarHeight = innerPadding.calculateBottomPadding()
+            // 迷你播放器占的高度（已扣掉内容区自己让出的导航栏高度）。
+            // 列表要在自身 contentPadding 里预留这么多，否则最后一项会被播放器盖住。
+            val bottomBarHeight = (innerPadding.calculateBottomPadding() - navigationBarHeight)
+                .coerceAtLeast(0.dp)
             when (page) {
                 TAB_PLAYLISTS -> PlaylistsPage(
                     onOpenPlaylist = onOpenPlaylist,

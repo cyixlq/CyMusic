@@ -13,6 +13,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import top.cyixlq.cymusic.data.repository.PlaylistTagStore
+import top.cyixlq.cymusic.data.repository.StringStore
 import top.cyixlq.cymusic.model.bean.PageResult
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
@@ -60,6 +62,7 @@ class PlaylistsTagFilterTest {
         calls: Calls,
         pages: MutableMap<String, PageResult<PlaylistSummary>> = mutableMapOf(),
         tags: List<PlaylistTag> = emptyList(),
+        tagStore: PlaylistTagStore = memoryTagStore(),
     ) = PlaylistsViewModel(
         fixedPlatform = Platform.KW,
         playlistsProvider = { _, sort, tag, page ->
@@ -71,7 +74,17 @@ class PlaylistsTagFilterTest {
             tags
         },
         sortsProvider = { listOf(PlaylistSort.NEW, PlaylistSort.HOT) },
+        tagStore = tagStore,
     )
+
+    /** 默认走内存存储，避免单测碰到真实的 SharedPreferences。 */
+    private fun memoryTagStore(memory: MemoryStore = MemoryStore()) = PlaylistTagStore(memory)
+
+    private class MemoryStore : StringStore {
+        val map = mutableMapOf<String, String>()
+        override fun getString(key: String): String? = map[key]
+        override fun putString(key: String, value: String) { map[key] = value }
+    }
 
     @Test
     fun selectingTagRefetchesFromFirstPageWithTag() = runTest {
@@ -193,6 +206,7 @@ class PlaylistsTagFilterTest {
             },
             tagsProvider = { _, _ -> emptyList() },
             sortsProvider = { listOf(PlaylistSort.NEW) },
+            tagStore = memoryTagStore(),
         )
         vm.selectTag(PlaylistSort.NEW, sport)
         advanceUntilIdle()
@@ -203,5 +217,41 @@ class PlaylistsTagFilterTest {
 
         assertEquals(sport, calls.list.last().second)
         assertEquals(listOf("ok"), vm.state.value.stateOf(PlaylistSort.NEW).items.map { it.id })
+    }
+
+    /** 回归：选了「最新-跑步」后杀进程重进，页签不能退回「最新」。 */
+    @Test
+    fun tagSelectionSurvivesRestart() = runTest {
+        val memory = MemoryStore()
+        val calls = Calls()
+        viewModel(calls, tagStore = memoryTagStore(memory))
+            .selectTag(PlaylistSort.NEW, sport)
+        advanceUntilIdle()
+
+        // 新 ViewModel 实例模拟进程重启。
+        val restartedCalls = Calls()
+        val restarted = viewModel(restartedCalls, tagStore = memoryTagStore(memory))
+        advanceUntilIdle()
+
+        assertEquals(sport, restarted.state.value.stateOf(PlaylistSort.NEW).tag)
+        restarted.ensureLoaded(PlaylistSort.NEW)
+        advanceUntilIdle()
+        // 恢复出的标签要带进首次请求，否则列表还是全量数据。
+        assertEquals(Triple(PlaylistSort.NEW, sport, 1), restartedCalls.list.last())
+    }
+
+    /** 选回「全部」后重启，应当保持「最新」而不是又筛回旧标签。 */
+    @Test
+    fun clearingTagSurvivesRestart() = runTest {
+        val memory = MemoryStore()
+        val calls = Calls()
+        val vm = viewModel(calls, tagStore = memoryTagStore(memory))
+        vm.selectTag(PlaylistSort.NEW, sport)
+        advanceUntilIdle()
+        vm.selectTag(PlaylistSort.NEW, null)
+        advanceUntilIdle()
+
+        val restarted = viewModel(Calls(), tagStore = memoryTagStore(memory))
+        assertNull(restarted.state.value.stateOf(PlaylistSort.NEW).tag)
     }
 }

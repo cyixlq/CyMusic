@@ -8,6 +8,7 @@ import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
+import top.cyixlq.cymusic.model.bean.SearchSuggestion
 import top.cyixlq.cymusic.model.bean.Song
 
 interface PlatformApi {
@@ -42,6 +43,14 @@ interface PlatformApi {
     suspend fun boardSongs(id: String, page: Int): PageResult<Song>
 
     suspend fun searchSongs(keyword: String, page: Int): PageResult<Song>
+
+    /**
+     * 搜索联想词（对标项目的输入联想）。
+     *
+     * 输入过程中调用，返回可点击的候选关键词；返回空列表表示该平台不支持或这次没有候选。
+     * 默认实现返回空，平台按自己的联想接口覆盖。
+     */
+    suspend fun searchSuggestions(keyword: String): List<SearchSuggestion> = emptyList()
 
     /** 歌单搜索（Q23 已解除暂缓）。[page] 从 1 开始。 */
     suspend fun searchPlaylists(keyword: String, page: Int): PageResult<PlaylistSummary>

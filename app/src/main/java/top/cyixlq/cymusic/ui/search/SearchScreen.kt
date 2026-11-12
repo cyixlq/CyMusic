@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,9 +23,11 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +42,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
@@ -64,6 +69,7 @@ fun SearchScreen() {
     val loadingMorePlaylists by searchViewModel.loadingMorePlaylists.collectAsStateWithLifecycle()
     val history by searchViewModel.history.collectAsStateWithLifecycle()
     val hasSearched by searchViewModel.hasSearched.collectAsStateWithLifecycle()
+    val suggestions by searchViewModel.suggestions.collectAsStateWithLifecycle()
     val nav = LocalNavController.get()
 
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -71,6 +77,20 @@ fun SearchScreen() {
     val backdrop = rememberLayerBackdrop {
         drawRect(backgroundColor)
         drawContent()
+    }
+
+    // 单曲 / 歌单两页支持左右滑动，页签与滑动双向联动。
+    val tabs = SearchTab.entries
+    val pagerState = rememberPagerState(initialPage = tab.ordinal, pageCount = { tabs.size })
+    val scope = rememberCoroutineScope()
+
+    // 点页签切页时同步 ViewModel（它会按需补拉歌单）。
+    LaunchedEffect(pagerState.currentPage) {
+        tabs.getOrNull(pagerState.currentPage)?.let(searchViewModel::selectTab)
+    }
+    // 外部（如恢复状态）改变页签时，把 pager 滚过去。
+    LaunchedEffect(tab) {
+        if (pagerState.currentPage != tab.ordinal) pagerState.animateScrollToPage(tab.ordinal)
     }
 
     Scaffold(
@@ -82,6 +102,7 @@ fun SearchScreen() {
                         query = searchQuery,
                         onQueryChange = {
                             searchQuery = it
+                            searchViewModel.onQueryChanged(it)
                         },
                         onSearch = {
                             keyboardController?.hide()
@@ -151,6 +172,25 @@ fun SearchScreen() {
                     end = innerPadding.calculateRightPadding(LayoutDirection.Ltr),
                 ),
         ) {
+            // 正在输入且有联想词时，优先展示联想列表（对标项目：搜索框下方弹出候选）。
+            if (searchQuery.isNotBlank() && suggestions.isNotEmpty() && !hasSearched) {
+                Spacer(modifier = Modifier.height(4.dp))
+                SearchSuggestionSheet(
+                    query = searchQuery,
+                    suggestions = suggestions,
+                    onSearchRaw = {
+                        keyboardController?.hide()
+                        searchViewModel.searchSong(searchQuery)
+                    },
+                    onSelect = { suggestion ->
+                        searchQuery = suggestion.keyword
+                        keyboardController?.hide()
+                        searchViewModel.searchSong(suggestion.keyword)
+                    },
+                )
+                return@Column
+            }
+
             // 尚未搜索时只展示搜索历史，搜索框下方、紧贴顶部。
             if (!hasSearched) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -188,39 +228,51 @@ fun SearchScreen() {
             }
 
             SearchTabRow(
-                selected = tab,
-                onSelect = { searchViewModel.selectTab(it) },
+                selected = tabs[pagerState.currentPage],
+                onSelect = { target ->
+                    scope.launch { pagerState.animateScrollToPage(target.ordinal) }
+                },
             )
             val bottomPadding = innerPadding.calculateBottomPadding()
-            when (tab) {
-                SearchTab.SONG -> SearchSongResults(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    isRefreshing = isRefreshing,
-                    songs = searchResult,
-                    hasError = error != null,
-                    onRefresh = { searchViewModel.searchSong() },
-                    contentPadding = PaddingValues(bottom = bottomPadding),
-                    onOpenBatch = { openBatchSongs(searchResult) },
-                    hasMore = songsNextPage != null,
-                    loadingMore = loadingMoreSongs,
-                    onLoadMore = { searchViewModel.loadMoreSongs() },
-                )
+            // 单曲与歌单各自独立滚动、状态互不影响；滑动与页签双向联动。
+            HorizontalPager(
+                state = pagerState,
+                // Column 里用 weight 占满页签以下的剩余高度。
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                beyondViewportPageCount = 0,
+            ) { page ->
+                when (tabs.getOrNull(page)) {
+                    SearchTab.SONG -> SearchSongResults(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp),
+                        isRefreshing = isRefreshing,
+                        songs = searchResult,
+                        hasError = error != null,
+                        onRefresh = { searchViewModel.searchSong() },
+                        contentPadding = PaddingValues(bottom = bottomPadding),
+                        onOpenBatch = { openBatchSongs(searchResult) },
+                        hasMore = songsNextPage != null,
+                        loadingMore = loadingMoreSongs,
+                        onLoadMore = { searchViewModel.loadMoreSongs() },
+                    )
 
-                SearchTab.PLAYLIST -> SearchPlaylistResults(
-                    modifier = Modifier.fillMaxSize(),
-                    loading = playlistLoading,
-                    playlists = playlistResult,
-                    hasError = playlistError != null,
-                    onOpenPlaylist = { summary ->
-                        nav?.add(Route.PlaylistDetail(summary.platform.id, summary.id))
-                    },
-                    contentPadding = PaddingValues(bottom = bottomPadding),
-                    hasMore = playlistNextPage != null,
-                    loadingMore = loadingMorePlaylists,
-                    onLoadMore = { searchViewModel.loadMorePlaylists() },
-                )
+                    SearchTab.PLAYLIST -> SearchPlaylistResults(
+                        modifier = Modifier.fillMaxSize(),
+                        loading = playlistLoading,
+                        playlists = playlistResult,
+                        hasError = playlistError != null,
+                        onOpenPlaylist = { summary ->
+                            nav?.add(Route.PlaylistDetail(summary.platform.id, summary.id))
+                        },
+                        contentPadding = PaddingValues(bottom = bottomPadding),
+                        hasMore = playlistNextPage != null,
+                        loadingMore = loadingMorePlaylists,
+                        onLoadMore = { searchViewModel.loadMorePlaylists() },
+                    )
+
+                    null -> Unit
+                }
             }
         }
     }

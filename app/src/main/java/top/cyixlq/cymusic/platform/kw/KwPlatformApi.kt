@@ -10,6 +10,7 @@ import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
+import top.cyixlq.cymusic.model.bean.SearchSuggestion
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.platform.PlatformApi
 import top.cyixlq.cymusic.utils.CLog
@@ -163,6 +164,31 @@ class KwPlatformApi(
     }
 
     /**
+     * 搜索联想：`tips.kuwo.cn/t.s`（对标 lx-music-mobile 的 `kw/tipSearch.js`）。
+     *
+     * 该接口直接返回候选词数组（`WORDITEMS[].RELWORD`），不需要 token；
+     * 站点自带的 `/api/www/search/searchKey` 需要签发的 token 且会返回 `request is illegal`，
+     * 因此按对标项目的选择改用这个 tips 端点。
+     */
+    override suspend fun searchSuggestions(keyword: String): List<SearchSuggestion> {
+        val encoded = URLEncoder.encode(keyword, "UTF-8").replace("+", "%20")
+        // 该接口需要 Referer，KwFetcher.getJson 不带请求头，因此单独取文本再解析。
+        val text = fetcher.fetchText(
+            "https://tips.kuwo.cn/t.s?corp=kuwo&newver=3&p2p=1&notrace=0&c=mbox" +
+                "&w=$encoded&encoding=utf8&rformat=json",
+            KW_TIP_HEADERS,
+        )
+        val body = GsonUtil.fromJson<KwTipResponse>(text) ?: return emptyList()
+        return body.wordItems.orEmpty()
+            .mapNotNull { item ->
+                item.relWord?.replace("&nbsp;", " ")?.trim()?.takeIf { it.isNotBlank() }
+            }
+            .distinct()
+            .take(SUGGESTION_LIMIT)
+            .map { SearchSuggestion(it) }
+    }
+
+    /**
      * 歌单搜索（Q23）。
      *
      * 走 `search.kuwo.cn` 的 `ft=playlist`；响应是单引号包裹的类 JSON，需先规范化。
@@ -216,11 +242,19 @@ class KwPlatformApi(
         const val COMMENT_PAGE_SIZE = 20
         const val FULL_LIST_LIMIT = 1000
         const val BOARD_PAGE_SIZE = 50
+        private const val SUGGESTION_LIMIT = 10
         private const val BOARD_DETAIL_URL = "https://wbd.kuwo.cn/api/bd/bang/bang_info"
 
         private val KW_BOARD_HEADERS = mapOf(
             "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        )
+
+        /** 联想接口需要 Referer（对标 `kw/tipSearch.js`），缺了会被拒。 */
+        private val KW_TIP_HEADERS = mapOf(
+            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+            "Referer" to "http://www.kuwo.cn/",
         )
         private const val BOARD_TREE_URL =
             "https://qukudata.kuwo.cn/q.k?op=query&cont=tree&node=2&pn=0&rn=1000&fmt=json&level=2"

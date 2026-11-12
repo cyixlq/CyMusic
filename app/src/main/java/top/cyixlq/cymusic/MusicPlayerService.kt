@@ -116,6 +116,19 @@ class MusicPlayerService : MediaSessionService() {
         }
         val loadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy() {
             override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                // 播放地址没解析出来时（URI 还是 cymusic:// 占位），重试多少次都是同一个结果。
+                // 这里直接放弃重试，把错误交给 PlaybackRepository 立刻降级音质，避免白等约 5 秒。
+                val unresolvedUri = generateSequence(loadErrorInfo.exception as Throwable?) { it.cause }
+                    .filterIsInstance<HttpDataSource.HttpDataSourceException>()
+                    .map { it.dataSpec.uri }
+                    .firstOrNull { it.scheme == PLAY_URI_SCHEME }
+                if (unresolvedUri != null) {
+                    CLog.w(
+                        TAG,
+                        "Play URL unresolved for ${unresolvedUri.lastPathSegment}; skip retry and downgrade immediately"
+                    )
+                    return C.TIME_UNSET
+                }
                 val goneResponseException = generateSequence(loadErrorInfo.exception as Throwable?) { it.cause }
                     .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull { it.responseCode == 410 }

@@ -9,6 +9,7 @@ import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
+import top.cyixlq.cymusic.model.bean.SearchSuggestion
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.platform.PlatformApi
 import top.cyixlq.cymusic.platform.PlatformHttp
@@ -135,6 +136,37 @@ class WyPlatformApi(
         return PageResult(items, if (items.isNotEmpty() && offset + items.size < total) page + 1 else null)
     }
 
+    /**
+     * 搜索联想：`api/search/suggest/web`（表单 POST）。
+     *
+     * 返回顺序由 `result.order` 给出，歌曲优先；歌手等非歌曲项只补足数量，避免联想列表被占满。
+     */
+    override suspend fun searchSuggestions(keyword: String): List<SearchSuggestion> {
+        val body = http.postForm(
+            "$BASE/api/search/suggest/web",
+            mapOf("s" to keyword, "limit" to SUGGESTION_LIMIT.toString()),
+            WySuggestResponse::class.java,
+            WY_HEADERS,
+        )
+        if (body.code != 200) return emptyList()
+        val result = body.result ?: return emptyList()
+        val songs = result.songs.mapNotNull { item ->
+            val name = item.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val artist = item.artist?.name?.takeIf { it.isNotBlank() }
+            SearchSuggestion(
+                // 与对标项目一致用「歌名 - 歌手」。
+                keyword = if (artist != null) "$name - $artist" else name,
+                hint = artist,
+            )
+        }
+        val others = result.artists.mapNotNull { item ->
+            item.name?.takeIf { it.isNotBlank() }?.let { SearchSuggestion(it, "歌手") }
+        } + result.albums.mapNotNull { item ->
+            item.name?.takeIf { it.isNotBlank() }?.let { SearchSuggestion(it, "专辑") }
+        }
+        return (songs + others).distinctBy { it.keyword }.take(SUGGESTION_LIMIT)
+    }
+
     /** 歌单搜索：`cloudsearch` 的 `type=1000`（Q23）。 */
     override suspend fun searchPlaylists(keyword: String, page: Int): PageResult<PlaylistSummary> {
         val encoded = URLEncoder.encode(keyword, "UTF-8").replace("+", "%20")
@@ -253,6 +285,7 @@ class WyPlatformApi(
         const val COMMENT_PAGE_SIZE = 20
         private const val BATCH_DETAIL_SIZE = 100
         private const val BATCH_DELAY_MILLIS = 120L
+        private const val SUGGESTION_LIMIT = 10
 
         private val WY_HEADERS = mapOf(
             "User-Agent" to "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 " +

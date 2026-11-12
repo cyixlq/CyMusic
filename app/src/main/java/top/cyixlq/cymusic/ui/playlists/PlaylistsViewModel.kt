@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.data.AppContainer
+import top.cyixlq.cymusic.data.repository.PlaylistTagStore
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.model.bean.PageResult
@@ -63,6 +64,8 @@ class PlaylistsViewModel(
     private val sortsProvider: (top.cyixlq.cymusic.model.bean.Platform) -> List<PlaylistSort> = { p ->
         PlatformRegistry.find(p)?.playlistSorts?.toList().orEmpty()
     },
+    /** 标签选择的持久化；重启后要恢复「最新-跑步」，而不是回到「最新」。 */
+    private val tagStore: PlaylistTagStore = PlaylistTagStore(PreferenceStringStore),
 ) : ViewModel() {
 
     private var platform = fixedPlatform ?: SettingsStore(PreferenceStringStore).platform()
@@ -78,6 +81,22 @@ class PlaylistsViewModel(
 
     init {
         applyPlatformCapabilities()
+        restoreSavedTags()
+    }
+
+    /**
+     * 恢复上次选择的标签，让页签文字和列表筛选在重启后保持一致。
+     *
+     * 只恢复当前平台实际支持的排序页签；历史遗留的无效记录直接忽略。
+     */
+    private fun restoreSavedTags() {
+        val restored = _state.value.sorts.mapNotNull { sort ->
+            tagStore.read(platform, sort)?.let { sort to it }
+        }.toMap()
+        if (restored.isEmpty()) return
+        _state.value = _state.value.copy(
+            sortStates = restored.mapValues { (_, tag) -> PlaylistSortState(tag = tag) },
+        )
     }
 
     /** 首次进入某个页签时加载；已加载过的页签直接复用，横滑不会重复请求。 */
@@ -116,6 +135,8 @@ class PlaylistsViewModel(
     fun selectTag(sort: PlaylistSort, tag: PlaylistTag?) {
         val current = _state.value.stateOf(sort)
         if (current.tag?.id == tag?.id) return
+        // 先落盘再刷新：进程随时可能被杀，标签选择要能跟着活到下次启动。
+        tagStore.put(platform, sort, tag)
         requestSeq[sort] = (requestSeq[sort] ?: 0) + 1
         putSortState(sort, PlaylistSortState(tag = tag))
         refresh(sort)
@@ -143,6 +164,8 @@ class PlaylistsViewModel(
             tags = emptyMap(),
             tagsLoading = emptySet(),
         )
+        // 标签 ID 是平台私有格式，换平台不能沿用旧标签，改用该平台自己的记忆。
+        restoreSavedTags()
         _state.value.sorts.forEach { refresh(it) }
     }
 

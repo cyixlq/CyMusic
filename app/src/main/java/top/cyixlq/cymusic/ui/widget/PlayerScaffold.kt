@@ -72,12 +72,15 @@ fun PlayerScaffold(
                     top = innerPadding.calculateTopPadding(),
                     start = innerPadding.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
                     end = innerPadding.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+                    // 导航栏不透明，画到它下面只是重复绘制。内容区收在导航栏顶部：
+                    // 仍盖到迷你播放器下方供玻璃折射，但不再多叠一层看不见的绘制。
+                    bottom = navigationBarPadding,
                 ),
         ) {
             content(
                 PaddingValues(
                     // 播放器高度只在下半部分预留：内容仍绘制到播放器下方，可被玻璃折射。
-                    bottom = if (hasPlayer) contentBottomPadding + navigationBarPadding else 0.dp,
+                    bottom = if (hasPlayer) contentBottomPadding else 0.dp,
                 ),
             )
         }
@@ -126,11 +129,13 @@ fun FloatingToolbarPlayerScaffold(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(backdrop),
+                    .layerBackdrop(backdrop)
+                    // 同上：内容止于导航栏顶部，避免在不可见区域重复绘制。
+                    .padding(bottom = navigationBarPadding),
             ) {
                 content(
                     PaddingValues(
-                        bottom = if (hasPlayer) contentBottomPadding + navigationBarPadding else 0.dp,
+                        bottom = if (hasPlayer) contentBottomPadding else 0.dp,
                     ),
                 )
             }

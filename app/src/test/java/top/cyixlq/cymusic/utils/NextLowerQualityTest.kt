@@ -26,9 +26,16 @@ class NextLowerQualityTest {
         assertNull(nextLowerQuality(Quality.K128, available))
     }
 
+    /**
+     * 平台声明的音质集合不可靠：实测出现过「声明 320k 但解析不出地址」。
+     * 声明里没有更低档时仍要兜底降级，不能凭声明直接判失败。
+     */
     @Test
-    fun returnsNullWhenNoLowerQualityAvailable() {
-        assertNull(nextLowerQuality(Quality.FLAC, listOf(Quality.FLAC)))
+    fun stillDowngradesWhenDeclarationOmitsLowerQuality() {
+        assertEquals(Quality.K320, nextLowerQuality(Quality.FLAC, listOf(Quality.FLAC)))
+        assertEquals(Quality.K128, nextLowerQuality(Quality.K320, listOf(Quality.K320)))
+        // 声明为空时仍按降级顺序走下一档（FLAC → 320k → 128k），每档失败后再继续降。
+        assertEquals(Quality.K320, nextLowerQuality(Quality.FLAC, emptyList()))
     }
 
     @Test

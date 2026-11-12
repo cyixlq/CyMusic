@@ -139,3 +139,13 @@ data class KwPlaylistSearchItem(
     @SerializedName("songnum") val songnum: String? = null,
     @SerializedName("intro") val intro: String? = null,
 )
+
+/** 搜索联想（`tips.kuwo.cn/t.s`，对标 lx-music-mobile 的 `kw/tipSearch.js`）。 */
+data class KwTipResponse(
+    @SerializedName("STATUS") val status: String? = null,
+    @SerializedName("WORDITEMS") val wordItems: List<KwTipItem>? = null,
+)
+
+data class KwTipItem(
+    @SerializedName("RELWORD") val relWord: String? = null,
+)

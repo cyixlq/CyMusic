@@ -165,3 +165,23 @@ data class WySearchPlaylistResult(
     @SerializedName("playlistCount") val playlistCount: Int? = null,
     @SerializedName("playlists") val playlists: List<WyPlaylistItem> = emptyList(),
 )
+
+/** 搜索联想（`api/search/suggest/web`）。 */
+data class WySuggestResponse(
+    @SerializedName("code") val code: Int = 0,
+    @SerializedName("result") val result: WySuggestResult? = null,
+)
+
+data class WySuggestResult(
+    @SerializedName("order") val order: List<String> = emptyList(),
+    @SerializedName("songs") val songs: List<WySuggestItem> = emptyList(),
+    @SerializedName("artists") val artists: List<WySuggestItem> = emptyList(),
+    @SerializedName("albums") val albums: List<WySuggestItem> = emptyList(),
+)
+
+data class WySuggestItem(
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("artist") val artist: WySuggestArtist? = null,
+)
+
+data class WySuggestArtist(@SerializedName("name") val name: String? = null)

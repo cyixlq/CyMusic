@@ -18,6 +18,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import top.cyixlq.cymusic.data.repository.PlaylistTagStore
+import top.cyixlq.cymusic.data.repository.StringStore
 import top.cyixlq.cymusic.model.bean.PageResult
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSort
@@ -58,6 +60,12 @@ class PlaylistsTagScreenshotTest {
                             },
                             tagsProvider = { _, _ -> tags },
                             sortsProvider = { listOf(PlaylistSort.NEW, PlaylistSort.HOT) },
+                            // 用内存存储，避免把标签选择写进真实的 SharedPreferences。
+                            tagStore = PlaylistTagStore(object : StringStore {
+                                private val map = mutableMapOf<String, String>()
+                                override fun getString(key: String): String? = map[key]
+                                override fun putString(key: String, value: String) { map[key] = value }
+                            }),
                         ),
                     )
                 }
