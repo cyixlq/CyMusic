@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
+import top.cyixlq.cymusic.data.repository.HotSearchRepository
 import top.cyixlq.cymusic.data.repository.SearchHistoryStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.model.bean.PageResult
@@ -35,8 +36,18 @@ class SearchViewModel(
         val platform = SettingsStore(PreferenceStringStore).platform()
         PlatformRegistry.find(platform)?.searchSuggestions(keyword).orEmpty()
     },
+    /** 热搜词来源；与平台无关（需求指定统一走酷我热词接口），测试可注入替身。 */
+    private val hotWordsProvider: suspend () -> List<String> = { HotSearchRepository().hotWords() },
     /** 搜索历史存储；默认走 SharedPreferences，测试可注入内存实现。 */
     historyStore: SearchHistoryStore = SearchHistoryStore(PreferenceStringStore),
+    /** 单曲搜索来源；默认走当前平台 API，测试可注入替身以避开真实网络。 */
+    private val songsProvider: suspend (String, Int) -> PageResult<Song> = { kw, page ->
+        searchSongsOnPlatform(kw, page)
+    },
+    /** 歌单搜索来源；同上。 */
+    private val playlistsProvider: suspend (String, Int) -> PageResult<PlaylistSummary> = { kw, page ->
+        searchPlaylistsOnPlatform(kw, page)
+    },
 ) : ViewModel() {
 
     private var keyword = ""
@@ -84,6 +95,11 @@ class SearchViewModel(
     private val _history = MutableStateFlow(historyStore.read())
     val history = _history.asStateFlow()
 
+    /** 搜索框文字。放在 ViewModel 而不是 Composable 的 remember：
+     *  进入歌单详情再返回时页面会重组，remember 里的文字会丢。 */
+    private val _query = MutableStateFlow("")
+    val query = _query.asStateFlow()
+
     /** 是否有过搜索（决定显示历史面板还是结果列表）。 */
     private val _hasSearched = MutableStateFlow(false)
     val hasSearched = _hasSearched.asStateFlow()
@@ -91,6 +107,12 @@ class SearchViewModel(
     /** 输入联想候选；输入过程中展示在搜索框下方。 */
     private val _suggestions = MutableStateFlow(emptyList<SearchSuggestion>())
     val suggestions = _suggestions.asStateFlow()
+
+    /** 热门搜索词；与音源平台无关，搜索页历史记录下方展示。 */
+    private val _hotWords = MutableStateFlow(emptyList<String>())
+    val hotWords = _hotWords.asStateFlow()
+
+    private var hotWordsRequested = false
 
     /**
      * 联想请求的防抖任务与序号。
@@ -106,12 +128,16 @@ class SearchViewModel(
      * 空串直接清空候选。
      */
     fun onQueryChanged(query: String) {
+        _query.value = query
         suggestJob?.cancel()
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
             _suggestions.value = emptyList()
             return
         }
+        // 有搜索结果后继续输入时也要能出联想：这里把「已搜索」态收回，
+        // 让界面重新显示联想/历史面板，否则搜索结果会一直占着列表区。
+        if (_hasSearched.value) _hasSearched.value = false
         suggestSeq++
         val seq = suggestSeq
         suggestJob = viewModelScope.launch {
@@ -128,6 +154,20 @@ class SearchViewModel(
         suggestJob?.cancel()
         suggestSeq++
         _suggestions.value = emptyList()
+    }
+
+    /**
+     * 首次进入搜索页时拉取热搜词；只请求一次，失败不阻塞界面。
+     *
+     * 热搜与平台无关，换平台不需要重新拉。
+     */
+    fun ensureHotWords() {
+        if (hotWordsRequested || _hotWords.value.isNotEmpty()) return
+        hotWordsRequested = true
+        viewModelScope.launch {
+            val words = runCatching { hotWordsProvider() }.getOrDefault(emptyList())
+            _hotWords.value = words
+        }
     }
 
     private suspend fun fetchSuggestions(keyword: String): List<SearchSuggestion> = try {
@@ -154,6 +194,8 @@ class SearchViewModel(
         // 搜索一旦发起，联想列表就该收起，避免盖住结果。
         clearSuggestions()
         this.keyword = trimmed
+        // 从历史/联想点进来时输入框也要显示对应文字。
+        _query.value = trimmed
         _hasSearched.value = true
         _history.value = historyStore.add(trimmed)
         playlistLoadedFor = ""
@@ -203,20 +245,12 @@ class SearchViewModel(
         }
     }
 
-    /** 按当前平台搜索一页歌曲。 */
-    private suspend fun searchPage(page: Int): PageResult<Song> {
-        // 搜索随当前平台（Q6）。
-        val platform = SettingsStore(PreferenceStringStore).platform()
-        val api = PlatformRegistry.find(platform)
-            ?: throw ResponseError(0, "platform unavailable")
-        return try {
-            api.searchSongs(keyword, page)
-        } catch (cancellation: kotlinx.coroutines.CancellationException) {
-            throw cancellation
-        } catch (error: Exception) {
-            throw ResponseError(0, error.message.orEmpty())
-        }
-    }
+    /** 按当前平台搜索一页歌曲（默认实现；测试走注入的 [songsProvider]）。 */
+    private suspend fun searchPage(page: Int): PageResult<Song> = songsProvider(keyword, page)
+
+    /** 按当前平台搜索一页歌单（默认实现；测试走注入的 [playlistsProvider]）。 */
+    private suspend fun searchPlaylistPage(page: Int): PageResult<PlaylistSummary> =
+        playlistsProvider(keyword, page)
 
     fun removeHistory(keyword: String) {
         _history.value = historyStore.remove(keyword)
@@ -226,8 +260,9 @@ class SearchViewModel(
         _history.value = historyStore.clear()
     }
 
-    /** 回到初始态（搜索框被清空时），显示搜索历史面板。 */
+    /** 清空搜索框并回到初始态，显示搜索历史面板。 */
     fun resetToHistory() {
+        _query.value = ""
         _hasSearched.value = false
         clearSuggestions()
     }
@@ -273,21 +308,34 @@ class SearchViewModel(
         }
     }
 
-    private suspend fun searchPlaylistPage(page: Int): PageResult<PlaylistSummary> {
-        val platform = SettingsStore(PreferenceStringStore).platform()
-        val api = PlatformRegistry.find(platform)
-            ?: throw ResponseError(0, "platform unavailable")
-        return try {
-            api.searchPlaylists(keyword, page)
-        } catch (cancellation: kotlinx.coroutines.CancellationException) {
-            throw cancellation
-        } catch (error: Exception) {
-            throw ResponseError(0, error.message.orEmpty())
-        }
-    }
-
     private companion object {
         /** 输入防抖：停止输入这么久之后才请求联想，避免每敲一个字都打一次网络。 */
         const val SUGGEST_DEBOUNCE_MILLIS = 250L
+    }
+}
+
+/** 默认歌曲搜索：按当前平台（Q6）。做成顶层函数，便于在构造函数默认参数里引用。 */
+private suspend fun searchSongsOnPlatform(keyword: String, page: Int): PageResult<Song> {
+    val platform = SettingsStore(PreferenceStringStore).platform()
+    val api = PlatformRegistry.find(platform) ?: throw ResponseError(0, "platform unavailable")
+    return try {
+        api.searchSongs(keyword, page)
+    } catch (cancellation: kotlinx.coroutines.CancellationException) {
+        throw cancellation
+    } catch (error: Exception) {
+        throw ResponseError(0, error.message.orEmpty())
+    }
+}
+
+/** 默认歌单搜索：按当前平台。 */
+private suspend fun searchPlaylistsOnPlatform(keyword: String, page: Int): PageResult<PlaylistSummary> {
+    val platform = SettingsStore(PreferenceStringStore).platform()
+    val api = PlatformRegistry.find(platform) ?: throw ResponseError(0, "platform unavailable")
+    return try {
+        api.searchPlaylists(keyword, page)
+    } catch (cancellation: kotlinx.coroutines.CancellationException) {
+        throw cancellation
+    } catch (error: Exception) {
+        throw ResponseError(0, error.message.orEmpty())
     }
 }

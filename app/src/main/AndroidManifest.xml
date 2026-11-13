@@ -13,6 +13,11 @@
         android:maxSdkVersion="28" />
     <!-- 桌面歌词悬浮窗（Q12） -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 读取本地音乐：API 33+ 用细分媒体权限，32 及以下仍是读外部存储 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
 
     <application
         android:name=".CyMusicApp"

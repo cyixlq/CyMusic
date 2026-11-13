@@ -56,11 +56,26 @@ import top.cyixlq.cymusic.utils.toastShort
 
 private object BatchSongSnapshot {
     var songs: List<Song> = emptyList()
+
+    /** 是否来自本地/下载页（决定底部条是否提供下载入口）。 */
+    var localLibrary: Boolean = false
 }
 
-/** 歌曲取调用时已加载的快照，分页后续加载的歌曲不混入，避免全选语义与新数据冲突。 */
-fun openBatchSongs(songs: List<Song>, removeFromPlaylistId: Long? = null) {
+/**
+ * 打开多选页。
+ *
+ * [localLibrary] 表示这批歌来自「本地 / 下载」页：底部条只提供
+ * 「添加到歌单」「加入播放队列」，不再出现下载（文件已在设备上）。
+ * 显隐必须由入口决定而不是由勾选状态推导——未勾选时选中集合为空，
+ * 用 `none { it.isLocalFile }` 判断会得到 true，导致按钮忽隐忽现。
+ */
+fun openBatchSongs(
+    songs: List<Song>,
+    removeFromPlaylistId: Long? = null,
+    localLibrary: Boolean = false,
+) {
     BatchSongSnapshot.songs = songs
+    BatchSongSnapshot.localLibrary = localLibrary
     LocalNavController.get()?.add(Route.BatchSongs(removeFromPlaylistId))
 }
 
@@ -71,6 +86,7 @@ fun BatchSongsScreen(
     onBack: () -> Unit,
 ) {
     val songs = remember { BatchSongSnapshot.songs }
+    val localLibrary = remember { BatchSongSnapshot.localLibrary }
     val batch = remember { BatchSelectionState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -119,6 +135,10 @@ fun BatchSongsScreen(
         }
         BatchBottomBar(
             enabled = batch.count > 0,
+            // 由入口决定，不随勾选变化：本地/下载页固定「添加到歌单 + 加入播放队列」，
+            // 在线歌单才额外提供「下载」。
+            showAddToPlaylist = true,
+            showDownload = !localLibrary,
             onAddToPlaylist = { showPicker = true },
             onDownload = {
                 val selected = batch.songs
@@ -246,6 +266,8 @@ private fun BatchSongRow(song: Song, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun BatchBottomBar(
     enabled: Boolean,
+    showAddToPlaylist: Boolean,
+    showDownload: Boolean,
     onAddToPlaylist: () -> Unit,
     onDownload: () -> Unit,
     onAddToQueue: () -> Unit,
@@ -262,18 +284,22 @@ private fun BatchBottomBar(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
-            BatchAction(
-                iconRes = R.drawable.outline_playlist_add_24,
-                label = stringResource(R.string.batch_add_to_playlist),
-                enabled = enabled,
-                onClick = onAddToPlaylist,
-            )
-            BatchAction(
-                iconRes = R.drawable.baseline_download_24,
-                label = stringResource(R.string.batch_download),
-                enabled = enabled,
-                onClick = onDownload,
-            )
+            if (showAddToPlaylist) {
+                BatchAction(
+                    iconRes = R.drawable.outline_playlist_add_24,
+                    label = stringResource(R.string.batch_add_to_playlist),
+                    enabled = enabled,
+                    onClick = onAddToPlaylist,
+                )
+            }
+            if (showDownload) {
+                BatchAction(
+                    iconRes = R.drawable.baseline_download_24,
+                    label = stringResource(R.string.batch_download),
+                    enabled = enabled,
+                    onClick = onDownload,
+                )
+            }
             BatchAction(
                 iconRes = R.drawable.outline_queue_music_24,
                 label = stringResource(R.string.add_to_queue),

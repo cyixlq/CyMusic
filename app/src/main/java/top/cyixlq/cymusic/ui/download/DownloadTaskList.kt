@@ -19,88 +19,75 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.local.DownloadStatus
 import top.cyixlq.cymusic.data.local.DownloadTaskEntity
 import top.cyixlq.cymusic.data.repository.toSong
-import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
-import top.cyixlq.cymusic.ui.widget.AppToolBar
-import top.cyixlq.cymusic.ui.widget.PlayerScaffold
+import top.cyixlq.cymusic.ui.widget.DeleteConfirmDialog
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.utils.PlaybackRepository
 import top.cyixlq.cymusic.utils.getString
 import top.cyixlq.cymusic.utils.toastShort
 
 /**
- * 下载管理（需求 3）。
+ * 下载任务列表。
  *
- * 每首歌一行：封面、歌名与歌手、状态（排队/进度/已完成/失败原因）。
- * 下载中的显示进度条，失败的提供重试，任意项可删除记录。
+ * 每首歌一行：歌名与歌手、状态（排队/进度/已完成/失败原因）。
+ * 下载中的显示进度条，失败的提供重试。
+ *
+ * 删除入口统一为一个「删除」菜单项：确认框里勾选「同时删除本地文件」才动文件，
+ * 不勾选只清掉列表记录。原先的「删除记录」「从设备删除」两个菜单项已合并。
  */
 @Composable
-fun DownloadManagerScreen(
-    onBack: () -> Unit,
+internal fun DownloadTaskList(
+    tasks: List<DownloadTaskEntity>,
+    onRetry: (DownloadTaskEntity) -> Unit,
+    onDelete: (DownloadTaskEntity, deleteFile: Boolean) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val appContext = context.applicationContext
-    val viewModel: DownloadManagerViewModel = viewModel { DownloadManagerViewModel(appContext) }
-    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    // 待确认删除的任务；非空时弹确认框。
+    var pendingDelete by remember { mutableStateOf<DownloadTaskEntity?>(null) }
 
-    PlayerScaffold(
-        modifier = modifier,
-        toolbar = {
-            AppToolBar(
-                title = stringResource(R.string.download_list),
-                onBack = onBack,
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        itemsIndexed(tasks, key = { _, it -> "${it.platform}:${it.songId}:${it.quality}" }) { index, task ->
+            DownloadTaskRow(
+                task = task,
+                index = index + 1,
+                onRetry = { onRetry(task) },
+                onDelete = { pendingDelete = task },
             )
-        },
-    ) { contentPadding ->
-        when {
-            tasks.isNullOrEmpty() -> LocalStateMessage(
-                text = stringResource(R.string.download_empty),
-                iconRes = R.drawable.baseline_download_24,
-            )
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 8.dp,
-                    end = 8.dp,
-                    top = 8.dp,
-                    // 用 scaffold 给出的底部预留（播放器 + 导航栏），
-                    // 自己写常量会漏掉导航栏高度，最后一项被播放器压住。
-                    bottom = contentPadding.calculateBottomPadding() + 8.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                itemsIndexed(tasks.orEmpty(), key = { _, it -> "${it.platform}:${it.songId}:${it.quality}" }) { index, task ->
-                    DownloadTaskRow(
-                        task = task,
-                        index = index + 1,
-                        onRetry = { viewModel.retry(task) },
-                        onDelete = {
-                            viewModel.delete(task)
-                            R.string.download_removed.getString().toastShort()
-                        },
-                        onDeleteFromDevice = {
-                            viewModel.deleteFromDevice(task) { removed ->
-                                val msg = if (removed) R.string.download_deleted_from_device else R.string.download_delete_from_device_failed
-                                msg.getString().toastShort()
-                            }
-                        },
-                    )
-                }
-            }
         }
+    }
+
+    pendingDelete?.let { target ->
+        DeleteConfirmDialog(
+            // 只有已完成的下载才有文件可删；排队/下载中的只剩记录。
+            canDeleteFile = target.status == DownloadStatus.DONE && !target.mediaUri.isNullOrBlank(),
+            onDismiss = { pendingDelete = null },
+            onConfirm = { deleteFile ->
+                pendingDelete = null
+                onDelete(target, deleteFile)
+                if (deleteFile) {
+                    R.string.download_deleted_from_device.getString().toastShort()
+                } else {
+                    R.string.download_removed.getString().toastShort()
+                }
+            },
+        )
     }
 }
 
@@ -110,7 +97,6 @@ private fun DownloadTaskRow(
     index: Int,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
-    onDeleteFromDevice: () -> Unit,
 ) {
     val isActive = task.status == DownloadStatus.QUEUED || task.status == DownloadStatus.RUNNING
     val song = remember(task) { task.toSong() }
@@ -156,17 +142,8 @@ private fun DownloadTaskRow(
                 }
             },
             menuExtras = { dismiss ->
-                if (task.status == DownloadStatus.DONE) {
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.delete_from_device)) },
-                        onClick = {
-                            dismiss()
-                            onDeleteFromDevice()
-                        },
-                    )
-                }
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.delete_record)) },
+                    text = { Text(text = stringResource(R.string.delete)) },
                     onClick = {
                         dismiss()
                         onDelete()

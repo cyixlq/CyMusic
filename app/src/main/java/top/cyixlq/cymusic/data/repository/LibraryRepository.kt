@@ -91,6 +91,8 @@ internal fun Song.toEntity(playlistId: Long, position: Int, addedAt: Long) = Pla
     extraJson = GsonUtil.toJson(extra),
     addedAt = addedAt,
     position = position,
+    // 本地歌必须一起存播放地址，否则收进歌单后点了没声音。
+    localUri = localUri,
 )
 
 internal fun PlaylistSongEntity.toSong(): Song? {
@@ -105,6 +107,7 @@ internal fun PlaylistSongEntity.toSong(): Song? {
         cover = coverUrl,
         availableQualities = qualities.split(',').mapNotNull { id -> Quality.entries.firstOrNull { it.id == id } },
         extra = extraJson.toExtraMap(),
+        localUri = localUri,
     )
 }
 

@@ -35,9 +35,9 @@ sealed class Route: NavKey {
         val boardUpdateNote: String? = null,
     ) : Route()
 
-    /** 下载管理（需求 3）。 */
+    /** 本地 / 下载（我的 → 本地）：两个页签共用一页。 */
     @Serializable
-    data object DownloadManager : Route()
+    data object LocalMusic : Route()
 
     /** 批量操作页；仅自建歌单传入 removeFromPlaylistId。 */
     @Serializable

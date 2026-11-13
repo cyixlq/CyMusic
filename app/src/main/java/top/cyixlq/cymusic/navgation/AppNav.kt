@@ -98,8 +98,8 @@ fun AppNav() {
                             onBack = { backStack.removeLastOrNull() },
                         )
                     }
-                    is Route.DownloadManager -> NavEntry(key) {
-                        top.cyixlq.cymusic.ui.download.DownloadManagerScreen(
+                    is Route.LocalMusic -> NavEntry(key) {
+                        top.cyixlq.cymusic.ui.localmusic.LocalMusicScreen(
                             onBack = { backStack.removeLastOrNull() },
                         )
                     }

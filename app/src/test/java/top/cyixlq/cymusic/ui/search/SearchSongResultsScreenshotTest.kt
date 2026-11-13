@@ -65,7 +65,7 @@ class SearchSongResultsScreenshotTest {
         composeTestRule.onNodeWithText("播放", substring = false).assertIsDisplayed()
         composeTestRule.onNodeWithText("下一首播放", substring = false).assertIsDisplayed()
         composeTestRule.onNodeWithText("加入播放队列", substring = false).assertIsDisplayed()
-        composeTestRule.onNodeWithText("收藏到歌单", substring = false).assertIsDisplayed()
+        composeTestRule.onNodeWithText("添加到歌单", substring = false).assertIsDisplayed()
         assertEquals(
             0,
             composeTestRule.onAllNodesWithText("FLAC下载", substring = false)

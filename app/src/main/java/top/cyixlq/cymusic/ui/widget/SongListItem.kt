@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.model.bean.isLocalFile
 import top.cyixlq.cymusic.utils.PlaybackRepository
 import top.cyixlq.cymusic.utils.getString
 import top.cyixlq.cymusic.utils.toastShort
@@ -190,6 +191,7 @@ internal fun PlatformTag(platform: Platform) {
 }
 
 private fun platformTagColor(platform: Platform): Color = when (platform) {
+    Platform.LOCAL -> Color(0xFF9E9E9E)
     Platform.KW -> Color(0xFFFFF01C)
     Platform.KG -> Color(0xFF005EF6)
     Platform.TX -> Color(0xFF31C27C)
@@ -198,6 +200,7 @@ private fun platformTagColor(platform: Platform): Color = when (platform) {
 }
 
 private fun platformTagLabel(platform: Platform): String = when (platform) {
+    Platform.LOCAL -> "本地"
     Platform.KW -> "kw"
     Platform.KG -> "kg"
     Platform.TX -> "tx"
@@ -263,14 +266,18 @@ fun SongOverflowMenu(
                     R.string.added_to_play_list.getString().toastShort()
                 }
             )
-            DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.favorite_to_playlist)) },
-                onClick = {
-                    isMenuExpanded = false
-                    showPicker = true
-                }
-            )
-            if (showDownload) {
+            // 歌单表不保存 localUri，本地/已下载歌曲收藏进歌单后会变成无法播放的条目，
+            // 因此这两类歌曲不提供收藏入口。
+            if (!song.isLocalFile) {
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(R.string.batch_add_to_playlist)) },
+                    onClick = {
+                        isMenuExpanded = false
+                        showPicker = true
+                    }
+                )
+            }
+            if (showDownload && !song.isLocalFile) {
                 DropdownMenuItem(
                     text = { Text(text = stringResource(R.string.download)) },
                     onClick = {

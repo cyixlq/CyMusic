@@ -48,7 +48,7 @@ import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 fun MinePage(
     onOpenPlaylist: (Long) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenDownloads: () -> Unit = {},
+    onOpenLocalMusic: () -> Unit = {},
     modifier: Modifier = Modifier,
     /** 底部栏（迷你播放器 + 导航栏）实测高度；列表要预留这么多，否则最后一项被盖住。 */
     bottomContentPadding: androidx.compose.ui.unit.Dp = PLAYER_CARD_RESERVED_HEIGHT,
@@ -78,14 +78,14 @@ fun MinePage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilledTonalButton(onClick = onOpenDownloads) {
+                FilledTonalButton(onClick = onOpenLocalMusic) {
                     Icon(
-                        painter = painterResource(R.drawable.baseline_download_24),
+                        painter = painterResource(R.drawable.outline_queue_music_24),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(text = stringResource(R.string.download_list))
+                    Text(text = stringResource(R.string.local_music))
                 }
                 Spacer(Modifier.weight(1f))
                 FilledTonalButton(onClick = onOpenSettings) {

@@ -28,4 +28,11 @@ data class PlaylistSongEntity(
     @ColumnInfo(name = "extra_json") val extraJson: String,
     @ColumnInfo(name = "added_at") val addedAt: Long,
     @ColumnInfo(name = "position") val position: Int,
+    /**
+     * 本地文件的播放地址（MediaStore `content://`），在线歌曲为 null。
+     *
+     * 没有这一列时，本地歌收藏进歌单后只剩元信息、播放不了；
+     * 有了它歌单里的本地歌可以直读本地文件，不必再走音源插件。
+     */
+    @ColumnInfo(name = "local_uri") val localUri: String? = null,
 )

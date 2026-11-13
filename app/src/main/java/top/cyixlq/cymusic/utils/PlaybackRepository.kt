@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import top.cyixlq.cymusic.MusicPlayerService
 import top.cyixlq.cymusic.cache.MediaCache
+import top.cyixlq.cymusic.data.repository.EmbeddedLyricReader
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.R
@@ -42,6 +43,7 @@ import top.cyixlq.cymusic.model.bean.PlayListItemInfo
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.model.bean.isLocalFile
 import top.cyixlq.cymusic.platform.PlatformRegistry
 
 /** Application-scoped facade for the MediaSession owned by [MusicPlayerService]. */
@@ -212,10 +214,13 @@ object PlaybackRepository {
      * 每首歌失败后都要把降级顺序走完才算失败：平台声明的 `availableQualities` 并不可靠
      * （曾出现声明 320k 但解析不出地址），因此没有更低的**已声明**档位时仍会兜底尝试
      * 更低档，不能凭声明集合提前放弃。替换的是当前媒体项本身，返回 true 表示已发起重试。
+     *
+     * 本地文件不走这条路：音质是平台概念，本地文件只有一个源，降级没有意义。
      */
     private fun retryWithLowerQuality(player: Player): Boolean {
         val current = player.currentMediaItem ?: return false
         val info = current.toPlaylistItemInfo() ?: return false
+        if (info.song.isLocalFile) return false
         val currentQuality = info.quality?.let { id -> Quality.entries.firstOrNull { it.id == id } } ?: return false
         val next = nextLowerQuality(currentQuality, info.song.availableQualities)
         if (next == null) {
@@ -704,6 +709,25 @@ object PlaybackRepository {
         val songKey = "${song.platform.id}:${song.id}"
         if (lyricsBySongKey.containsKey(songKey)) return
         if (!lyricLoadsInFlight.add(songKey)) return
+        // 本地文件没有平台歌词接口，改读文件内嵌的歌词（ID3 USLT / FLAC LYRICS）。
+        // 放在播放层按需读取而不是扫描时预置：重启后从队列恢复、或从歌单直接播放本地歌时同样生效。
+        val localUri = song.localUri?.takeIf { it.isNotBlank() }
+        if (localUri != null) {
+            scope.launch(Dispatchers.IO) {
+                try {
+                    val context = appContext ?: return@launch
+                    val lrc = context.contentResolver.openInputStream(localUri.toUri())
+                        ?.use(EmbeddedLyricReader::read)
+                    lrc?.let { addLrc(songKey, it) }
+                } catch (_: Exception) {
+                    // 读不到内嵌歌词是常态（多数在线歌曲没有），静默即可。
+                } finally {
+                    lyricLoadsInFlight.remove(songKey)
+                }
+            }
+            return
+        }
+        // 本地歌必然带 localUri，走到这里说明是平台歌曲。
         scope.launch(Dispatchers.IO) {
             try {
                 val api = PlatformRegistry.find(song.platform) ?: return@launch

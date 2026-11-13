@@ -41,6 +41,7 @@ import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
 import top.cyixlq.cymusic.utils.getString
 import top.cyixlq.cymusic.utils.toastShort
+import androidx.core.net.toUri
 
 /** 状态栏歌词二级设置：开关、宽度、字号、位置与颜色（RGB 自由配色）。 */
 @Composable
@@ -54,12 +55,14 @@ fun DesktopLyricSettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val style = state.lyricStyle
 
-    // 停留在本页且歌词开启时，悬浮窗显示半透明黑底便于调外观；离开自动恢复。
+    // 进入设置页只同步一次外观；背景不常驻，拖动滑块时才短暂亮起。
     val lyricCoordinator = remember { AppContainer.desktopLyric(appContext) }
     DisposableEffect(state.desktopLyric) {
         if (state.desktopLyric) lyricCoordinator.enterPreview(style)
         onDispose { lyricCoordinator.exitPreview() }
     }
+    // 任意外观滑块变化都要亮背景（含颜色三通道），500ms 后自动消失。
+    val flashPreview = { lyricCoordinator.flashPreviewBackground() }
 
     PlayerScaffold(
         modifier = modifier,
@@ -101,7 +104,7 @@ fun DesktopLyricSettingsScreen(
                                             context.startActivity(
                                                 android.content.Intent(
                                                     android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                    android.net.Uri.parse("package:${context.packageName}"),
+                                                    "package:${context.packageName}".toUri(),
                                                 ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
                                             )
                                         }
@@ -130,6 +133,7 @@ fun DesktopLyricSettingsScreen(
                                 range = lyricWidthRange(context),
                                 onValueChange = { value ->
                                     viewModel.setLyricStyle(style.copy(widthDp = value.roundToInt()))
+                                    flashPreview()
                                 },
                             )
                             HorizontalDivider()
@@ -140,6 +144,7 @@ fun DesktopLyricSettingsScreen(
                                 range = DesktopLyricStyle.MIN_FONT_SIZE_SP..DesktopLyricStyle.MAX_FONT_SIZE_SP,
                                 onValueChange = { value ->
                                     viewModel.setLyricStyle(style.copy(fontSizeSp = value.roundToInt()))
+                                    flashPreview()
                                 },
                             )
                             HorizontalDivider()
@@ -150,6 +155,7 @@ fun DesktopLyricSettingsScreen(
                                 range = DesktopLyricStyle.MIN_X_DP..DesktopLyricStyle.MAX_X_DP,
                                 onValueChange = { value ->
                                     viewModel.setLyricStyle(style.copy(xDp = value.roundToInt()))
+                                    flashPreview()
                                 },
                             )
                             HorizontalDivider()
@@ -160,6 +166,7 @@ fun DesktopLyricSettingsScreen(
                                 range = DesktopLyricStyle.MIN_Y_DP..lyricYMax(context),
                                 onValueChange = { value ->
                                     viewModel.setLyricStyle(style.copy(yDp = value.roundToInt()))
+                                    flashPreview()
                                 },
                             )
                         }
@@ -169,7 +176,10 @@ fun DesktopLyricSettingsScreen(
                 item {
                     ColorCard(
                         color = style.color,
-                        onColorChange = { viewModel.setLyricStyle(style.copy(color = it)) },
+                        onColorChange = {
+                            viewModel.setLyricStyle(style.copy(color = it))
+                            flashPreview()
+                        },
                     )
                 }
             }

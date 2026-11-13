@@ -312,6 +312,8 @@ private fun qualityLabel(quality: top.cyixlq.cymusic.model.bean.Quality): Int = 
 }
 
 private fun platformLabel(platform: Platform): Int = when (platform) {
+    // 本地不是可选音源，进不了设置页的可选项；这里仅为穷尽分支。
+    Platform.LOCAL -> R.string.local_music
     Platform.KW -> R.string.platform_kw
     Platform.KG -> R.string.platform_kg
     Platform.TX -> R.string.platform_tx

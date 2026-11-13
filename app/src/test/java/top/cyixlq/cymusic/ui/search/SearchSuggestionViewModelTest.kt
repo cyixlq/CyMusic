@@ -10,11 +10,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import top.cyixlq.cymusic.data.repository.SearchHistoryStore
 import top.cyixlq.cymusic.data.repository.StringStore
+import top.cyixlq.cymusic.model.bean.PageResult
 import top.cyixlq.cymusic.model.bean.SearchSuggestion
 
 /**
@@ -45,14 +47,20 @@ class SearchSuggestionViewModelTest {
         override fun putString(key: String, value: String) { map[key] = value }
     })
 
-    private fun viewModel(calls: Calls, results: Map<String, List<SearchSuggestion>> = emptyMap()) =
-        SearchViewModel(
-            suggestionsProvider = { keyword ->
-                calls.keywords += keyword
-                results[keyword].orEmpty()
-            },
-            historyStore = memoryHistory(),
-        )
+    private fun viewModel(
+        calls: Calls,
+        results: Map<String, List<SearchSuggestion>> = emptyMap(),
+        hotWords: List<String> = emptyList(),
+    ) = SearchViewModel(
+        suggestionsProvider = { keyword ->
+            calls.keywords += keyword
+            results[keyword].orEmpty()
+        },
+        hotWordsProvider = { hotWords },
+        historyStore = memoryHistory(),
+        songsProvider = { _, _ -> PageResult(emptyList(), null) },
+        playlistsProvider = { _, _ -> PageResult(emptyList(), null) },
+    )
 
     private fun suggestion(keyword: String) = SearchSuggestion(keyword)
 
@@ -98,7 +106,10 @@ class SearchSuggestionViewModelTest {
                     listOf(suggestion("新结果"))
                 }
             },
+            hotWordsProvider = { emptyList() },
             historyStore = memoryHistory(),
+            songsProvider = { _, _ -> PageResult(emptyList(), null) },
+            playlistsProvider = { _, _ -> PageResult(emptyList(), null) },
         )
 
         vm.onQueryChanged("七")
@@ -107,6 +118,54 @@ class SearchSuggestionViewModelTest {
         advanceUntilIdle()      // 两个请求都完成
 
         assertEquals(listOf("新结果"), vm.suggestions.value.map { it.keyword })
+    }
+
+    /**
+     * 回归：搜索结果出来后继续输入，必须重新出联想。
+     *
+     * 之前 `hasSearched` 一旦为真就不再复位，联想面板的显示条件永远不满足，
+     * 表现为「有结果后再输入没有任何联想」。
+     */
+    @Test
+    fun typingAfterSearchShowsSuggestionsAgain() = runTest {
+        val calls = Calls()
+        val vm = viewModel(
+            calls,
+            mapOf(
+                "七里" to listOf(suggestion("七里香")),
+                "七里香" to listOf(suggestion("七里香 周杰伦")),
+            ),
+        )
+
+        vm.onQueryChanged("七里")
+        advanceUntilIdle()
+        vm.searchSong("七里")
+        advanceUntilIdle()
+        assertTrue("搜索后应处于已搜索态", vm.hasSearched.value)
+
+        vm.onQueryChanged("七里香")
+        advanceUntilIdle()
+
+        assertFalse("再次输入应收起已搜索态，让联想面板重新出现", vm.hasSearched.value)
+        assertEquals(listOf("七里香 周杰伦"), vm.suggestions.value.map { it.keyword })
+    }
+
+    /**
+     * 回归：从歌单详情返回搜索页后，搜索框文字与结果都要还在。
+     *
+     * 文字改由 ViewModel 持有后，即使页面重建也应当读回原来的关键词。
+     */
+    @Test
+    fun queryIsKeptAcrossScreenRecreation() = runTest {
+        val calls = Calls()
+        val vm = viewModel(calls)
+
+        vm.searchSong("七里香 周杰伦")
+        advanceUntilIdle()
+
+        // 页面重建后从同一个 ViewModel 读回状态。
+        assertEquals("七里香 周杰伦", vm.query.value)
+        assertTrue("返回后仍应处于已搜索态，展示结果列表", vm.hasSearched.value)
     }
 
     @Test
@@ -139,12 +198,55 @@ class SearchSuggestionViewModelTest {
     fun suggestionFailureIsSilent() = runTest {
         val vm = SearchViewModel(
             suggestionsProvider = { throw IllegalStateException("boom") },
+            hotWordsProvider = { emptyList() },
             historyStore = memoryHistory(),
+            songsProvider = { _, _ -> PageResult(emptyList(), null) },
+            playlistsProvider = { _, _ -> PageResult(emptyList(), null) },
         )
 
         vm.onQueryChanged("七里")
         advanceUntilIdle()
 
         assertTrue(vm.suggestions.value.isEmpty())
+    }
+
+    /** 热搜只请求一次，重复进入搜索页不应重复打网络。 */
+    @Test
+    fun hotWordsAreFetchedOnlyOnce() = runTest {
+        var calls = 0
+        val vm = SearchViewModel(
+            suggestionsProvider = { emptyList() },
+            hotWordsProvider = {
+                calls++
+                listOf("慌啥子嘛", "无奈的思绪")
+            },
+            historyStore = memoryHistory(),
+            songsProvider = { _, _ -> PageResult(emptyList(), null) },
+            playlistsProvider = { _, _ -> PageResult(emptyList(), null) },
+        )
+
+        vm.ensureHotWords()
+        vm.ensureHotWords()
+        advanceUntilIdle()
+
+        assertEquals(1, calls)
+        assertEquals(listOf("慌啥子嘛", "无奈的思绪"), vm.hotWords.value)
+    }
+
+    /** 热搜拉取失败不应阻塞界面，只是没有热搜可展示。 */
+    @Test
+    fun hotWordFailureIsSilent() = runTest {
+        val vm = SearchViewModel(
+            suggestionsProvider = { emptyList() },
+            hotWordsProvider = { throw IllegalStateException("boom") },
+            historyStore = memoryHistory(),
+            songsProvider = { _, _ -> PageResult(emptyList(), null) },
+            playlistsProvider = { _, _ -> PageResult(emptyList(), null) },
+        )
+
+        vm.ensureHotWords()
+        advanceUntilIdle()
+
+        assertTrue(vm.hotWords.value.isEmpty())
     }
 }

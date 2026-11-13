@@ -6,8 +6,13 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [PlaylistEntity::class, PlaylistSongEntity::class, DownloadTaskEntity::class],
-    version = 4,
+    entities = [
+        PlaylistEntity::class,
+        PlaylistSongEntity::class,
+        DownloadTaskEntity::class,
+        LocalSongEntity::class,
+    ],
+    version = 6,
     exportSchema = true,
 )
 abstract class CyMusicDatabase : RoomDatabase() {
@@ -15,6 +20,8 @@ abstract class CyMusicDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
 
     abstract fun downloadTaskDao(): DownloadTaskDao
+
+    abstract fun localSongDao(): LocalSongDao
 
     companion object {
         private const val DATABASE_NAME = "cymusic.db"
@@ -25,7 +32,7 @@ abstract class CyMusicDatabase : RoomDatabase() {
         fun get(context: Context): CyMusicDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(context.applicationContext, CyMusicDatabase::class.java, DATABASE_NAME)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }

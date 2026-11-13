@@ -25,6 +25,14 @@ data class Song(
     @SerializedName("localUri") val localUri: String? = null,
 )
 
+/**
+ * 是否为设备上的本地文件（扫描出来的本地音乐，或已下载完成带着 `localUri` 的歌）。
+ *
+ * 这类歌只有一份音频，没有平台音质概念，播放失败时不应做音质降级重试。
+ */
+val Song.isLocalFile: Boolean
+    get() = platform == Platform.LOCAL || !localUri.isNullOrBlank()
+
 data class PlaylistSummary(
     @SerializedName("platform") val platform: Platform,
     @SerializedName("id") val id: String,

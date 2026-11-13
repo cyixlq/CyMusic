@@ -202,7 +202,7 @@ fun HomeScreen(
                 TAB_MINE -> MinePage(
                     onOpenPlaylist = { id -> nav?.add(Route.MyPlaylistDetail(id)) },
                     onOpenSettings = { nav?.add(Route.Settings) },
-                    onOpenDownloads = { nav?.add(Route.DownloadManager) },
+                    onOpenLocalMusic = { nav?.add(Route.LocalMusic) },
                     bottomContentPadding = bottomBarHeight,
                 )
             }

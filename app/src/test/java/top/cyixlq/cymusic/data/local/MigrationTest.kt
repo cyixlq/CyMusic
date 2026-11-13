@@ -95,7 +95,7 @@ class MigrationTest {
         createV1Database()
 
         val migrated = Room.databaseBuilder(context, CyMusicDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
 
         val dao = migrated.playlistDao()
@@ -130,7 +130,7 @@ class MigrationTest {
         createV2DatabaseWithDownloadRecord()
 
         val migrated = Room.databaseBuilder(context, CyMusicDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
 
         val tasks = migrated.downloadTaskDao().observeAll().first()
@@ -185,16 +185,17 @@ class MigrationTest {
     @Test
     fun migrationV3ToV4AddsExtraColumn() = runBlocking {
         createV2DatabaseWithDownloadRecord()
-        // 先迁移到 v3（MIGRATION_2_3 会把 download_record 转成 download_task）。
+        // 先整链升级一次（MIGRATION_2_3 会把 download_record 转成 download_task）。
+        // 这里必须带上全部迁移：Room 会一次性迁到当前版本，缺一段就会抛异常。
         run {
-            val toV3 = Room.databaseBuilder(context, CyMusicDatabase::class.java, dbName)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            val upgraded = Room.databaseBuilder(context, CyMusicDatabase::class.java, dbName)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
-            toV3.close()
+            upgraded.close()
         }
 
         val migrated = Room.databaseBuilder(context, CyMusicDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
 
         val dao = migrated.downloadTaskDao()
@@ -207,7 +208,7 @@ class MigrationTest {
         // 新列可正常写入并读回
         migrated.close()
         val reopened = Room.databaseBuilder(context, CyMusicDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
         reopened.downloadTaskDao().upsert(
             DownloadTaskEntity(

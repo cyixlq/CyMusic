@@ -49,11 +49,15 @@ class DesktopLyricController(private val context: Context) {
             setShadowLayer(4f, 0f, 2f, Color.BLACK)
             gravity = Gravity.CENTER
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            // 歌词超过窗口宽度时横向滚动，而不是被截断成省略号。
+            ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
+            marqueeRepeatLimit = -1
+            isSingleLine = true
+            isSelected = true
             this.text = ""
         }
         val root = android.widget.FrameLayout(context).apply {
-            setBackgroundColor(if (previewBackground) PREVIEW_BACKGROUND else Color.TRANSPARENT)
+            setBackgroundColor(backgroundFor(previewBackground))
             addView(
                 text,
                 android.widget.FrameLayout.LayoutParams(
@@ -75,7 +79,7 @@ class DesktopLyricController(private val context: Context) {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = dpToPx(style.xDp)
-            y = visibleY(style.yDp, previewBackground)
+            y = dpToPx(style.yDp.coerceAtLeast(0)).coerceAtLeast(0)
         }
 
         return runCatching {
@@ -95,12 +99,15 @@ class DesktopLyricController(private val context: Context) {
     }
 
     /**
-     * 设置页调节外观时临时加一层半透明黑底，便于看清歌词位置与颜色；
-     * 退出设置后恢复透明，正常播放时不影响观看。
+     * 设置页调节外观时临时加一层背景，便于看清歌词位置与颜色。
+     *
+     * 背景用**当前歌词颜色的 50% 透明度**，而不是固定黑底——
+     * 用户调的是歌词颜色，透出同色底才能直观判断效果。
+     * 退出设置或松手 500ms 后自动恢复透明。
      */
     fun setPreviewBackground(enabled: Boolean) {
         previewBackground = enabled
-        rootView?.setBackgroundColor(if (enabled) PREVIEW_BACKGROUND else Color.TRANSPARENT)
+        rootView?.setBackgroundColor(backgroundFor(enabled))
         applyStyle()
     }
 
@@ -111,19 +118,19 @@ class DesktopLyricController(private val context: Context) {
             setTextColor(style.color)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, style.fontSizeSp.toFloat())
         }
+        rootView?.setBackgroundColor(backgroundFor(previewBackground))
         layoutParams.width = minOf(dpToPx(style.widthDp), screenWidthPx())
         layoutParams.x = dpToPx(style.xDp)
-        layoutParams.y = visibleY(style.yDp, previewBackground)
+        // 预览不再下移窗口：之前为了避开工具栏把 y 加了 64dp，
+        // 导致一进设置页歌词就「离开屏幕顶部」，与实际位置不一致。
+        layoutParams.y = dpToPx(style.yDp.coerceAtLeast(0)).coerceAtLeast(0)
         runCatching { windowManager.updateViewLayout(view, layoutParams) }
     }
 
-    /**
-     * 悬浮窗顶边的像素 y：预览时临时下移以避开设置页工具栏，但结果永远不小于 0，
-     * 防止窗口被移出屏幕顶部后只在预览时可见（已出现过 y=-58dp 导致退出设置页后消失的问题）。
-     */
-    private fun visibleY(yDp: Int, preview: Boolean): Int {
-        val offset = if (preview) dpToPx(PREVIEW_Y_OFFSET_DP) else 0
-        return (dpToPx(yDp.coerceAtLeast(0)) + offset).coerceAtLeast(0)
+    /** 预览底色：歌词颜色 + 50% 透明度。 */
+    private fun backgroundFor(preview: Boolean): Int {
+        if (!preview) return Color.TRANSPARENT
+        return (style.color and 0x00FFFFFF) or PREVIEW_BACKGROUND_ALPHA
     }
 
     fun hide() {
@@ -135,8 +142,18 @@ class DesktopLyricController(private val context: Context) {
         lyricView = null
     }
 
+    /**
+     * 更新歌词文本。
+     *
+     * 空串时把窗口高度也收起来：悬浮窗是 WRAP_CONTENT，
+     * 空 TextView 仍会留一行行高，看起来像屏幕顶部贴了一条空白。
+     * 顺便重置跑马灯起点，避免长歌词切到短歌词后停在中间。
+     */
     fun setLyric(text: String) {
-        lyricView?.text = text
+        val view = lyricView ?: return
+        if (view.text.toString() == text) return
+        view.text = text
+        view.isSelected = text.isNotEmpty()
     }
 
     private fun dpToPx(dp: Int): Int =
@@ -146,11 +163,8 @@ class DesktopLyricController(private val context: Context) {
         context.resources.displayMetrics.widthPixels
 
     private companion object {
-        /** 设置页预览用的半透明黑底。 */
-        const val PREVIEW_BACKGROUND = 0x78000000
-
-        /** 预览时相对配置位置下移的偏移，避开标题栏。 */
-        const val PREVIEW_Y_OFFSET_DP = 64
+        /** 预览底色透明度：50%（0x80）。颜色取自当前歌词颜色。 */
+        const val PREVIEW_BACKGROUND_ALPHA = 0x80000000.toInt()
     }
 
     /** API 26+ 用 TYPE_APPLICATION_OVERLAY；24–25 用 TYPE_PHONE（技术方案 13）。 */

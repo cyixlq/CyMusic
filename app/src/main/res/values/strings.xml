@@ -7,6 +7,7 @@
     <string name="clear">清空</string>
     <string name="no_search_suggestions_yet">暂无搜索建议</string>
     <string name="search_history">搜索历史</string>
+    <string name="search_hot">热门搜索</string>
     <string name="search_history_clear_all">全部删除</string>
     <string name="search_history_done">完成</string>
     <string name="search_history_delete">删除搜索历史</string>
@@ -57,7 +58,6 @@
     <string name="new_playlist">新建歌单</string>
     <string name="no_playlist">还没有歌单，点右上角新建</string>
     <string name="playlist_song_count">%1$d 首</string>
-    <string name="favorite_to_playlist">收藏到歌单</string>
     <string name="already_in_playlist">已在该歌单中</string>
     <string name="remove_from_playlist">从此歌单移除</string>
     <string name="delete_playlist">删除歌单</string>
@@ -100,7 +100,7 @@
     <string name="desktop_lyric_blue">蓝</string>
     <string name="desktop_lyric_color_preview">颜色预览</string>
     <string name="desktop_lyric_need_permission">请先授予悬浮窗权限</string>
-    <string name="desktop_lyric_preview_text">正在播放的歌词会显示在这里</string>
+    <string name="desktop_lyric_preview_text">暂无歌词</string>
     <string name="desktop_lyric_width">宽度</string>
     <string name="desktop_lyric_font_size">字号</string>
     <string name="desktop_lyric_position_x">水平位置</string>
@@ -146,8 +146,16 @@
     <string name="comment_load_error">加载失败</string>
     <string name="no_comment">暂无评论</string>
     <string name="retry">重试</string>
-    <string name="download_manager">下载管理</string>
-    <string name="download_list">下载列表</string>
+    <!-- 我的 → 本地音乐（本地 / 下载两个页签） -->
+    <string name="local_music">本地</string>
+    <string name="local_music_download">下载</string>
+    <string name="local_scan">扫描歌曲</string>
+    <string name="local_scan_songs">扫描本地歌曲</string>
+    <string name="local_scanning">正在扫描本地歌曲…</string>
+    <string name="local_music_empty">还没有扫描到本地歌曲</string>
+    <string name="local_music_count">共 %1$d 首</string>
+    <string name="local_music_permission_needed">需要音频文件访问权限才能扫描本地歌曲</string>
+    <string name="local_scan_done">扫描完成，共 %1$d 首</string>
     <string name="download_empty">还没有下载任务</string>
     <string name="download_status_queued">排队中</string>
     <string name="download_status_running">下载中 %1$d%%</string>
@@ -157,6 +165,10 @@
     <string name="download_not_ready">该歌曲尚未下载完成</string>
     <string name="download_done_mark">已完成</string>
     <string name="download_removed">已移除记录</string>
+    <string name="delete">删除</string>
+    <string name="delete_confirm_message">确定删除吗？</string>
+    <string name="delete_confirm_with_file">同时删除本地文件</string>
+    <string name="delete_local_confirm_message">确定删除《%1$s》吗？</string>
     <string name="delete_from_device">从设备中删除</string>
     <string name="delete_record">删除记录</string>
     <string name="download_deleted_from_device">已从设备删除</string>

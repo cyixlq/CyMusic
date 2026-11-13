@@ -215,7 +215,7 @@
         { "key": "play", "label": "play", "icon": "play_arrow", "action": "立即播放", "milestone": "M3" },
         { "key": "playNext", "label": "play_next", "icon": "skip_next", "action": "插入当前曲目之后（现有逻辑）", "milestone": "M3" },
         { "key": "addToQueue", "label": "add_to_queue", "icon": "playlist_add", "action": "追加队尾不自动播放；toast(added_to_queue)", "milestone": "M3" },
-        { "key": "favorite", "label": "favorite_to_playlist", "icon": "favorite_border", "action": "打开 PlaylistPickerSheet", "milestone": "M3" },
+        { "key": "favorite", "label": "batch_add_to_playlist", "icon": "favorite_border", "action": "打开 PlaylistPickerSheet", "milestone": "M3" },
         { "key": "download", "label": "download", "icon": "download", "action": "打开 DownloadQualitySheet", "milestone": "M4/M6（M3 不实现）" }
       ],
       "variant_myPlaylist": { "replace": ["play", "playNext", "addToQueue"], "with": { "key": "remove", "label": "remove_from_playlist", "icon": "delete", "action": "从该歌单移除", "milestone": "M3" }, "keep": ["download（M4/M6）"] }
@@ -231,7 +231,7 @@
     },
     "PlaylistPickerSheet": {
       "type": "新增，ModalBottomSheet",
-      "title": "favorite_to_playlist（text.title）",
+      "title": "batch_add_to_playlist（text.title）",
       "rows": {
         "newEntry": { "position": "首行", "icon": "add", "label": "new_playlist", "action": "行内输入框 + 确认 → 创建并直接收藏" },
         "playlistRow": {
@@ -320,7 +320,7 @@
     "sort_latest": "最新", "sort_hot": "最热", "sort_recommend": "推荐",
     "add_to_queue": "加入播放队列", "added_to_queue": "已加入播放队列",
     "board_detail_unavailable": "榜单详情暂不可用",
-    "favorite_to_playlist": "收藏到歌单", "new_playlist": "新建歌单",
+    "batch_add_to_playlist": "添加到歌单", "new_playlist": "新建歌单",
     "playlist_song_count": "%1$d 首", "play_count_format": "%1$s",
     "no_playlist": "还没有歌单，点右上角新建", "no_comment": "暂无评论",
     "comment_load_error": "加载失败", "retry": "重试",

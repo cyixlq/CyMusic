@@ -63,7 +63,7 @@ fun PlaylistPickerSheet(
         modifier = modifier,
     ) {
         Text(
-            text = stringResource(R.string.favorite_to_playlist),
+            text = stringResource(R.string.batch_add_to_playlist),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         )
@@ -83,7 +83,7 @@ fun PlaylistPickerSheet(
             TextButton(
                 onClick = {
                     viewModel.createAndAdd(newName) { added ->
-                        R.string.favorite_to_playlist.getString().toastShort()
+                        R.string.batch_add_to_playlist.getString().toastShort()
                         if (added == 0) R.string.already_in_playlist.getString().toastShort()
                         onDismiss()
                     }
@@ -114,7 +114,7 @@ fun PlaylistPickerSheet(
                             } else {
                                 viewModel.addTo(playlist.id) { added ->
                                     if (added > 0) {
-                                        R.string.favorite_to_playlist.getString().toastShort()
+                                        R.string.batch_add_to_playlist.getString().toastShort()
                                         onDismiss()
                                     } else {
                                         R.string.already_in_playlist.getString().toastShort()

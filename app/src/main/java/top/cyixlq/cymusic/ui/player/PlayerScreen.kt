@@ -399,7 +399,7 @@ fun PlayerScreen() {
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.baseline_add_circle_outline_24),
-                                        contentDescription = stringResource(R.string.favorite_to_playlist),
+                                        contentDescription = stringResource(R.string.batch_add_to_playlist),
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }

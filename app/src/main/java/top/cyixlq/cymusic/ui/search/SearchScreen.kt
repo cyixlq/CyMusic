@@ -25,10 +25,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -54,7 +52,9 @@ import top.cyixlq.cymusic.ui.widget.PlayerCard
 fun SearchScreen() {
     val searchViewModel = viewModel(SearchViewModel::class.java)
 
-    var searchQuery by remember { mutableStateOf("") } // 搜索输入状态
+    // 输入框文字由 ViewModel 持有：进入歌单详情再返回时页面会重组，
+    // 放在 remember 里会丢，导致返回后搜索框空白。
+    val searchQuery by searchViewModel.query.collectAsStateWithLifecycle()
 
     val isRefreshing by searchViewModel.isLoading.collectAsStateWithLifecycle()
     val searchResult by searchViewModel.searchResult.collectAsStateWithLifecycle()
@@ -70,7 +70,11 @@ fun SearchScreen() {
     val history by searchViewModel.history.collectAsStateWithLifecycle()
     val hasSearched by searchViewModel.hasSearched.collectAsStateWithLifecycle()
     val suggestions by searchViewModel.suggestions.collectAsStateWithLifecycle()
+    val hotWords by searchViewModel.hotWords.collectAsStateWithLifecycle()
     val nav = LocalNavController.get()
+
+    // 进入搜索页就拉一次热搜（与平台无关，只请求一次）。
+    LaunchedEffect(Unit) { searchViewModel.ensureHotWords() }
 
     val keyboardController = LocalSoftwareKeyboardController.current
     val backgroundColor = MaterialTheme.colorScheme.background
@@ -100,10 +104,7 @@ fun SearchScreen() {
                 title = {
                     SearchBarDefaults.InputField(
                         query = searchQuery,
-                        onQueryChange = {
-                            searchQuery = it
-                            searchViewModel.onQueryChanged(it)
-                        },
+                        onQueryChange = { searchViewModel.onQueryChanged(it) },
                         onSearch = {
                             keyboardController?.hide()
                             searchViewModel.searchSong(it)
@@ -127,7 +128,6 @@ fun SearchScreen() {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(
                                     onClick = {
-                                        searchQuery = ""
                                         searchViewModel.resetToHistory()
                                     }
                                 ) {
@@ -183,7 +183,6 @@ fun SearchScreen() {
                         searchViewModel.searchSong(searchQuery)
                     },
                     onSelect = { suggestion ->
-                        searchQuery = suggestion.keyword
                         keyboardController?.hide()
                         searchViewModel.searchSong(suggestion.keyword)
                     },
@@ -191,10 +190,11 @@ fun SearchScreen() {
                 return@Column
             }
 
-            // 尚未搜索时只展示搜索历史，搜索框下方、紧贴顶部。
+            // 尚未搜索时展示搜索历史与热门搜索：有历史则历史在上、热搜在下，
+            // 没有历史时直接展示热搜。
             if (!hasSearched) {
                 Spacer(modifier = Modifier.height(8.dp))
-                if (history.isEmpty()) {
+                if (history.isEmpty() && hotWords.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
                         contentAlignment = Alignment.Center,
@@ -206,22 +206,29 @@ fun SearchScreen() {
                         )
                     }
                 } else {
-                    // 历史最多 20 条，展开后可能超出一屏，这里让它可滚动。
+                    val onSelectWord: (String) -> Unit = { word ->
+                        keyboardController?.hide()
+                        searchViewModel.searchSong(word)
+                    }
+                    // 历史最多 20 条、热搜最多 10 条，展开后可能超出一屏，这里让它可滚动。
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
                     ) {
-                        SearchHistoryPanel(
-                            history = history,
-                            onSelect = { word ->
-                                searchQuery = word
-                                keyboardController?.hide()
-                                searchViewModel.searchSong(word)
-                            },
-                            onRemove = { searchViewModel.removeHistory(it) },
-                            onClearAll = { searchViewModel.clearHistory() },
+                        if (history.isNotEmpty()) {
+                            SearchHistoryPanel(
+                                history = history,
+                                onSelect = onSelectWord,
+                                onRemove = { searchViewModel.removeHistory(it) },
+                                onClearAll = { searchViewModel.clearHistory() },
+                            )
+                        }
+                        HotSearchPanel(
+                            hotWords = hotWords,
+                            onSelect = onSelectWord,
                         )
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
                 }
                 return@Column

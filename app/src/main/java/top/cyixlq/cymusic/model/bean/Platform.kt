@@ -9,6 +9,7 @@ import com.google.gson.annotations.SerializedName
  * 但显式声明可以避免日后改名破坏已持久化的数据（播放快照、下载任务里都存字符串）。
  */
 enum class Platform(val id: String) {
+    @SerializedName("LOCAL") LOCAL("local"),
     @SerializedName("KW") KW("kw"),
     @SerializedName("KG") KG("kg"),
     @SerializedName("TX") TX("tx"),

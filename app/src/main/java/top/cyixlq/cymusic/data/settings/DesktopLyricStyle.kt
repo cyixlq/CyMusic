@@ -17,7 +17,7 @@ data class DesktopLyricStyle(
 ) {
     companion object {
         const val DEFAULT_WIDTH_DP = 320
-        const val MIN_WIDTH_DP = 100
+        const val MIN_WIDTH_DP = 80
         const val MAX_WIDTH_DP = 1080
 
         const val DEFAULT_FONT_SIZE_SP = 18

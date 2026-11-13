@@ -1,9 +1,11 @@
 package top.cyixlq.cymusic.data
 
+import android.annotation.SuppressLint
 import android.content.Context
 import top.cyixlq.cymusic.data.local.CyMusicDatabase
 import top.cyixlq.cymusic.data.repository.DownloadStore
 import top.cyixlq.cymusic.data.repository.LibraryRepository
+import top.cyixlq.cymusic.data.repository.LocalMusicStore
 import top.cyixlq.cymusic.data.repository.PlatformRepository
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.repository.ListCache
@@ -19,10 +21,14 @@ object AppContainer {
     @Volatile
     private var download: DownloadStore? = null
 
+    @Volatile
+    private var localMusic: LocalMusicStore? = null
+
     fun initialize(context: Context) {
         val database = CyMusicDatabase.get(context)
         library = LibraryRepository(database.playlistDao())
         download = DownloadStore(database.downloadTaskDao())
+        localMusic = LocalMusicStore(database.localSongDao())
         platform = PlatformRepository(cache = ListCache(PreferenceStringStore))
     }
 
@@ -35,6 +41,10 @@ object AppContainer {
     fun download(): DownloadStore =
         download ?: error("AppContainer not initialized")
 
+    fun localMusic(): LocalMusicStore =
+        localMusic ?: error("AppContainer not initialized")
+
+    @SuppressLint("StaticFieldLeak")
     @Volatile
     private var desktopLyric: top.cyixlq.cymusic.desktoplyric.DesktopLyricCoordinator? = null
 

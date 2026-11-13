@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -27,6 +28,8 @@ class DesktopLyricCoordinator(private val context: Context) {
     private val settings = SettingsStore(PreferenceStringStore)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var observeJob: Job? = null
+    /** 设置页拖动滑块后临时显示背景的计时任务。 */
+    private var previewJob: Job? = null
     private var parsedSongKey: String? = null
     /** 上次解析时使用的歌词原文；歌词可能在切歌后才异步到达，需要据此重新解析。 */
     private var parsedLrc: String? = null
@@ -59,24 +62,42 @@ class DesktopLyricCoordinator(private val context: Context) {
     /**
      * 悬浮窗要显示的文本。
      *
-     * - 有当前播放且歌词已就绪：显示正在播放的那一行。
-     * - 否则（没有播放、歌词还没到）：显示兜底歌词，让用户在设置里调外观时能看到效果。
+     * 当前歌曲没有歌词时**什么都不显示**（空串），不再用兜底文案占据屏幕顶部——
+     * 用户反馈过「没有歌词却一直显示示例文案」。空串的 TextView 高度很小，
+     * 视觉上等于不存在。
      */
-    private fun displayText(state: top.cyixlq.cymusic.utils.PlaybackState): String {
-        val playing = currentLine(state.position)
-        return playing.ifBlank { FALLBACK_LYRIC }
-    }
+    private fun displayText(state: top.cyixlq.cymusic.utils.PlaybackState): String =
+        currentLine(state.position)
 
-    /** 进入设置页调节外观：打开预览背景，并在没有播放时展示兜底歌词。 */
+    /**
+     * 进入设置页：不主动显示背景与示例文案。
+     *
+     * 歌词仍按播放状态正常显示；背景只在用户拖动滑块时短暂出现。
+     */
     fun enterPreview(style: DesktopLyricStyle? = null) {
         style?.let { controller.updateStyle(it) }
-        controller.setPreviewBackground(true)
-        if (parsedLines.isEmpty()) controller.setLyric(FALLBACK_LYRIC)
     }
 
-    /** 离开设置页：去掉预览背景，恢复透明显示。 */
+    /** 离开设置页：确保背景恢复透明。 */
     fun exitPreview() {
+        previewJob?.cancel()
+        previewJob = null
         controller.setPreviewBackground(false)
+    }
+
+    /**
+     * 拖动任意外观滑块时短暂亮一下背景，让用户看到颜色与位置。
+     *
+     * 用当前歌词颜色的 50% 透明度铺底；松手后 [PREVIEW_BACKGROUND_DURATION_MS] 自动消失。
+     * 拖动过程中反复调用会重置计时，不会中途闪掉。
+     */
+    fun flashPreviewBackground() {
+        controller.setPreviewBackground(true)
+        previewJob?.cancel()
+        previewJob = scope.launch {
+            delay(PREVIEW_BACKGROUND_DURATION_MS)
+            controller.setPreviewBackground(false)
+        }
     }
 
     /** 设置页修改外观后即时生效。 */
@@ -92,9 +113,8 @@ class DesktopLyricCoordinator(private val context: Context) {
     internal fun currentLine(positionMs: Long): String = lineAt(parsedLines, positionMs)
 
     companion object {
-        /** 未播放或歌词未就绪时展示的兜底歌词（文案见 `desktop_lyric_preview_text`）。 */
-        val FALLBACK_LYRIC: String
-            get() = top.cyixlq.cymusic.R.string.desktop_lyric_preview_text.getString()
+        /** 拖动滑块后背景保留时长：松手 500ms 后消失。 */
+        const val PREVIEW_BACKGROUND_DURATION_MS = 500L
 
         /**
          * 在按时间升序的歌词中定位 [positionMs] 所在行。
