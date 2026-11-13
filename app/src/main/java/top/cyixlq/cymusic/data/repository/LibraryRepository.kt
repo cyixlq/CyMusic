@@ -88,6 +88,26 @@ class LibraryRepository(
         return true
     }
 
+    /**
+     * 批量换源：把歌单里多首 [origin] 一次性换成对应 [target]，全部保持原位置。
+     *
+     * 与逐条调 [replaceSong] 的区别：
+     * - **一次事务写库**，界面只收到一次列表变更，不会中途看到「换了一半」的列表；
+     * - 目标歌若已在同一歌单里，仍只保留一条（与单条换源语义一致）；
+     * - 换过去的目标歌本身又是本次的换源源时，先按换完后的样子匹配，
+     *   避免「A→B、B→C」两条链互相覆盖：按最终目标去重，先落位的那条赢。
+     *
+     * @return 实际替换成功的首数。
+     */
+    suspend fun replaceSongs(playlistId: Long, pairs: List<Pair<Song, Song>>): Int {
+        if (pairs.isEmpty()) return 0
+        return dao.replaceSongs(
+            playlistId = playlistId,
+            replacements = pairs.map { (origin, target) -> origin.toKey() to target.toEntity(playlistId, 0, now()) },
+            updatedAt = now(),
+        )
+    }
+
     suspend fun renamePlaylist(playlistId: Long, name: String) {
         dao.renamePlaylist(playlistId, name, now())
     }
@@ -169,6 +189,9 @@ class LibraryRepository(
         sourcePlaylistId = playlist.sourcePlaylistId,
     )
 }
+
+/** 歌单内定位用的稳定键：`平台:ID`。 */
+internal fun Song.toKey(): String = "${platform.id}:$id"
 
 internal fun Song.toEntity(playlistId: Long, position: Int, addedAt: Long) = PlaylistSongEntity(
     playlistId = playlistId,

@@ -59,6 +59,26 @@ private object BatchSongSnapshot {
 
     /** 是否来自本地/下载页（决定底部条是否提供下载入口）。 */
     var localLibrary: Boolean = false
+
+    /** 进入多选页的入口上下文：决定是否提供「批量换源」。 */
+    var entry: BatchEntry = BatchEntry.Online
+}
+
+/**
+ * 多选页的来源入口。
+ *
+ * 「批量换源」只对**自建歌单**有意义：那里才有可改写的本地记录。
+ * 在线歌单是只读的服务端数据，本地没有可替换的对象。
+ */
+enum class BatchEntry {
+    /** 在线歌单 / 榜单 / 搜索结果：只读。 */
+    Online,
+
+    /** 自建歌单：可换源、可移除。 */
+    LocalPlaylist,
+
+    /** 本地 / 下载页：文件已在设备上，没有其它音源可换。 */
+    LocalLibrary,
 }
 
 /**
@@ -76,6 +96,11 @@ fun openBatchSongs(
 ) {
     BatchSongSnapshot.songs = songs
     BatchSongSnapshot.localLibrary = localLibrary
+    BatchSongSnapshot.entry = when {
+        localLibrary -> BatchEntry.LocalLibrary
+        removeFromPlaylistId != null -> BatchEntry.LocalPlaylist
+        else -> BatchEntry.Online
+    }
     LocalNavController.get()?.add(Route.BatchSongs(removeFromPlaylistId))
 }
 
@@ -87,10 +112,12 @@ fun BatchSongsScreen(
 ) {
     val songs = remember { BatchSongSnapshot.songs }
     val localLibrary = remember { BatchSongSnapshot.localLibrary }
+    val entry = remember { BatchSongSnapshot.entry }
     val batch = remember { BatchSelectionState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showPicker by remember { mutableStateOf(false) }
+    var switchState by remember { mutableStateOf<BatchSwitchUiState?>(null) }
     val allSelected = songs.isNotEmpty() && batch.count >= songs.size
     val removeFromPlaylist: (() -> Unit)? = removeFromPlaylistId?.let { playlistId ->
         {
@@ -136,9 +163,10 @@ fun BatchSongsScreen(
         BatchBottomBar(
             enabled = batch.count > 0,
             // 由入口决定，不随勾选变化：本地/下载页固定「添加到歌单 + 加入播放队列」，
-            // 在线歌单才额外提供「下载」。
+            // 在线歌单才额外提供「下载」；批量换源只在自建歌单里出现。
             showAddToPlaylist = true,
             showDownload = !localLibrary,
+            showSwitchSource = entry == BatchEntry.LocalPlaylist && removeFromPlaylistId != null,
             onAddToPlaylist = { showPicker = true },
             onDownload = {
                 val selected = batch.songs
@@ -153,6 +181,35 @@ fun BatchSongsScreen(
                 R.string.added_to_play_list.getString().toastShort()
                 onBack()
             },
+            onSwitchSource = {
+                val playlistId = removeFromPlaylistId
+                if (playlistId == null) {
+                    R.string.batch_switch_no_playlist.getString().toastShort()
+                } else if (batch.count == 0) {
+                    R.string.batch_switch_none_selected.getString().toastShort()
+                } else {
+                    val selected = batch.songs
+                    switchState = BatchSwitchUiState(running = true, processed = 0, total = selected.size)
+                    scope.launch {
+                        runBatchSwitch(playlistId, selected) { progress ->
+                            switchState = switchState?.copy(
+                                processed = progress.first,
+                                total = progress.second,
+                            )
+                        }.also { summary ->
+                            switchState = BatchSwitchUiState(
+                                running = false,
+                                processed = summary.processed,
+                                total = summary.total,
+                                switched = summary.switched.size,
+                                notFound = summary.notFound.size,
+                                skipped = summary.skipped.size,
+                                notFoundNames = summary.notFound.map { "${it.name} - ${it.artist}" },
+                            )
+                        }
+                    }
+                }
+            },
             onRemoveFromPlaylist = removeFromPlaylist,
         )
     }
@@ -166,6 +223,57 @@ fun BatchSongsScreen(
             },
         )
     }
+
+    switchState?.let { state ->
+        BatchSwitchDialog(
+            running = state.running,
+            processed = state.processed,
+            total = state.total,
+            switched = state.switched,
+            notFound = state.notFound,
+            skipped = state.skipped,
+            notFoundNames = state.notFoundNames,
+            onDismiss = { switchState = null },
+        )
+    }
+}
+
+/** 批量换源的界面状态。 */
+private data class BatchSwitchUiState(
+    val running: Boolean,
+    val processed: Int,
+    val total: Int,
+    val switched: Int = 0,
+    val notFound: Int = 0,
+    val skipped: Int = 0,
+    val notFoundNames: List<String> = emptyList(),
+)
+
+/**
+ * 执行批量换源并落库。
+ *
+ * 搜索在 [BatchSourceSwitcher] 里做，写库一次性完成（[LibraryRepository.replaceSongs]），
+ * 中途不会让界面看到「换了一半」的歌单。
+ */
+private suspend fun runBatchSwitch(
+    playlistId: Long,
+    songs: List<Song>,
+    onProgress: (Pair<Int, Int>) -> Unit,
+): top.cyixlq.cymusic.data.repository.BatchSwitchSummary {
+    val switcher = top.cyixlq.cymusic.data.repository.BatchSourceSwitcher(AppContainer.sourceSwitcher())
+    val summary = switcher.switchAll(
+        songs = songs,
+        onProgress = { processed, total -> onProgress(processed to total) },
+    )
+    if (summary.switched.isNotEmpty()) {
+        runCatching {
+            AppContainer.library().replaceSongs(
+                playlistId = playlistId,
+                pairs = summary.switched.map { it.origin to it.target },
+            )
+        }
+    }
+    return summary
 }
 
 private suspend fun removeSongs(playlistId: Long, songs: List<Song>) {
@@ -268,9 +376,11 @@ private fun BatchBottomBar(
     enabled: Boolean,
     showAddToPlaylist: Boolean,
     showDownload: Boolean,
+    showSwitchSource: Boolean,
     onAddToPlaylist: () -> Unit,
     onDownload: () -> Unit,
     onAddToQueue: () -> Unit,
+    onSwitchSource: () -> Unit,
     onRemoveFromPlaylist: (() -> Unit)?,
 ) {
     Surface(
@@ -306,6 +416,14 @@ private fun BatchBottomBar(
                 enabled = enabled,
                 onClick = onAddToQueue,
             )
+            if (showSwitchSource) {
+                BatchAction(
+                    iconRes = R.drawable.baseline_swap_horiz_24,
+                    label = stringResource(R.string.batch_switch_source),
+                    enabled = enabled,
+                    onClick = onSwitchSource,
+                )
+            }
             onRemoveFromPlaylist?.let { onRemove ->
                 BatchAction(
                     iconRes = R.drawable.clear,
