@@ -54,6 +54,16 @@
     <string name="play_next">下一首播放</string>
     <string name="added_to_next">已添加到下一首</string>
     <string name="more_options_for_song">%1$s 的更多操作</string>
+    <!-- 换源：在其它平台找同一首歌 -->
+    <string name="switch_source">换源</string>
+    <string name="switch_source_subtitle">为《%1$s》-%2$s 寻找其它音源</string>
+    <string name="switch_source_searching">正在其它音源中查找…</string>
+    <string name="switch_source_empty">没有找到其它音源</string>
+    <string name="switch_source_current">当前</string>
+    <string name="switch_source_target">换为</string>
+    <string name="switch_source_confirm">换源</string>
+    <string name="switch_source_done">已切换音源</string>
+    <string name="switch_source_failed">换源失败，请重试</string>
 
     <string name="tab_playlists">歌单</string>
     <string name="tab_boards">榜单</string>

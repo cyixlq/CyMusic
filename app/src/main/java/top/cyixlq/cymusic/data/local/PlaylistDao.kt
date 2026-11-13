@@ -62,6 +62,14 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_song WHERE playlist_id = :playlistId AND platform = :platform AND song_id = :songId")
     suspend fun deleteSong(playlistId: Long, platform: String, songId: String)
 
+    /** 换源用：取这首歌在歌单里的位置，替换后要占回原位。 */
+    @Query("SELECT position FROM playlist_song WHERE playlist_id = :playlistId AND platform = :platform AND song_id = :songId")
+    suspend fun positionOf(playlistId: Long, platform: String, songId: String): Int?
+
+    /** 换源用：同一首歌是否已在歌单里（换成别的平台后可能与本地的另一条重合）。 */
+    @Query("SELECT COUNT(*) FROM playlist_song WHERE playlist_id = :playlistId AND platform = :platform AND song_id = :songId")
+    suspend fun contains(playlistId: Long, platform: String, songId: String): Int
+
     @Query("DELETE FROM playlist_song WHERE playlist_id = :playlistId")
     suspend fun deleteSongsOf(playlistId: Long)
 

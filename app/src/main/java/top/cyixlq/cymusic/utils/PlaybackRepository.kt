@@ -35,6 +35,7 @@ import top.cyixlq.cymusic.MusicPlayerService
 import top.cyixlq.cymusic.cache.MediaCache
 import top.cyixlq.cymusic.data.repository.EmbeddedLyricReader
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
+import top.cyixlq.cymusic.data.repository.shouldReplaceQueueEntry
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.PlayMode
@@ -672,6 +673,53 @@ object PlaybackRepository {
         dispatch { player ->
             if (index in 0 until player.mediaItemCount) player.seekTo(index, 0L)
         }
+    }
+
+    /**
+     * 换源：把队列中与 [origin] 相同的条目替换成 [target]。
+     *
+     * 只替换当前正在播放的那一条。队列里其它位置即使也是同一首歌也不动——
+     * 用户可能故意排了两份，全换会改变他排好的顺序。
+     * 替换后保持播放状态：原本在放的继续放，原本暂停的保持暂停。
+     *
+     * @return true 表示确实替换了条目（调用方据此决定是否还要做歌单层的替换）。
+     */
+    fun switchSource(origin: Song, target: Song, quality: Quality = defaultQuality()): Boolean {
+        val controller = mediaController ?: return false
+        if (controller.mediaItemCount == 0) return false
+        // 优先替换当前正在放的那一条；否则在队列里找同一首歌（用户可能从歌单点了菜单，
+        // 而那首歌排在队列后面）。两者都找不到说明这首歌还没入队，由调用方处理。
+        val currentIndex = controller.currentMediaItemIndex
+        val currentMatches = controller.currentMediaItem?.toPlaylistItemInfo()
+            ?.let { shouldReplaceQueueEntry(it.song, origin) } == true
+        val index = if (currentMatches) {
+            currentIndex
+        } else {
+            (0 until controller.mediaItemCount).firstOrNull { candidateIndex ->
+                controller.getMediaItemAt(candidateIndex).toPlaylistItemInfo()
+                    ?.let { shouldReplaceQueueEntry(it.song, origin) } == true
+            } ?: return false
+        }
+        if (index !in 0 until controller.mediaItemCount) return false
+
+        val isCurrent = index == currentIndex
+        val position = if (isCurrent) controller.currentPosition.coerceAtLeast(0L) else 0L
+        val wasPlaying = controller.isPlaying || controller.playWhenReady
+        controller.replaceMediaItem(index, buildMediaItem(target, quality))
+        if (!isCurrent) {
+            // 非当前曲目：只换条目，不能动播放位置。
+            CLog.i(TAG, "source switched (queued): ${origin.platform.id}:${origin.id} -> ${target.platform.id}:${target.id}")
+            return true
+        }
+        // replaceMediaItem 会重置播放位置，换源后从原来的位置接着放。
+        controller.seekTo(index, position)
+        controller.prepare()
+        if (wasPlaying) controller.play() else controller.pause()
+
+        // 换源后歌词也要跟着换：旧歌词属于旧平台，继续显示会与音频对不上。
+        ensureLyricLoaded(target)
+        CLog.i(TAG, "source switched: ${origin.platform.id}:${origin.id} -> ${target.platform.id}:${target.id}")
+        return true
     }
 
     fun removeSong(index: Int) {

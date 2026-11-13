@@ -175,6 +175,7 @@ fun MyPlaylistDetailScreen(
                             onClick = { PlaybackRepository.playSong(song) },
                             onRemoveFromPlaylist = { viewModel.remove(song) },
                             index = index + 1,
+                            playlistId = playlistId,
                         )
                     }
                 }

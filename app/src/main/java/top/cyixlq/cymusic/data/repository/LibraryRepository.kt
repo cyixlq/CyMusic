@@ -69,6 +69,25 @@ class LibraryRepository(
         dao.deleteSong(playlistId, song.platform.id, song.id)
     }
 
+    /**
+     * 换源：把歌单里的 [origin] 换成 [target]，保持原来的位置。
+     *
+     * 返回 false 表示这首歌不在该歌单里（调用方无需处理）。
+     * 访客换成自己时（同平台同 ID）不做任何改动。
+     */
+    suspend fun replaceSong(playlistId: Long, origin: Song, target: Song): Boolean {
+        if (origin.platform == target.platform && origin.id == target.id) return false
+        val position = dao.positionOf(playlistId, origin.platform.id, origin.id) ?: return false
+        // 目标歌已在同一歌单里时不能插第二次（主键冲突），只删掉旧的。
+        val duplicated = dao.contains(playlistId, target.platform.id, target.id) > 0
+        dao.deleteSong(playlistId, origin.platform.id, origin.id)
+        if (!duplicated) {
+            dao.insertSong(target.toEntity(playlistId, position, now()))
+        }
+        dao.touch(playlistId, now())
+        return true
+    }
+
     suspend fun renamePlaylist(playlistId: Long, name: String) {
         dao.renamePlaylist(playlistId, name, now())
     }

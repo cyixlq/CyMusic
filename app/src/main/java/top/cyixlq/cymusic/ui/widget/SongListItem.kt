@@ -106,6 +106,8 @@ fun SongListItem(
     index: Int? = null,
     /** 已在下载列表中的歌曲不需要再显示下载入口。 */
     showDownload: Boolean = true,
+    /** 从自建歌单进入时传入；换源后歌单里的这一条也要跟着换。 */
+    playlistId: Long? = null,
 ) {
     Row(
         modifier = modifier
@@ -171,6 +173,7 @@ fun SongListItem(
             onRemoveFromPlaylist = onRemoveFromPlaylist,
             menuExtras = menuExtras,
             showDownload = showDownload,
+            playlistId = playlistId,
         )
     }
 }
@@ -226,10 +229,13 @@ fun SongOverflowMenu(
     menuExtras: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
     /** 已在下载列表中的歌曲不需要再显示下载入口。 */
     showDownload: Boolean = true,
+    /** 从自建歌单进入时传入；换源后歌单里的这一条也要跟着换。 */
+    playlistId: Long? = null,
 ) {
     var isMenuExpanded by remember(song.platform, song.id) { mutableStateOf(false) }
     var showPicker by remember(song.platform, song.id) { mutableStateOf(false) }
     var showDownloadSheet by remember(song.platform, song.id) { mutableStateOf(false) }
+    var showSwitchSource by remember(song.platform, song.id) { mutableStateOf(false) }
 
     Box(modifier = modifier) {
         IconButton(onClick = { isMenuExpanded = true }) {
@@ -295,6 +301,16 @@ fun SongOverflowMenu(
                     }
                 )
             }
+            // 本地文件只有一个音源，换源对它没有意义（播放的就是磁盘上那份）。
+            if (!song.isLocalFile) {
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(R.string.switch_source)) },
+                    onClick = {
+                        isMenuExpanded = false
+                        showSwitchSource = true
+                    }
+                )
+            }
             menuExtras?.invoke { isMenuExpanded = false }
         }
     }
@@ -310,6 +326,14 @@ fun SongOverflowMenu(
         top.cyixlq.cymusic.ui.download.DownloadQualitySheet(
             song = song,
             onDismiss = { showDownloadSheet = false },
+        )
+    }
+
+    if (showSwitchSource) {
+        top.cyixlq.cymusic.ui.switchsource.SwitchSourceSheet(
+            song = song,
+            playlistId = playlistId,
+            onDismiss = { showSwitchSource = false },
         )
     }
 }
