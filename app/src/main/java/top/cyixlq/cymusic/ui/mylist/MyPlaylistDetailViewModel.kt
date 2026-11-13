@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.data.AppContainer
+import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
 
 class MyPlaylistDetailViewModel(private val playlistId: Long) : ViewModel() {
@@ -24,6 +25,16 @@ class MyPlaylistDetailViewModel(private val playlistId: Long) : ViewModel() {
     private val _error = MutableStateFlow<Throwable?>(null)
     val error: StateFlow<Throwable?> = _error
 
+    /** 是否为导入的在线歌单副本：决定菜单里是否出现「同步歌单」。 */
+    var isImported: Boolean = false
+        private set
+
+    private var sourcePlatform: Platform? = null
+    private var sourcePlaylistId: String? = null
+
+    private val _syncing = MutableStateFlow(false)
+    val syncing: StateFlow<Boolean> = _syncing
+
     val songs: StateFlow<List<Song>?> = library.observeSongs(playlistId)
         .catch { throwable ->
             _error.value = throwable
@@ -32,6 +43,17 @@ class MyPlaylistDetailViewModel(private val playlistId: Long) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
+        viewModelScope.launch {
+            // 读一次歌单元信息，确定它是手动新建还是从在线歌单导入的。
+            runCatching { library.findPlaylist(playlistId) }.getOrNull()?.let { entity ->
+                val platform = entity.sourcePlatform?.let { id ->
+                    Platform.entries.firstOrNull { it.id == id }
+                }
+                sourcePlatform = platform
+                sourcePlaylistId = entity.sourcePlaylistId
+                isImported = platform != null && !entity.sourcePlaylistId.isNullOrBlank()
+            }
+        }
         viewModelScope.launch {
             runCatching {
                 library.observePlaylistName(playlistId).collect { name ->
@@ -61,6 +83,37 @@ class MyPlaylistDetailViewModel(private val playlistId: Long) : ViewModel() {
         viewModelScope.launch {
             runCatching { library.removeSong(playlistId, song) }
                 .onFailure { _error.value = it }
+        }
+    }
+
+    /**
+     * 同步歌单：重新拉在线列表，只补本地没有的歌，不删本地多出来的。
+     *
+     * @param onResult 返回本次新增数量；-1 表示失败。
+     */
+    fun sync(onResult: (Int) -> Unit) {
+        val platform = sourcePlatform
+        val onlineId = sourcePlaylistId
+        if (_syncing.value || platform == null || onlineId.isNullOrBlank()) {
+            onResult(-1)
+            return
+        }
+        viewModelScope.launch {
+            _syncing.value = true
+            try {
+                val online = runCatching {
+                    AppContainer.playlistImporter().fetchAllSongs(platform, onlineId)
+                }.getOrNull()
+                if (online == null) {
+                    onResult(-1)
+                    return@launch
+                }
+                val added = runCatching { library.syncPlaylist(playlistId, online) }
+                    .getOrDefault(-1)
+                onResult(added)
+            } finally {
+                _syncing.value = false
+            }
         }
     }
 

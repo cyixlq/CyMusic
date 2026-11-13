@@ -36,6 +36,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.math.roundToInt
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.AppContainer
+import top.cyixlq.cymusic.data.settings.DesktopLyricBounds
 import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
@@ -130,9 +131,17 @@ fun DesktopLyricSettingsScreen(
                                 label = stringResource(R.string.desktop_lyric_width),
                                 valueText = stringResource(R.string.value_dp, style.widthDp),
                                 value = style.widthDp.toFloat(),
-                                range = lyricWidthRange(context),
+                                range = screenWidthDpRange(context),
                                 onValueChange = { value ->
-                                    viewModel.setLyricStyle(style.copy(widthDp = value.roundToInt()))
+                                    // 宽度变了，水平上限跟着变：先按新宽度收敛再落库，
+                                    // 否则会存下一个超出屏幕的 x。
+                                    viewModel.setLyricStyle(
+                                        DesktopLyricBounds.constrain(
+                                            style.copy(widthDp = value.roundToInt()),
+                                            screenWidthDp(context),
+                                            screenHeightDp(context),
+                                        ),
+                                    )
                                     flashPreview()
                                 },
                             )
@@ -143,7 +152,14 @@ fun DesktopLyricSettingsScreen(
                                 value = style.fontSizeSp.toFloat(),
                                 range = DesktopLyricStyle.MIN_FONT_SIZE_SP..DesktopLyricStyle.MAX_FONT_SIZE_SP,
                                 onValueChange = { value ->
-                                    viewModel.setLyricStyle(style.copy(fontSizeSp = value.roundToInt()))
+                                    // 字号变大时歌词更高，垂直位置上限会变小。
+                                    viewModel.setLyricStyle(
+                                        DesktopLyricBounds.constrain(
+                                            style.copy(fontSizeSp = value.roundToInt()),
+                                            screenWidthDp(context),
+                                            screenHeightDp(context),
+                                        ),
+                                    )
                                     flashPreview()
                                 },
                             )
@@ -152,9 +168,19 @@ fun DesktopLyricSettingsScreen(
                                 label = stringResource(R.string.desktop_lyric_position_x),
                                 valueText = stringResource(R.string.value_dp, style.xDp),
                                 value = style.xDp.toFloat(),
-                                range = DesktopLyricStyle.MIN_X_DP..DesktopLyricStyle.MAX_X_DP,
+                                // 上限随宽度变化：最右只能让歌词右端贴屏幕右边。
+                                range = DesktopLyricBounds.xRange(
+                                    screenWidthDp(context),
+                                    style.widthDp,
+                                ),
                                 onValueChange = { value ->
-                                    viewModel.setLyricStyle(style.copy(xDp = value.roundToInt()))
+                                    viewModel.setLyricStyle(
+                                        DesktopLyricBounds.constrain(
+                                            style.copy(xDp = value.roundToInt()),
+                                            screenWidthDp(context),
+                                            screenHeightDp(context),
+                                        ),
+                                    )
                                     flashPreview()
                                 },
                             )
@@ -163,9 +189,19 @@ fun DesktopLyricSettingsScreen(
                                 label = stringResource(R.string.desktop_lyric_position_y),
                                 valueText = stringResource(R.string.value_dp, style.yDp),
                                 value = style.yDp.toFloat(),
-                                range = DesktopLyricStyle.MIN_Y_DP..lyricYMax(context),
+                                // 上限 = 屏幕高 - 歌词高，保证底边不出屏幕。
+                                range = DesktopLyricBounds.yRange(
+                                    screenHeightDp(context),
+                                    style.fontSizeSp,
+                                ),
                                 onValueChange = { value ->
-                                    viewModel.setLyricStyle(style.copy(yDp = value.roundToInt()))
+                                    viewModel.setLyricStyle(
+                                        DesktopLyricBounds.constrain(
+                                            style.copy(yDp = value.roundToInt()),
+                                            screenWidthDp(context),
+                                            screenHeightDp(context),
+                                        ),
+                                    )
                                     flashPreview()
                                 },
                             )
@@ -303,18 +339,18 @@ private fun SliderRow(
     }
 }
 
-/** 宽度滑块上限取屏幕宽度对应的 dp，避免能选到超出屏幕的值。 */
-internal fun lyricWidthRange(context: Context): IntRange {
+/** 屏幕宽（dp）。 */
+internal fun screenWidthDp(context: Context): Int {
     val metrics = context.resources.displayMetrics
-    val maxWidthDp = minOf(
-        DesktopLyricStyle.MAX_WIDTH_DP,
-        (metrics.widthPixels / metrics.density).toInt(),
-    )
-    return DesktopLyricStyle.MIN_WIDTH_DP..maxWidthDp.coerceAtLeast(DesktopLyricStyle.MIN_WIDTH_DP)
+    return (metrics.widthPixels / (metrics.density.takeIf { it > 0f } ?: 1f)).roundToInt()
 }
 
-/** 垂直位置上限取屏幕宽高中较大的 dp 值。 */
-internal fun lyricYMax(context: Context): Int {
+/** 屏幕高（dp）。 */
+internal fun screenHeightDp(context: Context): Int {
     val metrics = context.resources.displayMetrics
-    return (maxOf(metrics.widthPixels, metrics.heightPixels) / metrics.density).toInt()
+    return (metrics.heightPixels / (metrics.density.takeIf { it > 0f } ?: 1f)).roundToInt()
 }
+
+/** 宽度滑块上限：屏幕窄边。 */
+internal fun screenWidthDpRange(context: Context): IntRange =
+    DesktopLyricBounds.widthRange(screenWidthDp(context), screenHeightDp(context))

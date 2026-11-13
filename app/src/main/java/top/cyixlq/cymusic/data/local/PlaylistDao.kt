@@ -19,8 +19,18 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlist WHERE id = :playlistId")
     fun observePlaylist(playlistId: Long): Flow<PlaylistEntity?>
 
+    @Query("SELECT * FROM playlist WHERE id = :playlistId")
+    suspend fun find(playlistId: Long): PlaylistEntity?
+
+    /** 同一平台同一在线歌单只能导入一次，用它拦住重复导入。 */
+    @Query("SELECT * FROM playlist WHERE source_platform = :platform AND source_playlist_id = :playlistId LIMIT 1")
+    suspend fun findBySource(platform: String, playlistId: String): PlaylistEntity?
+
     @Query("SELECT * FROM playlist_song WHERE playlist_id = :playlistId ORDER BY position ASC")
     fun observeSongs(playlistId: Long): Flow<List<PlaylistSongEntity>>
+
+    @Query("SELECT * FROM playlist_song WHERE playlist_id = :playlistId")
+    suspend fun songsOf(playlistId: Long): List<PlaylistSongEntity>
 
     @Query("SELECT playlist_id FROM playlist_song WHERE platform = :platform AND song_id = :songId")
     fun observeMembership(platform: String, songId: String): Flow<List<Long>>
@@ -37,8 +47,14 @@ interface PlaylistDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertSong(song: PlaylistSongEntity): Long
 
+    @Query("UPDATE playlist SET source_platform = :platform, source_playlist_id = :sourceId, updated_at = :updatedAt WHERE id = :playlistId")
+    suspend fun setSource(playlistId: Long, platform: String?, sourceId: String?, updatedAt: Long)
+
     @Query("UPDATE playlist SET name = :name, updated_at = :updatedAt WHERE id = :playlistId")
     suspend fun renamePlaylist(playlistId: Long, name: String, updatedAt: Long)
+
+    @Query("UPDATE playlist SET updated_at = :updatedAt WHERE id = :playlistId")
+    suspend fun touch(playlistId: Long, updatedAt: Long)
 
     @Query("UPDATE playlist SET cover_url = :coverUrl, updated_at = :updatedAt WHERE id = :playlistId")
     suspend fun updateCover(playlistId: Long, coverUrl: String?, updatedAt: Long)

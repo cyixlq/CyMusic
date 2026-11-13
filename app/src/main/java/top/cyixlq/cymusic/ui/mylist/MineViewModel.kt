@@ -8,12 +8,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.data.repository.LocalPlaylist
+import top.cyixlq.cymusic.data.repository.PlaylistLinkParser
+import top.cyixlq.cymusic.data.repository.PreferenceStringStore
+import top.cyixlq.cymusic.data.settings.SettingsStore
+import top.cyixlq.cymusic.model.bean.Platform
+import top.cyixlq.cymusic.utils.getString
+import top.cyixlq.cymusic.utils.toastShort
 
 class MineViewModel : ViewModel() {
 
     private val library = AppContainer.library()
+    private val importer = AppContainer.playlistImporter()
 
     private val _error = MutableStateFlow<Throwable?>(null)
     val error: StateFlow<Throwable?> = _error
@@ -34,4 +42,61 @@ class MineViewModel : ViewModel() {
                 .onFailure { _error.value = it }
         }
     }
+
+    private val _importing = MutableStateFlow(false)
+    val importing: StateFlow<Boolean> = _importing
+
+    /**
+     * 导入在线歌单为本地歌单。
+     *
+     * 平台从链接域名推断；只贴纯数字 ID 时用设置里的当前音源平台。
+     * 导入完成后回调本地歌单 ID，由调用方决定是否直接进详情页。
+     */
+    fun importPlaylist(link: String, onDone: (Long?) -> Unit) {
+        if (_importing.value) return
+        val parsed = PlaylistLinkParser.parse(link)
+            ?: PlaylistLinkParser.idOnly(link)?.let { id ->
+                PlaylistLinkParser.Parsed(SettingsStore(PreferenceStringStore).platform(), id)
+            }
+        if (parsed == null) {
+            R.string.import_playlist_invalid.getString().toastShort()
+            onDone(null)
+            return
+        }
+        viewModelScope.launch {
+            _importing.value = true
+            try {
+                val songs = runCatching {
+                    importer.fetchAllSongs(parsed.platform, parsed.playlistId)
+                }.getOrNull()
+                if (songs.isNullOrEmpty()) {
+                    // 空歌单也算失败：多半是链接无效或平台拒绝，落库只会是个空壳。
+                    R.string.import_playlist_failed.getString().toastShort()
+                    onDone(null)
+                    return@launch
+                }
+                val playlistId = runCatching {
+                    library.importPlaylist(
+                        name = defaultName(parsed.platform, songs.size),
+                        cover = importer.coverOf(songs),
+                        platform = parsed.platform,
+                        sourcePlaylistId = parsed.playlistId,
+                        songs = songs,
+                    )
+                }.getOrNull()
+                if (playlistId == null) {
+                    R.string.import_playlist_failed.getString().toastShort()
+                } else {
+                    R.string.import_done.getString(songs.size).toastShort()
+                }
+                onDone(playlistId)
+            } finally {
+                _importing.value = false
+            }
+        }
+    }
+
+    /** 歌单名默认取平台名 + 曲目数，用户可以在详情页重命名。 */
+    private fun defaultName(platform: Platform, count: Int): String =
+        "${platform.id.uppercase()} 歌单 · $count 首"
 }

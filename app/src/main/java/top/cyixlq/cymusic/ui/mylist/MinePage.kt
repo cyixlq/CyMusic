@@ -18,6 +18,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
@@ -42,6 +46,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.repository.LocalPlaylist
+import top.cyixlq.cymusic.ui.widget.PlatformTag
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 
 @Composable
@@ -56,7 +61,10 @@ fun MinePage(
 ) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val importing by viewModel.importing.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showActions by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
 
     // 页面内不再重复「我的」标题：工具栏已有（需求 3）。
     // 结构：应用信息卡 → 操作行（新建歌单在左、设置在右）→ 我的歌单列表。
@@ -112,8 +120,33 @@ fun MinePage(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { showCreateDialog = true }) {
-                    Text(text = stringResource(R.string.new_playlist))
+                // 新建与导入合到一个菜单里，避免标题行放两个按钮。
+                Box {
+                    IconButton(onClick = { showActions = true }) {
+                        Icon(
+                            painter = painterResource(R.drawable.baseline_more_vert_24),
+                            contentDescription = stringResource(R.string.my_playlists_actions),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showActions,
+                        onDismissRequest = { showActions = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.new_playlist)) },
+                            onClick = {
+                                showActions = false
+                                showCreateDialog = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.import_playlist)) },
+                            onClick = {
+                                showActions = false
+                                showImportDialog = true
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -135,6 +168,20 @@ fun MinePage(
                 MinePlaylistRow(playlist = playlist, onClick = { onOpenPlaylist(playlist.id) })
             }
         }
+    }
+
+    if (showImportDialog) {
+        ImportPlaylistDialog(
+            importing = importing,
+            onDismiss = { showImportDialog = false },
+            onConfirm = { link ->
+                viewModel.importPlaylist(link) { playlistId ->
+                    showImportDialog = false
+                    // 导入成功后直接进详情页，用户可以马上播放或重命名。
+                    if (playlistId != null) onOpenPlaylist(playlistId)
+                }
+            },
+        )
     }
 
     if (showCreateDialog) {
@@ -212,11 +259,20 @@ private fun MinePlaylistRow(playlist: LocalPlaylist, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = stringResource(R.string.playlist_song_count, playlist.songCount),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    // 导入歌单在曲目数前标注来源平台，与歌曲行样式一致。
+                    playlist.sourcePlatform?.let { platform ->
+                        PlatformTag(platform = platform)
+                    }
+                    Text(
+                        text = stringResource(R.string.playlist_song_count, playlist.songCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

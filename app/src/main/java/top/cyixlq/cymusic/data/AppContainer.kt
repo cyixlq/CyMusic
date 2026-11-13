@@ -6,6 +6,7 @@ import top.cyixlq.cymusic.data.local.CyMusicDatabase
 import top.cyixlq.cymusic.data.repository.DownloadStore
 import top.cyixlq.cymusic.data.repository.LibraryRepository
 import top.cyixlq.cymusic.data.repository.LocalMusicStore
+import top.cyixlq.cymusic.data.repository.PlaylistImporter
 import top.cyixlq.cymusic.data.repository.PlatformRepository
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.repository.ListCache
@@ -24,12 +25,16 @@ object AppContainer {
     @Volatile
     private var localMusic: LocalMusicStore? = null
 
+    @Volatile
+    private var playlistImporter: PlaylistImporter? = null
+
     fun initialize(context: Context) {
         val database = CyMusicDatabase.get(context)
         library = LibraryRepository(database.playlistDao())
         download = DownloadStore(database.downloadTaskDao())
         localMusic = LocalMusicStore(database.localSongDao())
         platform = PlatformRepository(cache = ListCache(PreferenceStringStore))
+        playlistImporter = PlaylistImporter(platform!!)
     }
 
     fun library(): LibraryRepository =
@@ -43,6 +48,9 @@ object AppContainer {
 
     fun localMusic(): LocalMusicStore =
         localMusic ?: error("AppContainer not initialized")
+
+    fun playlistImporter(): PlaylistImporter =
+        playlistImporter ?: error("AppContainer not initialized")
 
     @SuppressLint("StaticFieldLeak")
     @Volatile

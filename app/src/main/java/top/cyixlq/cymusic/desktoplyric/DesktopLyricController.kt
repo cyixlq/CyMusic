@@ -10,6 +10,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
+import kotlin.math.roundToInt
+import top.cyixlq.cymusic.data.settings.DesktopLyricBounds
 import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 
 /**
@@ -29,6 +31,25 @@ class DesktopLyricController(private val context: Context) {
 
     /** 是否显示半透明黑色背景。仅设置页调节外观时开启，正常播放时为透明。 */
     private var previewBackground: Boolean = false
+
+    /**
+     * 屏幕尺寸变化（横竖屏切换、分屏、折叠展开）后重新收敛位置。
+     *
+     * 横竖屏切换时屏幕宽高互换，原来的 x/y 很可能已经越界；
+     * 这里在尺寸变化回调里重跑一次约束，歌词不会留在屏幕外。
+     */
+    private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == android.view.Display.DEFAULT_DISPLAY) applyStyle()
+        }
+    }
+
+    private val displayManager: android.hardware.display.DisplayManager? by lazy {
+        context.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+    }
 
     val isShowing: Boolean get() = container != null
 
@@ -67,9 +88,9 @@ class DesktopLyricController(private val context: Context) {
             )
         }
 
+        val constrained = constrainedStyle()
         val layoutParams = WindowManager.LayoutParams(
-            // 宽度不得超过屏幕可用宽度，避免右侧超出屏幕。
-            minOf(dpToPx(style.widthDp), screenWidthPx()),
+            dpToPx(constrained.widthDp),
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -78,8 +99,8 @@ class DesktopLyricController(private val context: Context) {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dpToPx(style.xDp)
-            y = dpToPx(style.yDp.coerceAtLeast(0)).coerceAtLeast(0)
+            x = dpToPx(constrained.xDp)
+            y = dpToPx(constrained.yDp)
         }
 
         return runCatching {
@@ -88,6 +109,7 @@ class DesktopLyricController(private val context: Context) {
             rootView = root
             params = layoutParams
             lyricView = text
+            displayManager?.registerDisplayListener(displayListener, null)
             true
         }.getOrElse { false }
     }
@@ -119,12 +141,29 @@ class DesktopLyricController(private val context: Context) {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, style.fontSizeSp.toFloat())
         }
         rootView?.setBackgroundColor(backgroundFor(previewBackground))
-        layoutParams.width = minOf(dpToPx(style.widthDp), screenWidthPx())
-        layoutParams.x = dpToPx(style.xDp)
-        // 预览不再下移窗口：之前为了避开工具栏把 y 加了 64dp，
-        // 导致一进设置页歌词就「离开屏幕顶部」，与实际位置不一致。
-        layoutParams.y = dpToPx(style.yDp.coerceAtLeast(0)).coerceAtLeast(0)
+        // 宽度与坐标一律走同一套边界约束：滑块与悬浮窗用同一份数字，
+        // 不会出现「滑块能拖到屏幕外」或「转屏后跑到屏幕外」。
+        val constrained = constrainedStyle()
+        layoutParams.width = dpToPx(constrained.widthDp)
+        layoutParams.x = dpToPx(constrained.xDp)
+        layoutParams.y = dpToPx(constrained.yDp)
         runCatching { windowManager.updateViewLayout(view, layoutParams) }
+    }
+
+    /**
+     * 把当前样式收敛到屏幕范围内。
+     *
+     * 屏幕尺寸每读一次就重新算：横竖屏切换后调用 [applyStyle] 会自动把
+     * 原来的位置搬回屏幕内，不需要额外保存两份坐标。
+     */
+    fun constrainedStyle(): DesktopLyricStyle {
+        val metrics = context.resources.displayMetrics
+        val density = metrics.density.takeIf { it > 0f } ?: 1f
+        return DesktopLyricBounds.constrain(
+            style = style,
+            screenWidthDp = (metrics.widthPixels / density).roundToInt(),
+            screenHeightDp = (metrics.heightPixels / density).roundToInt(),
+        )
     }
 
     /** 预览底色：歌词颜色 + 50% 透明度。 */
@@ -135,6 +174,7 @@ class DesktopLyricController(private val context: Context) {
 
     fun hide() {
         val view = container ?: return
+        runCatching { displayManager?.unregisterDisplayListener(displayListener) }
         runCatching { windowManager.removeView(view) }
         container = null
         rootView = null
@@ -157,10 +197,7 @@ class DesktopLyricController(private val context: Context) {
     }
 
     private fun dpToPx(dp: Int): Int =
-        (dp * context.resources.displayMetrics.density).toInt()
-
-    private fun screenWidthPx(): Int =
-        context.resources.displayMetrics.widthPixels
+        (dp * context.resources.displayMetrics.density).roundToInt()
 
     private companion object {
         /** 预览底色透明度：50%（0x80）。颜色取自当前歌词颜色。 */

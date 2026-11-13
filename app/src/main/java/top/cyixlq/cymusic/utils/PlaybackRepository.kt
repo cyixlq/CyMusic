@@ -201,6 +201,8 @@ object PlaybackRepository {
 
         override fun onPlayerError(error: PlaybackException) {
             val controller = mediaController
+            // 本地文件被删：换音质也没用，直接提示并跳到下一首。
+            if (controller != null && reportMissingLocalFile(controller, error)) return
             // 优先降级：只要能再降一档就继续试，不判失败、不切歌。
             if (controller != null && retryWithLowerQuality(controller)) return
             // 所有音质都拿不到有效地址：判播放失败，提示后切下一首。
@@ -234,6 +236,52 @@ object PlaybackRepository {
         player.play()
         return true
     }
+
+    /**
+     * 本地音频文件已被删除（用户在文件管理里删了、或从下载列表勾选「同时删除本地文件」）。
+     *
+     * 与「网络/解析失败」区分开：音质降级对本地文件毫无意义，
+     * 提示文案也要明确说文件被删除。处理方式与播放失败一致——
+     * 队列里还有歌就自动跳下一首，没有就停下（不再无限重试同一个不存在的文件）。
+     *
+     * @return true 表示本次错误已由这里处理（调用方不要再走降级/通用失败分支）。
+     */
+    private fun reportMissingLocalFile(controller: Player, error: PlaybackException): Boolean {
+        val info = controller.currentMediaItem?.toPlaylistItemInfo() ?: return false
+        if (!info.song.isLocalFile) return false
+        // 只有「找不到文件 / 无法读取」才算被删除；其他错误（如格式损坏）仍走通用失败。
+        val missing = error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ||
+            error.causeChain().any { it is java.io.FileNotFoundException }
+        if (!missing) return false
+        CLog.w(TAG, "local file missing for ${info.songKey}: ${info.song.localUri}")
+        val context = appContext
+        val canSkip = shouldSkipAfterFailure(
+            repeatMode = controller.repeatMode,
+            mediaItemCount = controller.mediaItemCount,
+            hasNextMediaItem = controller.hasNextMediaItem(),
+        )
+        val message = when {
+            context == null -> info.song.name
+            canSkip -> context.getString(R.string.play_error_file_removed_skip, info.song.name)
+            else -> context.getString(R.string.play_error_file_removed, info.song.name)
+        }
+        _state.update { it.copy(errorMessage = message) }
+        message.toastShort()
+        if (!canSkip) {
+            controller.pause()
+            return true
+        }
+        val failedItemId = controller.currentMediaItem?.mediaId
+        controller.seekToNextMediaItem()
+        // STATE_IDLE 时 seek 只换索引不加载，必须补 prepare 才会真的播下一首。
+        if (needsPrepareAfterSeek(controller.playbackState)) controller.prepare()
+        controller.play()
+        CLog.i(TAG, "skip to next after missing file: from ${failedItemId?.take(8)}")
+        return true
+    }
+
+    /** 沿 cause 链遍历异常，用于识别被包装过的 FileNotFoundException。 */
+    private fun Throwable.causeChain(): Sequence<Throwable> = generateSequence(this) { it.cause }
 
     /** 降级到最低档仍失败：提示播放失败，再切下一首（单曲 / 单曲循环时暂停，避免死循环）。 */
     private fun reportPlaybackFailure(controller: Player?, error: PlaybackException) {

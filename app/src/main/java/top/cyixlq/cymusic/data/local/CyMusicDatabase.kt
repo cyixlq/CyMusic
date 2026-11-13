@@ -12,7 +12,7 @@ import androidx.room.RoomDatabase
         DownloadTaskEntity::class,
         LocalSongEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class CyMusicDatabase : RoomDatabase() {
@@ -32,7 +32,7 @@ abstract class CyMusicDatabase : RoomDatabase() {
         fun get(context: Context): CyMusicDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(context.applicationContext, CyMusicDatabase::class.java, DATABASE_NAME)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { instance = it }
             }

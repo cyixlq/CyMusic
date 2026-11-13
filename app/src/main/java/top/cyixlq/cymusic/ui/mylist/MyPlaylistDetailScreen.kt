@@ -38,6 +38,8 @@ import top.cyixlq.cymusic.ui.widget.FloatingToolbarPlayerScaffold
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.ui.widget.ToolbarCircleButton
 import top.cyixlq.cymusic.utils.PlaybackRepository
+import top.cyixlq.cymusic.utils.getString
+import top.cyixlq.cymusic.utils.toastShort
 
 /** 工具栏开始淡出的滚动距离（dp），与在线歌单详情保持一致。 */
 private val TOOLBAR_FADE_START_DP = 220.dp
@@ -53,9 +55,11 @@ fun MyPlaylistDetailScreen(
     val name by viewModel.name.collectAsStateWithLifecycle()
     val cover by viewModel.cover.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val syncing by viewModel.syncing.collectAsStateWithLifecycle()
     var showRename by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
+    var showSync by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -92,6 +96,16 @@ fun MyPlaylistDetailScreen(
                             expanded = showActions,
                             onDismissRequest = { showActions = false },
                         ) {
+                            // 导入歌单多一个「同步歌单」：只补在线有、本地没有的歌。
+                            if (viewModel.isImported) {
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.sync_playlist)) },
+                                    onClick = {
+                                        showActions = false
+                                        showSync = true
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(text = stringResource(R.string.rename_playlist)) },
                                 onClick = {
@@ -166,6 +180,36 @@ fun MyPlaylistDetailScreen(
                 }
             }
         }
+    }
+
+    if (showSync) {
+        AlertDialog(
+            onDismissRequest = { if (!syncing) showSync = false },
+            title = { Text(text = stringResource(R.string.sync_playlist)) },
+            text = { Text(text = stringResource(R.string.sync_playlist_confirm)) },
+            confirmButton = {
+                TextButton(
+                    enabled = !syncing,
+                    onClick = {
+                        viewModel.sync { added ->
+                            showSync = false
+                            when {
+                                added < 0 -> R.string.sync_playlist_failed.getString().toastShort()
+                                added == 0 -> R.string.sync_playlist_up_to_date.getString().toastShort()
+                                else -> R.string.sync_playlist_done.getString(added).toastShort()
+                            }
+                        }
+                    },
+                ) {
+                    Text(text = stringResource(if (syncing) R.string.syncing_playlist else R.string.confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSync = false }, enabled = !syncing) {
+                    Text(text = stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 
     if (showRename) {

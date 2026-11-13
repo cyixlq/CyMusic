@@ -17,7 +17,14 @@ data class LocalPlaylist(
     val name: String,
     val songCount: Int,
     val cover: String?,
-)
+    /** 导入歌单的来源平台；手动新建为 null。 */
+    val sourcePlatform: Platform? = null,
+    /** 来源平台上的歌单 ID，同步时用它重新拉列表。 */
+    val sourcePlaylistId: String? = null,
+) {
+    /** 是否为导入的在线歌单副本（详情页菜单与列表标识据此区分）。 */
+    val isImported: Boolean get() = sourcePlatform != null && !sourcePlaylistId.isNullOrBlank()
+}
 
 class LibraryRepository(
     private val dao: PlaylistDao,
@@ -70,11 +77,77 @@ class LibraryRepository(
         dao.deletePlaylist(playlistId)
     }
 
+    /** 单个歌单的元信息（判断是否为导入歌单、拿同步参数）。 */
+    suspend fun findPlaylist(playlistId: Long): PlaylistEntity? = dao.find(playlistId)
+
+    /**
+     * 导入在线歌单：新建一个本地歌单并把在线歌曲存进去。
+     *
+     * 同一平台同一在线歌单只导入一次，重复导入时返回已存在的歌单 ID 并追加缺的歌曲。
+     * @return 本地歌单 ID。
+     */
+    suspend fun importPlaylist(
+        name: String,
+        cover: String?,
+        platform: Platform,
+        sourcePlaylistId: String,
+        songs: List<Song>,
+    ): Long {
+        val existing = dao.findBySource(platform.id, sourcePlaylistId)
+        val playlistId = existing?.id ?: run {
+            val timestamp = now()
+            dao.insertPlaylist(
+                PlaylistEntity(
+                    name = name.ifBlank { sourcePlaylistId },
+                    coverUrl = cover,
+                    createdAt = timestamp,
+                    updatedAt = timestamp,
+                    sourcePlatform = platform.id,
+                    sourcePlaylistId = sourcePlaylistId,
+                ),
+            )
+        }
+        if (songs.isNotEmpty()) {
+            insertSongs(playlistId, songs)
+        }
+        return playlistId
+    }
+
+    /**
+     * 增量同步：只补在线有、本地没有的歌，不删除本地多出来的。
+     *
+     * @return 本次新增的歌曲数。
+     */
+    suspend fun syncPlaylist(playlistId: Long, onlineSongs: List<Song>): Int {
+        val localKeys = dao.songsOf(playlistId)
+            .map { "${it.platform}:${it.songId}" }
+            .toSet()
+        val missing = onlineSongs.filter { "${it.platform.id}:${it.id}" !in localKeys }
+        if (missing.isEmpty()) return 0
+        insertSongs(playlistId, missing)
+        return missing.size
+    }
+
+    /** 批量插入；从当前最大 position 之后追加，保持在线顺序。 */
+    private suspend fun insertSongs(playlistId: Long, songs: List<Song>) {
+        var position = dao.maxPosition(playlistId) + 1
+        songs.forEach { song ->
+            dao.insertSong(song.toEntity(playlistId, position, now()))
+            position++
+        }
+        // 只刷新 updated_at：同步不该改歌单名。
+        dao.touch(playlistId, now())
+    }
+
     private fun PlaylistWithCount.toLocalPlaylist() = LocalPlaylist(
         id = playlist.id,
         name = playlist.name,
         songCount = songCount,
         cover = playlist.coverUrl,
+        sourcePlatform = playlist.sourcePlatform?.let { id ->
+            Platform.entries.firstOrNull { it.id == id }
+        },
+        sourcePlaylistId = playlist.sourcePlaylistId,
     )
 }
 
