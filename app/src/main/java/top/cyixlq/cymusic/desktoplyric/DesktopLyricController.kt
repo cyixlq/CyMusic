@@ -10,7 +10,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
-import kotlin.math.roundToInt
 import top.cyixlq.cymusic.data.settings.DesktopLyricBounds
 import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 
@@ -88,9 +87,9 @@ class DesktopLyricController(private val context: Context) {
             )
         }
 
-        val constrained = constrainedStyle()
+        val geometry = geometry()
         val layoutParams = WindowManager.LayoutParams(
-            dpToPx(constrained.widthDp),
+            geometry.widthPx,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -99,8 +98,8 @@ class DesktopLyricController(private val context: Context) {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dpToPx(constrained.xDp)
-            y = dpToPx(constrained.yDp)
+            x = geometry.xPx
+            y = geometry.yPx
         }
 
         return runCatching {
@@ -110,6 +109,24 @@ class DesktopLyricController(private val context: Context) {
             params = layoutParams
             lyricView = text
             displayManager?.registerDisplayListener(displayListener, null)
+            // 首次布局后拿到真实高度，重算一次垂直位置：
+            // 添加窗口时只有估算高度，垂直 100% 会差出十几像素。
+            root.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(
+                    v: View,
+                    left: Int,
+                    top: Int,
+                    right: Int,
+                    bottom: Int,
+                    oldLeft: Int,
+                    oldTop: Int,
+                    oldRight: Int,
+                    oldBottom: Int,
+                ) {
+                    v.removeOnLayoutChangeListener(this)
+                    if (container === v) applyStyle()
+                }
+            })
             true
         }.getOrElse { false }
     }
@@ -141,28 +158,42 @@ class DesktopLyricController(private val context: Context) {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, style.fontSizeSp.toFloat())
         }
         rootView?.setBackgroundColor(backgroundFor(previewBackground))
-        // 宽度与坐标一律走同一套边界约束：滑块与悬浮窗用同一份数字，
-        // 不会出现「滑块能拖到屏幕外」或「转屏后跑到屏幕外」。
-        val constrained = constrainedStyle()
-        layoutParams.width = dpToPx(constrained.widthDp)
-        layoutParams.x = dpToPx(constrained.xDp)
-        layoutParams.y = dpToPx(constrained.yDp)
+        // 宽度与坐标每次都用当前屏幕重算：配置存的是百分比，
+        // 横竖屏切换、分屏后自动换算到新尺寸，用户设置的数字不会被动过。
+        val geometry = geometry()
+        layoutParams.width = geometry.widthPx
+        layoutParams.x = geometry.xPx
+        layoutParams.y = geometry.yPx
         runCatching { windowManager.updateViewLayout(view, layoutParams) }
     }
 
+    /** 一次换算的产物：当前屏幕下的绝对像素。 */
+    private data class Geometry(val widthPx: Int, val xPx: Int, val yPx: Int)
+
     /**
-     * 把当前样式收敛到屏幕范围内。
+     * 把百分比样式换算成当前屏幕下的绝对像素。
      *
-     * 屏幕尺寸每读一次就重新算：横竖屏切换后调用 [applyStyle] 会自动把
-     * 原来的位置搬回屏幕内，不需要额外保存两份坐标。
+     * 屏幕尺寸每次重新读：横竖屏切换后 [applyStyle] 会拿到新尺寸，
+     * 百分比天然适配，不需要再额外「夹回屏幕内」。
      */
-    fun constrainedStyle(): DesktopLyricStyle {
+    private fun geometry(): Geometry {
         val metrics = context.resources.displayMetrics
-        val density = metrics.density.takeIf { it > 0f } ?: 1f
-        return DesktopLyricBounds.constrain(
-            style = style,
-            screenWidthDp = (metrics.widthPixels / density).roundToInt(),
-            screenHeightDp = (metrics.heightPixels / density).roundToInt(),
+        // scaledDensity 在 API 34 起标记废弃，等价于 density × fontScale，
+        // 这里显式相乘，避免依赖已废弃的字段。
+        val scaledDensity = (metrics.density * context.resources.configuration.fontScale)
+            .takeIf { it > 0f } ?: 1f
+        val widthPx = DesktopLyricBounds.widthPx(style.widthPercent, metrics.widthPixels)
+        // 有实测高度就用实测值：垂直 100% 时底边能真正贴住屏幕底边，
+        // 而不是被估算高与真实高的差值顶出一截。字体撑高后第一次测量前仍走估算。
+        val actualHeight = rootView?.height?.takeIf { it > 0 }
+        val lyricHeightPx = actualHeight ?: DesktopLyricBounds.lyricHeightPx(
+            fontSizeSp = style.fontSizeSp,
+            scaledDensity = scaledDensity,
+        )
+        return Geometry(
+            widthPx = widthPx,
+            xPx = DesktopLyricBounds.xPx(style.xPercent, metrics.widthPixels, widthPx),
+            yPx = DesktopLyricBounds.yPx(style.yPercent, metrics.heightPixels, lyricHeightPx),
         )
     }
 
@@ -195,9 +226,6 @@ class DesktopLyricController(private val context: Context) {
         view.text = text
         view.isSelected = text.isNotEmpty()
     }
-
-    private fun dpToPx(dp: Int): Int =
-        (dp * context.resources.displayMetrics.density).roundToInt()
 
     private companion object {
         /** 预览底色透明度：50%（0x80）。颜色取自当前歌词颜色。 */

@@ -85,33 +85,40 @@ class SettingsStore(private val store: StringStore) {
     fun putDesktopLyricEnabled(enabled: Boolean) = store.putString(KEY_DESKTOP_LYRIC, enabled.toString())
 
     /**
-     * 桌面歌词外观（宽度、字号、位置、颜色）。
+     * 桌面歌词外观（宽度百分比、字号、位置百分比、颜色）。
      *
      * 由设置页直接配置，悬浮窗不再支持拖动（需求变更 2026-11-03）。
+     * 宽度与位置自 2026-11-14 起改用百分比：横竖屏都以当前屏幕宽度为 100%，
+     * 转屏后按新尺寸自动换算，不再存 dp 绝对值。
+     *
+     * 旧版存的是 dp 整数（`width` 常见 320、`x`/`y` 常见几百），与新版的百分比
+     * 落在同一批 key 上会读出离谱的值，因此**改了 key 名**，旧值直接作废走默认值。
      */
     fun desktopLyricStyle(): DesktopLyricStyle {
-        val width = store.getString(KEY_DESKTOP_LYRIC_WIDTH)?.toIntOrNull()
-            ?: DesktopLyricStyle.DEFAULT_WIDTH_DP
+        val width = store.getString(KEY_DESKTOP_LYRIC_WIDTH_PERCENT)?.toIntOrNull()
+            ?: DesktopLyricStyle.DEFAULT_WIDTH_PERCENT
         val fontSize = store.getString(KEY_DESKTOP_LYRIC_FONT_SIZE)?.toIntOrNull()
             ?: DesktopLyricStyle.DEFAULT_FONT_SIZE_SP
-        val x = store.getString(KEY_DESKTOP_LYRIC_X)?.toIntOrNull() ?: DesktopLyricStyle.DEFAULT_X_DP
-        val y = store.getString(KEY_DESKTOP_LYRIC_Y)?.toIntOrNull() ?: DesktopLyricStyle.DEFAULT_Y_DP
+        val x = store.getString(KEY_DESKTOP_LYRIC_X_PERCENT)?.toIntOrNull()
+            ?: DesktopLyricStyle.DEFAULT_X_PERCENT
+        val y = store.getString(KEY_DESKTOP_LYRIC_Y_PERCENT)?.toIntOrNull()
+            ?: DesktopLyricStyle.DEFAULT_Y_PERCENT
         val color = store.getString(KEY_DESKTOP_LYRIC_COLOR)?.toLongOrNull()?.toInt()
             ?: DesktopLyricStyle.DEFAULT_COLOR
         return DesktopLyricStyle(
-            widthDp = width.coerceIn(DesktopLyricStyle.MIN_WIDTH_DP, DesktopLyricStyle.MAX_WIDTH_DP),
+            widthPercent = width.coerceIn(DesktopLyricStyle.MIN_WIDTH_PERCENT, DesktopLyricStyle.MAX_WIDTH_PERCENT),
             fontSizeSp = fontSize.coerceIn(DesktopLyricStyle.MIN_FONT_SIZE_SP, DesktopLyricStyle.MAX_FONT_SIZE_SP),
-            xDp = x.coerceIn(DesktopLyricStyle.MIN_X_DP, DesktopLyricStyle.MAX_X_DP),
-            yDp = y.coerceAtLeast(DesktopLyricStyle.MIN_Y_DP),
+            xPercent = DesktopLyricBounds.clampPercent(x),
+            yPercent = DesktopLyricBounds.clampPercent(y),
             color = color,
         )
     }
 
     fun putDesktopLyricStyle(style: DesktopLyricStyle) {
-        store.putString(KEY_DESKTOP_LYRIC_WIDTH, style.widthDp.toString())
+        store.putString(KEY_DESKTOP_LYRIC_WIDTH_PERCENT, style.widthPercent.toString())
         store.putString(KEY_DESKTOP_LYRIC_FONT_SIZE, style.fontSizeSp.toString())
-        store.putString(KEY_DESKTOP_LYRIC_X, style.xDp.toString())
-        store.putString(KEY_DESKTOP_LYRIC_Y, style.yDp.toString())
+        store.putString(KEY_DESKTOP_LYRIC_X_PERCENT, style.xPercent.toString())
+        store.putString(KEY_DESKTOP_LYRIC_Y_PERCENT, style.yPercent.toString())
         store.putString(KEY_DESKTOP_LYRIC_COLOR, style.color.toString())
     }
 
@@ -133,10 +140,13 @@ class SettingsStore(private val store: StringStore) {
         const val KEY_CACHE_LIMIT = "settings.cache.limit"
         const val KEY_CACHE_CUSTOM_BYTES = "settings.cache.customBytes"
         const val KEY_DESKTOP_LYRIC = "settings.desktopLyric.enabled"
-        const val KEY_DESKTOP_LYRIC_WIDTH = "settings.desktopLyric.width"
+
+        // 新 key：存百分比。旧 key（…width / …x / …y，存 dp）直接弃用，
+        // 不做迁移——两套单位相同 key 混读会得到「宽度 320%」这种离谱值。
+        const val KEY_DESKTOP_LYRIC_WIDTH_PERCENT = "settings.desktopLyric.widthPercent"
         const val KEY_DESKTOP_LYRIC_FONT_SIZE = "settings.desktopLyric.fontSize"
-        const val KEY_DESKTOP_LYRIC_X = "settings.desktopLyric.x"
-        const val KEY_DESKTOP_LYRIC_Y = "settings.desktopLyric.y"
+        const val KEY_DESKTOP_LYRIC_X_PERCENT = "settings.desktopLyric.xPercent"
+        const val KEY_DESKTOP_LYRIC_Y_PERCENT = "settings.desktopLyric.yPercent"
         const val KEY_DESKTOP_LYRIC_COLOR = "settings.desktopLyric.color"
     }
 }

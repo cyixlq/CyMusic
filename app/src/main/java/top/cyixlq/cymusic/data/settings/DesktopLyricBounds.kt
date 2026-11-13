@@ -3,67 +3,70 @@ package top.cyixlq.cymusic.data.settings
 import kotlin.math.roundToInt
 
 /**
- * 状态栏歌词的显示边界约束。
+ * 状态栏歌词的几何换算（需求变更 2026-11-14）。
  *
- * 目标：**歌词永远完整落在当前屏幕内**，与宽度、横竖屏都不冲突。
+ * 配置项以**百分比**存储，这里负责把百分比换算成当前屏幕下的绝对像素：
  *
- * 规则（对齐主流音乐 App）：
- * - 宽度上限 = 屏幕「窄边」长度。竖屏时窄边是宽度、横屏时窄边是高度，
- *   因此同一份配置在两种方向下都不会超出短边。
- * - 水平位置范围 = `0 .. 屏幕宽 - 歌词宽`：拉到最左贴着屏幕左边，拉到最右让右端贴着屏幕右边。
- * - 垂直位置范围 = `0 .. 屏幕高 - 歌词高`，同理。
+ * - **宽度**：屏幕宽度 × 百分比。竖屏、横屏都以当前屏幕宽度为 100%，
+ *   转屏后自动按新宽度重算，不需要保存两套数值。
+ * - **水平位置**：可移动范围 = 屏幕宽 − 歌词宽。0% 让歌词左边贴屏幕最左端，
+ *   100% 让右边贴屏幕最右端，中间线性插值。
+ * - **垂直位置**：可移动范围 = 屏幕高 − 歌词高，0% 顶边贴顶、100% 底边贴底。
  *
- * 把范围计算集中在这里，设置页滑块与悬浮窗用的是同一套数字，
- * 不会出现「滑块允许拖到屏幕外」这种不一致。
+ * 因为所有位置都是相对量，转屏 / 分屏后**不需要再「夹回屏幕内」**——
+ * 旧实现存的是 dp 绝对值，转屏时必须重新收敛，也正是「设置值被悄悄改掉」的来源。
  */
 object DesktopLyricBounds {
 
-    /** 歌词行高估算：字号 × 该系数。用于在尚未测量到实际高度时限制垂直位置。 */
+    /** 歌词行高估算系数：字号 × 该系数。仅在尚未测量到实际高度时使用。 */
     private const val LINE_HEIGHT_FACTOR = 1.5f
 
-    /** 歌词高度估算（dp）。 */
-    fun lyricHeightDp(fontSizeSp: Int): Int =
-        (fontSizeSp * LINE_HEIGHT_FACTOR).roundToInt().coerceAtLeast(1)
+    /** 歌词高度估算（px）。[scaledDensity] 是 sp → px 的换算比。 */
+    fun lyricHeightPx(fontSizeSp: Int, scaledDensity: Float): Int =
+        (fontSizeSp * scaledDensity * LINE_HEIGHT_FACTOR).roundToInt().coerceAtLeast(1)
 
-    /** 宽度上限：屏幕窄边。 */
-    fun maxWidthDp(screenWidthDp: Int, screenHeightDp: Int): Int =
-        minOf(screenWidthDp, screenHeightDp).coerceAtLeast(DesktopLyricStyle.MIN_WIDTH_DP)
-
-    /** 水平位置可达的最大值；宽度已占满屏幕时为 0。 */
-    fun maxXDp(screenWidthDp: Int, widthDp: Int): Int =
-        (screenWidthDp - widthDp).coerceAtLeast(0)
-
-    /** 垂直位置可达的最大值；歌词高已占满屏幕时为 0。 */
-    fun maxYDp(screenHeightDp: Int, fontSizeSp: Int): Int =
-        (screenHeightDp - lyricHeightDp(fontSizeSp)).coerceAtLeast(0)
-
-    /**
-     * 把样式收敛到当前屏幕范围内。
-     *
-     * 依次收敛宽度 → 水平 → 垂直：宽度先变，x 的上限随之变化，
-     * 顺序反过来会得到一个已经越界的 x。
-     * 横竖屏切换后调用这个方法，就能把原来的位置重新摆回屏幕内，
-     * 不会出现「转屏后歌词跑到屏幕外」。
-     */
-    fun constrain(
-        style: DesktopLyricStyle,
-        screenWidthDp: Int,
-        screenHeightDp: Int,
-    ): DesktopLyricStyle {
-        val width = style.widthDp
-            .coerceIn(DesktopLyricStyle.MIN_WIDTH_DP, maxWidthDp(screenWidthDp, screenHeightDp))
-        val x = style.xDp.coerceIn(0, maxXDp(screenWidthDp, width))
-        val y = style.yDp.coerceIn(0, maxYDp(screenHeightDp, style.fontSizeSp))
-        return style.copy(widthDp = width, xDp = x, yDp = y)
+    /** 宽度百分比换算成像素；越界百分比先夹到 10%–100%，结果不会超过屏幕宽。 */
+    fun widthPx(widthPercent: Int, screenWidthPx: Int): Int {
+        val percent = widthPercent.coerceIn(
+            DesktopLyricStyle.MIN_WIDTH_PERCENT,
+            DesktopLyricStyle.MAX_WIDTH_PERCENT,
+        )
+        val screen = screenWidthPx.coerceAtLeast(1)
+        return (screen * percent / 100f)
+            .roundToInt()
+            .coerceIn(1, screen)
     }
 
-    /** 供设置页直接构造滑块区间。 */
-    fun widthRange(screenWidthDp: Int, screenHeightDp: Int): IntRange =
-        DesktopLyricStyle.MIN_WIDTH_DP..maxWidthDp(screenWidthDp, screenHeightDp)
+    /** 水平方向的可移动距离：歌词右边能贴到屏幕右边时的位移量。 */
+    fun travelXPx(screenWidthPx: Int, widthPx: Int): Int =
+        (screenWidthPx - widthPx).coerceAtLeast(0)
 
-    fun xRange(screenWidthDp: Int, widthDp: Int): IntRange =
-        0..maxXDp(screenWidthDp, widthDp)
+    /** 垂直方向的可移动距离：歌词底边能贴到屏幕底部时的位移量。 */
+    fun travelYPx(screenHeightPx: Int, lyricHeightPx: Int): Int =
+        (screenHeightPx - lyricHeightPx).coerceAtLeast(0)
 
-    fun yRange(screenHeightDp: Int, fontSizeSp: Int): IntRange =
-        0..maxYDp(screenHeightDp, fontSizeSp)
+    /** 水平位置的绝对像素：0% 贴左、100% 贴右。 */
+    fun xPx(xPercent: Int, screenWidthPx: Int, widthPx: Int): Int =
+        (travelXPx(screenWidthPx, widthPx) * clampPercent(xPercent) / 100f).roundToInt()
+
+    /** 垂直位置的绝对像素：0% 贴顶、100% 贴底。 */
+    fun yPx(yPercent: Int, screenHeightPx: Int, lyricHeightPx: Int): Int =
+        (travelYPx(screenHeightPx, lyricHeightPx) * clampPercent(yPercent) / 100f).roundToInt()
+
+    fun clampPercent(percent: Int): Int = percent.coerceIn(DesktopLyricStyle.MIN_PERCENT, DesktopLyricStyle.MAX_PERCENT)
+
+    /**
+     * 把样式的百分比收敛到合法区间。
+     *
+     * 只夹百分比本身，不再依赖屏幕尺寸：宽度 10%–100%，位置 0%–100%。
+     * 这样横竖屏切换时配置值原样保留，用户看到的数字不会被后台悄悄改动。
+     */
+    fun constrain(style: DesktopLyricStyle): DesktopLyricStyle = style.copy(
+        widthPercent = style.widthPercent.coerceIn(
+            DesktopLyricStyle.MIN_WIDTH_PERCENT,
+            DesktopLyricStyle.MAX_WIDTH_PERCENT,
+        ),
+        xPercent = clampPercent(style.xPercent),
+        yPercent = clampPercent(style.yPercent),
+    )
 }

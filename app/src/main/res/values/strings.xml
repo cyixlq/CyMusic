@@ -133,8 +133,8 @@
     <string name="desktop_lyric_position_y">垂直位置</string>
     <string name="desktop_lyric_color">颜色</string>
     <string name="desktop_lyric_appearance">桌面歌词外观</string>
-    <string name="value_dp">%1$d dp</string>
     <string name="value_sp">%1$d sp</string>
+    <string name="value_percent">%1$d%%</string>
     <string name="color_white">白色</string>
     <string name="color_black">黑色</string>
     <string name="color_yellow">黄色</string>

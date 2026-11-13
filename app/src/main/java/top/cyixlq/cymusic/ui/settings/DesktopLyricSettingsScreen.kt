@@ -1,6 +1,5 @@
 package top.cyixlq.cymusic.ui.settings
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,7 +35,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.math.roundToInt
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.AppContainer
-import top.cyixlq.cymusic.data.settings.DesktopLyricBounds
 import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
@@ -127,21 +125,15 @@ fun DesktopLyricSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column {
+                            // 宽度、水平、垂直全部用百分比：横竖屏都以当前屏幕宽度为 100%，
+                            // 转屏后按新尺寸自动换算，用户设置的数字不会再被后台改动。
                             SliderRow(
                                 label = stringResource(R.string.desktop_lyric_width),
-                                valueText = stringResource(R.string.value_dp, style.widthDp),
-                                value = style.widthDp.toFloat(),
-                                range = screenWidthDpRange(context),
+                                valueText = stringResource(R.string.value_percent, style.widthPercent),
+                                value = style.widthPercent.toFloat(),
+                                range = DesktopLyricStyle.MIN_WIDTH_PERCENT..DesktopLyricStyle.MAX_WIDTH_PERCENT,
                                 onValueChange = { value ->
-                                    // 宽度变了，水平上限跟着变：先按新宽度收敛再落库，
-                                    // 否则会存下一个超出屏幕的 x。
-                                    viewModel.setLyricStyle(
-                                        DesktopLyricBounds.constrain(
-                                            style.copy(widthDp = value.roundToInt()),
-                                            screenWidthDp(context),
-                                            screenHeightDp(context),
-                                        ),
-                                    )
+                                    viewModel.setLyricStyle(style.copy(widthPercent = value.roundToInt()))
                                     flashPreview()
                                 },
                             )
@@ -152,56 +144,29 @@ fun DesktopLyricSettingsScreen(
                                 value = style.fontSizeSp.toFloat(),
                                 range = DesktopLyricStyle.MIN_FONT_SIZE_SP..DesktopLyricStyle.MAX_FONT_SIZE_SP,
                                 onValueChange = { value ->
-                                    // 字号变大时歌词更高，垂直位置上限会变小。
-                                    viewModel.setLyricStyle(
-                                        DesktopLyricBounds.constrain(
-                                            style.copy(fontSizeSp = value.roundToInt()),
-                                            screenWidthDp(context),
-                                            screenHeightDp(context),
-                                        ),
-                                    )
+                                    viewModel.setLyricStyle(style.copy(fontSizeSp = value.roundToInt()))
                                     flashPreview()
                                 },
                             )
                             HorizontalDivider()
                             SliderRow(
                                 label = stringResource(R.string.desktop_lyric_position_x),
-                                valueText = stringResource(R.string.value_dp, style.xDp),
-                                value = style.xDp.toFloat(),
-                                // 上限随宽度变化：最右只能让歌词右端贴屏幕右边。
-                                range = DesktopLyricBounds.xRange(
-                                    screenWidthDp(context),
-                                    style.widthDp,
-                                ),
+                                valueText = stringResource(R.string.value_percent, style.xPercent),
+                                value = style.xPercent.toFloat(),
+                                range = DesktopLyricStyle.MIN_PERCENT..DesktopLyricStyle.MAX_PERCENT,
                                 onValueChange = { value ->
-                                    viewModel.setLyricStyle(
-                                        DesktopLyricBounds.constrain(
-                                            style.copy(xDp = value.roundToInt()),
-                                            screenWidthDp(context),
-                                            screenHeightDp(context),
-                                        ),
-                                    )
+                                    viewModel.setLyricStyle(style.copy(xPercent = value.roundToInt()))
                                     flashPreview()
                                 },
                             )
                             HorizontalDivider()
                             SliderRow(
                                 label = stringResource(R.string.desktop_lyric_position_y),
-                                valueText = stringResource(R.string.value_dp, style.yDp),
-                                value = style.yDp.toFloat(),
-                                // 上限 = 屏幕高 - 歌词高，保证底边不出屏幕。
-                                range = DesktopLyricBounds.yRange(
-                                    screenHeightDp(context),
-                                    style.fontSizeSp,
-                                ),
+                                valueText = stringResource(R.string.value_percent, style.yPercent),
+                                value = style.yPercent.toFloat(),
+                                range = DesktopLyricStyle.MIN_PERCENT..DesktopLyricStyle.MAX_PERCENT,
                                 onValueChange = { value ->
-                                    viewModel.setLyricStyle(
-                                        DesktopLyricBounds.constrain(
-                                            style.copy(yDp = value.roundToInt()),
-                                            screenWidthDp(context),
-                                            screenHeightDp(context),
-                                        ),
-                                    )
+                                    viewModel.setLyricStyle(style.copy(yPercent = value.roundToInt()))
                                     flashPreview()
                                 },
                             )
@@ -339,18 +304,3 @@ private fun SliderRow(
     }
 }
 
-/** 屏幕宽（dp）。 */
-internal fun screenWidthDp(context: Context): Int {
-    val metrics = context.resources.displayMetrics
-    return (metrics.widthPixels / (metrics.density.takeIf { it > 0f } ?: 1f)).roundToInt()
-}
-
-/** 屏幕高（dp）。 */
-internal fun screenHeightDp(context: Context): Int {
-    val metrics = context.resources.displayMetrics
-    return (metrics.heightPixels / (metrics.density.takeIf { it > 0f } ?: 1f)).roundToInt()
-}
-
-/** 宽度滑块上限：屏幕窄边。 */
-internal fun screenWidthDpRange(context: Context): IntRange =
-    DesktopLyricBounds.widthRange(screenWidthDp(context), screenHeightDp(context))

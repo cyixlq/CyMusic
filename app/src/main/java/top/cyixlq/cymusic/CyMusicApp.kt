@@ -1,8 +1,7 @@
 package top.cyixlq.cymusic
 
 import top.cyixlq.cymusic.data.AppContainer
-import top.cyixlq.cymusic.data.repository.PreferenceStringStore
-import top.cyixlq.cymusic.data.settings.SettingsStore
+import top.cyixlq.cymusic.data.settings.DesktopLyricSettings
 import top.cyixlq.cymusic.utils.PlaybackRepository
 
 import android.app.Application
@@ -28,10 +27,10 @@ class CyMusicApp : Application() {
      * 权限被撤销时 [DesktopLyricCoordinator.start] 返回 false，此时把开关同步为关闭。
      */
     private fun restoreDesktopLyricIfEnabled() {
-        val settings = SettingsStore(PreferenceStringStore)
-        if (!settings.desktopLyricEnabled()) return
+        if (!DesktopLyricSettings.enabled.value) return
         val started = AppContainer.desktopLyric(this).start()
-        if (!started) settings.putDesktopLyricEnabled(false)
+        // 走共享状态源，界面订阅者才会看到被回滚后的「已关闭」。
+        if (!started) DesktopLyricSettings.setEnabled(false)
     }
 
 }

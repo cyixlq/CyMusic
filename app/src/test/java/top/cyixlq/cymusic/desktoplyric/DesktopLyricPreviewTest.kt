@@ -3,6 +3,7 @@ package top.cyixlq.cymusic.desktoplyric
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import top.cyixlq.cymusic.data.settings.DesktopLyricBounds
 import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 
 /**
@@ -68,11 +69,12 @@ class DesktopLyricPreviewTest {
         assertEquals(500L, DesktopLyricCoordinator.PREVIEW_BACKGROUND_DURATION_MS)
     }
 
-    /** y 不允许为负，且不再额外下移（原先预览会 +64dp）。 */
+    /** 垂直位置以百分比表示，默认值直接可用（不再额外下移）。 */
     @Test
     fun previewDoesNotShiftWindowDown() {
-        val style = DesktopLyricStyle(yDp = 0)
+        val style = DesktopLyricStyle(yPercent = 0)
 
-        assertTrue("配置的 y 应被原样使用", style.yDp.coerceAtLeast(0) == 0)
+        assertTrue("配置的 y 百分比应被原样使用", style.yPercent == 0)
+        assertEquals(0, DesktopLyricBounds.yPx(style.yPercent, screenHeightPx = 2400, lyricHeightPx = 50))
     }
 }

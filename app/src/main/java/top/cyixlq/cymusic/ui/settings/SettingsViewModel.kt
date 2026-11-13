@@ -2,14 +2,18 @@ package top.cyixlq.cymusic.ui.settings
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.cyixlq.cymusic.cache.MediaCache
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.CacheLimit
+import top.cyixlq.cymusic.data.settings.DesktopLyricSettings
+import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Quality
@@ -23,8 +27,7 @@ data class SettingsUiState(
     val batchQuality: Quality = Quality.K320,
     val platform: Platform = Platform.KW,
     val desktopLyric: Boolean = false,
-    val lyricStyle: top.cyixlq.cymusic.data.settings.DesktopLyricStyle =
-        top.cyixlq.cymusic.data.settings.DesktopLyricStyle(),
+    val lyricStyle: DesktopLyricStyle = DesktopLyricStyle(),
 )
 
 class SettingsViewModel(private val app: Context) : ViewModel() {
@@ -34,6 +37,21 @@ class SettingsViewModel(private val app: Context) : ViewModel() {
     private val _state = MutableStateFlow(readState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
+    init {
+        // 订阅共享状态：设置页与「状态栏歌词」二级页是两个独立 ViewModel，
+        // 二级页改开关后必须立刻反映到上级页的「已开启 / 已关闭」文案。
+        viewModelScope.launch {
+            DesktopLyricSettings.enabled.collect { enabled ->
+                _state.value = _state.value.copy(desktopLyric = enabled)
+            }
+        }
+        viewModelScope.launch {
+            DesktopLyricSettings.style.collect { style ->
+                _state.value = _state.value.copy(lyricStyle = style)
+            }
+        }
+    }
+
     private fun readState() = SettingsUiState(
         cacheEnabled = store.cacheEnabled(),
         cacheLimit = store.cacheLimit(),
@@ -42,8 +60,8 @@ class SettingsViewModel(private val app: Context) : ViewModel() {
         quality = store.quality(),
         batchQuality = store.batchQuality(),
         platform = store.platform(),
-        desktopLyric = store.desktopLyricEnabled(),
-        lyricStyle = store.desktopLyricStyle(),
+        desktopLyric = DesktopLyricSettings.enabled.value,
+        lyricStyle = DesktopLyricSettings.style.value,
     )
 
     fun refreshSize() {
@@ -87,13 +105,13 @@ class SettingsViewModel(private val app: Context) : ViewModel() {
     }
 
     fun setDesktopLyric(enabled: Boolean) {
-        store.putDesktopLyricEnabled(enabled)
+        DesktopLyricSettings.setEnabled(enabled)
         _state.value = _state.value.copy(desktopLyric = enabled)
         val coordinator = top.cyixlq.cymusic.data.AppContainer.desktopLyric(app)
         if (enabled) {
             // 权限已由调用方校验；启动失败时回滚开关，避免状态与实际情况不一致。
             if (!coordinator.start()) {
-                store.putDesktopLyricEnabled(false)
+                DesktopLyricSettings.setEnabled(false)
                 _state.value = _state.value.copy(desktopLyric = false)
             }
         } else {
@@ -105,10 +123,10 @@ class SettingsViewModel(private val app: Context) : ViewModel() {
     fun canDrawOverlays(): Boolean = android.provider.Settings.canDrawOverlays(app)
 
     /** 修改桌面歌词外观并即时应用到悬浮窗（需求变更 2026-11-03）。 */
-    fun setLyricStyle(style: top.cyixlq.cymusic.data.settings.DesktopLyricStyle) {
-        store.putDesktopLyricStyle(style)
-        _state.value = _state.value.copy(lyricStyle = style)
-        top.cyixlq.cymusic.data.AppContainer.desktopLyric(app).applyStyle(style)
+    fun setLyricStyle(style: DesktopLyricStyle) {
+        DesktopLyricSettings.setStyle(style)
+        _state.value = _state.value.copy(lyricStyle = DesktopLyricSettings.style.value)
+        top.cyixlq.cymusic.data.AppContainer.desktopLyric(app).applyStyle(DesktopLyricSettings.style.value)
     }
 
     suspend fun clearCache() {
