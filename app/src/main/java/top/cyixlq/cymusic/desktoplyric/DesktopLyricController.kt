@@ -92,9 +92,7 @@ class DesktopLyricController(private val context: Context) {
             geometry.widthPx,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            windowFlags(),
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -226,6 +224,26 @@ class DesktopLyricController(private val context: Context) {
         view.text = text
         view.isSelected = text.isNotEmpty()
     }
+
+    /**
+     * 悬浮窗的窗口标志。
+     *
+     * 这是一个纯展示窗口：既不该抢焦点，也不该接收触摸。
+     *
+     * - `FLAG_NOT_FOCUSABLE`：不参与焦点，不会抢走输入法或应用内的按键。
+     *   注意它单独**不能**穿透触摸——只是「不聚焦」的窗口照样会吃掉它覆盖到的点击。
+     * - `FLAG_NOT_TOUCHABLE`：触摸事件直接穿透到下方应用。缺了它，歌词条所在的那一条
+     *   横向区域就点不动应用内的控件（底部导航、播放条都会被它挡住）。
+     * - `FLAG_NOT_TOUCH_MODAL`：窗口外的触摸照常分发给其它窗口。
+     * - `FLAG_LAYOUT_IN_SCREEN` / `FLAG_LAYOUT_NO_LIMITS`：允许窗口铺到状态栏与屏幕边缘，
+     *   百分比定位才有「贴到屏幕最左/最右/最底」的效果。
+     */
+    internal fun windowFlags(): Int =
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
 
     private companion object {
         /** 预览底色透明度：50%（0x80）。颜色取自当前歌词颜色。 */
