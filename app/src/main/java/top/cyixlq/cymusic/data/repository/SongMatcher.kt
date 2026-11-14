@@ -172,6 +172,39 @@ object SongMatcher {
     }
 
     /**
+     * 严格判定「就是同一首歌」——用于**没有人工复核**的场合（批量换源、历史锚点回填）。
+     *
+     * 与 [rank] 的区别：rank 只是把最像的排前面，最终由用户确认；
+     * 这里一旦判真就会直接改写歌单，所以只接受两种强证据：
+     *
+     * - 歌名与歌手归一后都完全一致；或
+     * - 时长完全一致（秒级，不是 5 秒容差）+ 歌名互含 + 歌手互含。
+     *
+     * 只靠「歌名互含 + 时长接近」的弱匹配一律不认——真机上出现过同名同长度的
+     * 《偷情》被换成《一生所爱》。用「互含」而不是「相等」是为了容忍
+     * 「晴天」vs「晴天 电影版」、「周杰伦」vs「周杰伦、方文山」这类写法差异。
+     */
+    internal fun isSameSong(origin: Song, candidate: Song): Boolean {
+        val name = normalize(origin.name)
+        if (name.isEmpty()) return false
+        val singer = normalize(sortSingers(origin.artist))
+        val otherName = normalize(candidate.name)
+        val otherSinger = normalize(sortSingers(candidate.artist))
+
+        val sameName = name == otherName
+        val sameSinger = singer.isNotEmpty() && singer == otherSinger
+        if (sameName && sameSinger) return true
+
+        val originSec = origin.duration / 1000
+        val candidateSec = candidate.duration / 1000
+        val exactDuration = originSec > 0L && originSec == candidateSec
+        val nameRelated = otherName.isNotEmpty() && (otherName.contains(name) || name.contains(otherName))
+        val singerRelated = singer.isNotEmpty() && otherSinger.isNotEmpty() &&
+            (otherSinger.contains(singer) || singer.contains(otherSinger))
+        return exactDuration && nameRelated && singerRelated
+    }
+
+    /**
      * 歌手名归一：多歌手按分隔符拆开后排序再拼回。
      *
      * 各平台把「周杰伦、方文山」和「方文山、周杰伦」当成两首歌，

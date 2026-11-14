@@ -105,6 +105,17 @@ interface PlaylistDao {
             .map { "${it.platform}:${it.songId}" }
             .toSet()
 
+        // 每首歌换完之后应该带的锚点：始终指向**最初那首**。
+        // 多次换源时不能让锚点跟着目标走，否则第二次换源后同步又对不上了。
+        val anchors = HashMap<String, Pair<String, String>>()
+        for (song in current) {
+            val target = byOrigin["${song.platform}:${song.songId}"] ?: continue
+            anchors.putIfAbsent(
+                "${target.platform}:${target.songId}",
+                (song.originPlatform ?: song.platform) to (song.originSongId ?: song.songId),
+            )
+        }
+
         val rebuilt = ArrayList<PlaylistSongEntity>(current.size)
         val seen = HashSet<String>()
         var replaced = 0
@@ -113,9 +124,8 @@ interface PlaylistDao {
             val target = byOrigin[key]
             if (target == null) {
                 // 未被替换的歌原样保留，但若它就是某次换源的目标且已经落位，则去重。
-                val normalized = "${song.platform}:${song.songId}"
-                if (normalized in pendingTargets && seen.contains(normalized)) continue
-                if (seen.add(normalized)) rebuilt += song
+                if (key in pendingTargets && seen.contains(key)) continue
+                if (seen.add(key)) rebuilt += song
                 continue
             }
             replaced++
@@ -124,13 +134,39 @@ interface PlaylistDao {
             rebuilt += target.copy(position = song.position, addedAt = song.addedAt)
         }
 
+        // 锚点统一在这一步贴上去：换过去的歌如果因为去重被合并，
+        // 最后留下的那一条（可能是原本就在歌单里的同目标歌）也要继承锚点。
+        val applied = rebuilt.map { entity ->
+            val anchor = anchors["${entity.platform}:${entity.songId}"]
+            if (anchor == null || entity.originSongId != null) {
+                entity
+            } else {
+                entity.copy(originPlatform = anchor.first, originSongId = anchor.second)
+            }
+        }
+
         deleteSongsOf(playlistId)
-        rebuilt.forEachIndexed { index, entity ->
+        applied.forEachIndexed { index, entity ->
             insertSong(entity.copy(playlistId = playlistId, position = index))
         }
         touch(playlistId, updatedAt)
         return replaced
     }
+
+    /** 按主键读单条，换源时要拿旧行的锚点继承到新行上。 */
+    @Query("SELECT * FROM playlist_song WHERE playlist_id = :playlistId AND platform = :platform AND song_id = :songId")
+    suspend fun findSong(playlistId: Long, platform: String, songId: String): PlaylistSongEntity?
+
+    /** 给某一行补上锚点：单条换源的目标已存在、或同步回填历史锚点时使用。 */
+    @Query(
+        "UPDATE playlist_song SET origin_platform = :originPlatform, origin_song_id = :originSongId " +
+            "WHERE playlist_id = :playlistId AND platform = :platform AND song_id = :songId",
+    )
+    suspend fun setAnchor(playlistId: Long, platform: String, songId: String, originPlatform: String, originSongId: String)
+
+    /** 历史锚点回填完成标记：回填只做一次，之后同步只走精确匹配。 */
+    @Query("UPDATE playlist SET anchors_ported = 1, updated_at = :updatedAt WHERE id = :playlistId")
+    suspend fun markAnchorsPorted(playlistId: Long, updatedAt: Long)
 
     @Query("DELETE FROM playlist_song WHERE playlist_id = :playlistId")
     suspend fun deleteSongsOf(playlistId: Long)

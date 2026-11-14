@@ -78,11 +78,23 @@ class LibraryRepository(
     suspend fun replaceSong(playlistId: Long, origin: Song, target: Song): Boolean {
         if (origin.platform == target.platform && origin.id == target.id) return false
         val position = dao.positionOf(playlistId, origin.platform.id, origin.id) ?: return false
-        // 目标歌已在同一歌单里时不能插第二次（主键冲突），只删掉旧的。
+        // 锚点指向最初那首：本行之前换过源就沿用旧锚点，否则锚点就是自己。
+        val old = dao.findSong(playlistId, origin.platform.id, origin.id)
+        val anchorPlatform = old?.originPlatform ?: origin.platform.id
+        val anchorSongId = old?.originSongId ?: origin.id
+        // 目标歌已在同一歌单里时不能插第二次（主键冲突），只删掉旧的，锚点补到目标那条上。
+        // 一行只能记一个锚点：如果目标那条本身也是换过来的，锚点会被本次的覆盖，
+        // 它原来的那首在线歌下次同步会被重新加回来。两首歌换到同一个目标本就无法完全表达，
+        // 这里优先保证「刚刚这次换源」不被判成新增。
         val duplicated = dao.contains(playlistId, target.platform.id, target.id) > 0
         dao.deleteSong(playlistId, origin.platform.id, origin.id)
-        if (!duplicated) {
-            dao.insertSong(target.toEntity(playlistId, position, now()))
+        if (duplicated) {
+            dao.setAnchor(playlistId, target.platform.id, target.id, anchorPlatform, anchorSongId)
+        } else {
+            dao.insertSong(
+                target.toEntity(playlistId, position, now())
+                    .copy(originPlatform = anchorPlatform, originSongId = anchorSongId),
+            )
         }
         dao.touch(playlistId, now())
         return true
@@ -143,6 +155,8 @@ class LibraryRepository(
                     updatedAt = timestamp,
                     sourcePlatform = platform.id,
                     sourcePlaylistId = sourcePlaylistId,
+                    // 全新导入的歌单不可能有「升级前换过源」的行，不必做锚点回填。
+                    anchorsPorted = true,
                 ),
             )
         }
@@ -155,16 +169,79 @@ class LibraryRepository(
     /**
      * 增量同步：只补在线有、本地没有的歌，不删除本地多出来的。
      *
-     * @return 本次新增的歌曲数。
+     * 「本地有没有」不能只看 `平台:ID`：换源会把主键改掉（`kw:123` → `kg:456`），
+     * 于是在线列表里的 `kw:123` 会被判成新增，歌单里出现一份换过源的、一份原平台的。
+     * 因此匹配用**并集**：每行自己的键 ∪ 它的换源锚点键。
+     *
+     * 升级前的换源没有锚点。这种情况下第一次同步会跑一次内容比对（[SongMatcher.isSameSong]）
+     * 把锚点回填，回填完置 `anchors_ported`，之后彻底走精确匹配、不再做模糊判断。
+     *
+     * @return 本次新增的歌曲数（不包含靠回填识别出的「同一首」）。
      */
     suspend fun syncPlaylist(playlistId: Long, onlineSongs: List<Song>): Int {
-        val localKeys = dao.songsOf(playlistId)
-            .map { "${it.platform}:${it.songId}" }
-            .toSet()
-        val missing = onlineSongs.filter { "${it.platform.id}:${it.id}" !in localKeys }
+        val rows = dao.songsOf(playlistId)
+        val playlist = dao.find(playlistId)
+        val onlineKeys = onlineSongs.mapTo(HashSet()) { "${it.platform.id}:${it.id}" }
+        var missing = onlineSongs.filterNot { "${it.platform.id}:${it.id}" in keysOf(rows) }
+
+        // 回填必须无条件跑一次（哪怕这次没有缺歌）：否则「本次没有新增」时不置位，
+        // 以后第一次出现新增时才回填，那首新歌就可能被旧的换源行误认领。
+        if (playlist != null && !playlist.anchorsPorted) {
+            missing = portAnchors(playlistId, rows, onlineKeys, missing)
+        }
         if (missing.isEmpty()) return 0
         insertSongs(playlistId, missing)
         return missing.size
+    }
+
+    /** 每行的有效身份：自己 + 换源锚点（没换过源时锚点为空）。 */
+    private fun keysOf(rows: List<PlaylistSongEntity>): Set<String> = rows.flatMap { row ->
+        listOfNotNull(
+            "${row.platform}:${row.songId}",
+            row.originPlatform?.takeIf { row.originSongId != null }?.let { "$it:${row.originSongId}" },
+        )
+    }.toSet()
+
+    /**
+     * 历史锚点回填：给升级前换过源的歌补上原始身份，只做一次。
+     *
+     * 不止看「缺的那几首」：本地某一行自己不在在线列表里（`kw:1` 换成了 `kg:901`），
+     * 就说明它来自换源，要在在线列表里找它的原曲。这样即使本次同步没有新增，
+     * 也能把历史换源的锚点补上。
+     *
+     * 匹配用严格门槛，且**一个本地行只能认领一首在线歌**，避免两首在线歌（同名不同版本）
+     * 抢到同一行、互相覆盖锚点。
+     */
+    private suspend fun portAnchors(
+        playlistId: Long,
+        rows: List<PlaylistSongEntity>,
+        onlineKeys: Set<String>,
+        missing: List<Song>,
+    ): List<Song> {
+        // 本地有、在线没有的行：候选的「换源结果」，帮它找回原曲。
+        // 已经有锚点的（新版本换源写下的）不需要回填，跳过——否则会拿它自己的原曲再覆盖一遍。
+        // 手动加进歌单的歌也可能落在这里，理论上会和后来上线的一首同名歌混淆；
+        // 这个判断只发生在回填这一次，代价可接受。
+        val orphans = rows.filter {
+            it.originSongId == null && "${it.platform}:${it.songId}" !in onlineKeys
+        }
+        // 在线有、本地没有的歌：既可能是新增，也可能是某个 orphan 的原曲。
+        // 用「取走」而不是打标记，保证一首在线歌只会被认领一次。
+        val candidates = missing.toMutableList()
+
+        for (orphan in orphans) {
+            val orphanSong = orphan.toSong() ?: continue
+            val index = candidates.indexOfFirst { SongMatcher.isSameSong(it, orphanSong) }
+            if (index < 0) continue
+            val origin = candidates.removeAt(index)
+            dao.setAnchor(playlistId, orphan.platform, orphan.songId, origin.platform.id, origin.id)
+        }
+
+        // 剩下的才是真正新增的歌。
+        // 无论是否全部匹配上，都置位：模糊判断只允许发生一次，
+        // 否则以后每次同步都会拿新入的歌去和旧的换源行凑。
+        dao.markAnchorsPorted(playlistId, now())
+        return candidates
     }
 
     /** 批量插入；从当前最大 position 之后追加，保持在线顺序。 */

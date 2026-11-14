@@ -20,4 +20,12 @@ data class PlaylistEntity(
     @ColumnInfo(name = "source_platform") val sourcePlatform: String? = null,
     /** 来源平台上的歌单 ID，同步时用它重新拉取在线列表。 */
     @ColumnInfo(name = "source_playlist_id") val sourcePlaylistId: String? = null,
+    /**
+     * 是否已完成「历史换源记录回填」（0 = 未做，1 = 已做）。
+     *
+     * 换源锚点（`PlaylistSongEntity.origin*`）是后加的：升级前换过源的歌没有锚点，
+     * 光靠精确匹配仍然会被同步判成新增。所以第一次同步时跑一次内容比对把锚点补上，
+     * 补完就置 1，之后彻底走精确匹配，不再做模糊判断。
+     */
+    @ColumnInfo(name = "anchors_ported", defaultValue = "0") val anchorsPorted: Boolean = false,
 )

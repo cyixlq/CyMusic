@@ -36,13 +36,8 @@ data class BatchSwitchSummary(
 /**
  * 批量换源（对标项目没有这个功能，这是在本项目单曲换源基础上扩展的）。
  *
- * 与单曲换源的区别只有一点：**没有用户挑选环节**，因此只能取每个平台排在最前面的
- * 那首作为默认推荐。为降低「换错」的概率，这里不采用「第一个有结果就换」的粗糙做法，
- * 而是要求候选至少满足一条更强的证据：
- *
- * - 歌手与歌名归一后都完全一致；或
- * - 时长完全一致（秒级）且歌名互含。
- *
+ * 与单曲换源的区别只有一点：**没有用户挑选环节**，因此只能取匹配度最高且证据足够强
+ * 的那首。门槛见 [SongMatcher.isSameSong]（批量换源与同步的历史锚点回填共用同一套判定）：
  * 只靠「时长差 5 秒以内」的弱匹配不参与自动换源——那正是单曲模式里展示给用户
  * 让用户自己判断的那批，自动替换会把这些误判直接写进歌单。
  *
@@ -138,30 +133,7 @@ class BatchSourceSwitcher(
      */
     internal fun isConfidentMatch(origin: Song, candidate: Song): Boolean {
         if (origin.platform == candidate.platform && origin.id == candidate.id) return false
-        val name = SongMatcher.normalize(origin.name)
-        val singer = SongMatcher.normalize(SongMatcher.sortSingers(origin.artist))
-        val otherName = SongMatcher.normalize(candidate.name)
-        val otherSinger = SongMatcher.normalize(SongMatcher.sortSingers(candidate.artist))
-        if (name.isEmpty()) return false
-
-        val sameName = name == otherName
-        val sameSinger = singer.isNotEmpty() && singer == otherSinger
-        if (sameName && sameSinger) return true
-
-        // 第二条强证据：时长完全一致（不是 5 秒容差）+ 歌名互含 + 歌手互含。
-        //
-        // 为什么歌手这条也必须留着：各平台常给歌名加后缀（「晴天 电影版」），
-        // 这种差异可靠时长一致来兜；但如果歌手完全对不上，那大概率是翻唱或
-        // 同名不同曲——真机上就出现过同名同长度的《偷情》被换成《一生所爱》。
-        // 用「互含」而不是「相等」是为了容忍「周杰伦」vs「周杰伦、方文山」。
-        val originSec = origin.duration / 1000
-        val candidateSec = candidate.duration / 1000
-        val exactDuration = originSec > 0L && originSec == candidateSec
-        val nameRelated = otherName.isNotEmpty() &&
-            (otherName.contains(name) || name.contains(otherName))
-        val singerRelated = singer.isNotEmpty() && otherSinger.isNotEmpty() &&
-            (otherSinger.contains(singer) || singer.contains(otherSinger))
-        return exactDuration && nameRelated && singerRelated
+        return SongMatcher.isSameSong(origin, candidate)
     }
 
     private companion object {
