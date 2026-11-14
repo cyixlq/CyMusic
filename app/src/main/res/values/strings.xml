@@ -184,6 +184,10 @@
     <string name="local_music_count">共 %1$d 首</string>
     <string name="local_music_permission_needed">需要音频文件访问权限才能扫描本地歌曲</string>
     <string name="local_scan_done">扫描完成，共 %1$d 首</string>
+    <!-- 本地 / 下载 / 歌单详情里的歌曲筛选框 -->
+    <string name="song_filter_hint">搜索歌名或歌手</string>
+    <string name="song_filter_empty">没有匹配「%1$s」的歌曲</string>
+    <string name="song_filter_clear">清除筛选</string>
     <string name="download_empty">还没有下载任务</string>
     <string name="download_status_queued">排队中</string>
     <string name="download_status_running">下载中 %1$d%%</string>

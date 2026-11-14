@@ -61,7 +61,9 @@ import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.PlayAllAction
 import top.cyixlq.cymusic.ui.widget.DeleteConfirmDialog
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
+import top.cyixlq.cymusic.ui.widget.SongFilterField
 import top.cyixlq.cymusic.ui.widget.SongListItem
+import top.cyixlq.cymusic.ui.widget.matchSong
 import top.cyixlq.cymusic.ui.widget.ToolbarCircleButton
 import top.cyixlq.cymusic.utils.PlaybackRepository
 import top.cyixlq.cymusic.utils.getString
@@ -123,9 +125,22 @@ fun LocalMusicScreen(
     // 本地歌曲删除确认：勾选「同时删除本地文件」才动磁盘。
     var pendingLocalDelete by remember { mutableStateOf<Song?>(null) }
 
+    // 两个页签各记一份筛选词：切页签时互不干扰，返回后仍保留。
+    var localQuery by remember { mutableStateOf("") }
+    var downloadQuery by remember { mutableStateOf("") }
+
+    val allLocalSongs = songs.orEmpty()
+    val filteredLocalSongs = remember(allLocalSongs, localQuery) {
+        allLocalSongs.filter { matchSong(localQuery, it.name, it.artist, it.album) }
+    }
+    val filteredDownloads = remember(downloadedSongs, downloadQuery) {
+        downloadedSongs.filter { matchSong(downloadQuery, it.name, it.artist, it.album) }
+    }
+
+    // 批量操作作用于筛选后的结果：用户筛出十首再加到队列，加的就该是这十首。
     val batchSongs = when (currentTab) {
-        LocalMusicTab.LOCAL -> songs.orEmpty()
-        LocalMusicTab.DOWNLOAD -> downloadedSongs
+        LocalMusicTab.LOCAL -> filteredLocalSongs
+        LocalMusicTab.DOWNLOAD -> filteredDownloads
     }
 
     PlayerScaffold(
@@ -151,7 +166,10 @@ fun LocalMusicScreen(
             val bottomPadding = contentPadding.calculateBottomPadding()
             when (tabs.getOrNull(page)) {
                 LocalMusicTab.LOCAL -> LocalSongsTab(
-                    songs = songs,
+                    allSongs = allLocalSongs,
+                    songs = filteredLocalSongs,
+                    query = localQuery,
+                    onQueryChange = { localQuery = it },
                     scanning = scanning,
                     onScan = requestScan,
                     contentPadding = PaddingValues(bottom = bottomPadding),
@@ -160,7 +178,10 @@ fun LocalMusicScreen(
 
                 LocalMusicTab.DOWNLOAD -> DownloadTab(
                     tasks = tasks,
-                    downloadedSongs = downloadedSongs,
+                    allSongs = downloadedSongs,
+                    downloadedSongs = filteredDownloads,
+                    query = downloadQuery,
+                    onQueryChange = { downloadQuery = it },
                     onRetry = viewModel::retry,
                     onDelete = viewModel::deleteDownload,
                     contentPadding = PaddingValues(bottom = bottomPadding),
@@ -298,14 +319,17 @@ private fun TabLabel(text: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 internal fun LocalSongsTab(
-    songs: List<Song>?,
+    allSongs: List<Song>,
+    songs: List<Song>,
+    query: String,
+    onQueryChange: (String) -> Unit,
     scanning: Boolean,
     onScan: () -> Unit,
     contentPadding: PaddingValues,
     onDelete: (Song) -> Unit = {},
 ) {
     when {
-        scanning && songs.isNullOrEmpty() -> Box(
+        scanning && allSongs.isEmpty() -> Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
@@ -322,7 +346,7 @@ internal fun LocalSongsTab(
             }
         }
 
-        songs.isNullOrEmpty() -> Column(
+        allSongs.isEmpty() -> Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -342,43 +366,53 @@ internal fun LocalSongsTab(
             }
         }
 
-        else -> LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = contentPadding,
-        ) {
-            item(key = "actions") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        else -> Column(modifier = Modifier.fillMaxSize()) {
+            SongFilterField(query = query, onQueryChange = onQueryChange)
+            if (songs.isEmpty()) {
+                LocalStateMessage(
+                    text = stringResource(R.string.song_filter_empty, query.trim()),
+                    modifier = Modifier.fillMaxWidth().height(160.dp),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = contentPadding,
                 ) {
-                    PlayAllAction(onClick = { PlaybackRepository.playSongs(songs) })
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = stringResource(R.string.local_music_count, songs.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            itemsIndexed(songs, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
-                SongListItem(
-                    song = song,
-                    onClick = { PlaybackRepository.playSong(song) },
-                    index = index + 1,
-                    // 本地文件已在设备上，不需要下载入口。
-                    showDownload = false,
-                    menuExtras = { dismiss ->
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.delete)) },
-                            onClick = {
-                                dismiss()
-                                onDelete(song)
+                    item(key = "actions") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PlayAllAction(onClick = { PlaybackRepository.playSongs(songs) })
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = stringResource(R.string.local_music_count, songs.size),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    itemsIndexed(songs, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
+                        SongListItem(
+                            song = song,
+                            onClick = { PlaybackRepository.playSong(song) },
+                            index = index + 1,
+                            // 本地文件已在设备上，不需要下载入口。
+                            showDownload = false,
+                            menuExtras = { dismiss ->
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.delete)) },
+                                    onClick = {
+                                        dismiss()
+                                        onDelete(song)
+                                    },
+                                )
                             },
                         )
-                    },
-                )
+                    }
+                }
             }
         }
     }
@@ -387,7 +421,10 @@ internal fun LocalSongsTab(
 @Composable
 private fun DownloadTab(
     tasks: List<DownloadTaskEntity>?,
+    allSongs: List<Song>,
     downloadedSongs: List<Song>,
+    query: String,
+    onQueryChange: (String) -> Unit,
     onRetry: (DownloadTaskEntity) -> Unit,
     onDelete: (DownloadTaskEntity, Boolean) -> Unit,
     contentPadding: PaddingValues,
@@ -399,7 +436,27 @@ private fun DownloadTab(
         )
         return
     }
+    // 筛选词不为空时只保留命中的任务行；输入仍在列表上方常驻，便于继续修改。
+    val visibleTasks = remember(tasks, query, allSongs) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            tasks
+        } else {
+            val matchedKeys = allSongs
+                .filter { matchSong(q, it.name, it.artist, it.album) }
+                .mapTo(mutableSetOf()) { "${it.platform.id}:${it.id}" }
+            tasks.filter { "${it.platform}:${it.songId}" in matchedKeys }
+        }
+    }
     Column(modifier = Modifier.fillMaxSize()) {
+        SongFilterField(query = query, onQueryChange = onQueryChange)
+        if (visibleTasks.isEmpty()) {
+            LocalStateMessage(
+                text = stringResource(R.string.song_filter_empty, query.trim()),
+                modifier = Modifier.fillMaxWidth().height(160.dp),
+            )
+            return@Column
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -418,7 +475,7 @@ private fun DownloadTab(
             )
         }
         DownloadTaskList(
-            tasks = tasks,
+            tasks = visibleTasks,
             onRetry = onRetry,
             onDelete = onDelete,
             contentPadding = contentPadding,

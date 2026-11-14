@@ -50,7 +50,10 @@ class LocalSongDeleteMenuTest {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     LocalSongsTab(
+                        allSongs = listOf(localSong("1", "甜甜的")),
                         songs = listOf(localSong("1", "甜甜的")),
+                        query = "",
+                        onQueryChange = {},
                         scanning = false,
                         onScan = {},
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(),

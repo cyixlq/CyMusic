@@ -35,8 +35,10 @@ import top.cyixlq.cymusic.ui.playlists.PlaybackActions
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.CollapsingCoverHeader
 import top.cyixlq.cymusic.ui.widget.FloatingToolbarPlayerScaffold
+import top.cyixlq.cymusic.ui.widget.SongFilterField
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.ui.widget.ToolbarCircleButton
+import top.cyixlq.cymusic.ui.widget.matchSong
 import top.cyixlq.cymusic.utils.PlaybackRepository
 import top.cyixlq.cymusic.utils.getString
 import top.cyixlq.cymusic.utils.toastShort
@@ -60,6 +62,8 @@ fun MyPlaylistDetailScreen(
     var showDelete by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
     var showSync by remember { mutableStateOf(false) }
+    // 详情页内的筛选词：只在本地列表上过滤，不发网络请求。
+    var filterQuery by remember { mutableStateOf("") }
 
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -162,21 +166,40 @@ fun MyPlaylistDetailScreen(
                         )
                     }
                 } else {
-                    item(key = "actions") {
-                        PlaybackActions(
-                            enabled = true,
-                            onPlayAll = { PlaybackRepository.playSongs(songs.orEmpty()) },
-                            onAddToQueue = { PlaybackRepository.addSongs(songs.orEmpty()) },
+                    val visible = songs.orEmpty().filter {
+                        matchSong(filterQuery, it.name, it.artist, it.album)
+                    }
+                    item(key = "filter") {
+                        SongFilterField(
+                            query = filterQuery,
+                            onQueryChange = { filterQuery = it },
                         )
                     }
-                    itemsIndexed(songs.orEmpty(), key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
-                        SongListItem(
-                            song = song,
-                            onClick = { PlaybackRepository.playSong(song) },
-                            onRemoveFromPlaylist = { viewModel.remove(song) },
-                            index = index + 1,
-                            playlistId = playlistId,
-                        )
+                    if (visible.isEmpty()) {
+                        item(key = "filter-empty") {
+                            LocalStateMessage(
+                                text = stringResource(R.string.song_filter_empty, filterQuery.trim()),
+                                modifier = Modifier.fillMaxWidth().height(200.dp),
+                            )
+                        }
+                    } else {
+                        item(key = "actions") {
+                            PlaybackActions(
+                                enabled = true,
+                                // 播放全部 / 加入队列跟随筛选结果：只筛出十首时播的就是这十首。
+                                onPlayAll = { PlaybackRepository.playSongs(visible) },
+                                onAddToQueue = { PlaybackRepository.addSongs(visible) },
+                            )
+                        }
+                        itemsIndexed(visible, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
+                            SongListItem(
+                                song = song,
+                                onClick = { PlaybackRepository.playSong(song) },
+                                onRemoveFromPlaylist = { viewModel.remove(song) },
+                                index = index + 1,
+                                playlistId = playlistId,
+                            )
+                        }
                     }
                 }
             }

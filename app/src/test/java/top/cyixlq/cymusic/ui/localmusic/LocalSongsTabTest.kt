@@ -3,6 +3,7 @@ package top.cyixlq.cymusic.ui.localmusic
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import top.cyixlq.cymusic.ui.widget.matchSong
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -56,7 +59,10 @@ class LocalSongsTabTest {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     LocalSongsTab(
+                        allSongs = emptyList(),
                         songs = emptyList(),
+                        query = "",
+                        onQueryChange = {},
                         scanning = false,
                         onScan = { scanCalls++ },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(),
@@ -79,7 +85,10 @@ class LocalSongsTabTest {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     LocalSongsTab(
+                        allSongs = emptyList(),
                         songs = emptyList(),
+                        query = "",
+                        onQueryChange = {},
                         scanning = true,
                         onScan = {},
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(),
@@ -106,7 +115,10 @@ class LocalSongsTabTest {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     LocalSongsTab(
+                        allSongs = songs,
                         songs = songs,
+                        query = "",
+                        onQueryChange = {},
                         scanning = false,
                         onScan = {},
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(),
@@ -122,6 +134,65 @@ class LocalSongsTabTest {
         composeTestRule.onNodeWithText("播放全部").assertIsDisplayed()
     }
 
+    /** 有歌曲时长筛框常驻；按歌手筛选后只剩匹配项。 */
+    @Test
+    fun filterNarrowsListByArtist() {
+        val all = listOf(
+            localSong("1", "甜甜的", "周杰伦"),
+            localSong("2", "稻香", "周杰伦"),
+            localSong("3", "后来", "刘若英"),
+        )
+        // 用 Compose 状态而不是普通 var：输入后需要触发重组，列表才会跟着筛。
+        val query = mutableStateOf("")
+        composeTestRule.setContent {
+            MaterialTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    LocalSongsTab(
+                        allSongs = all,
+                        songs = all.filter { matchSong(query.value, it.name, it.artist, it.album) },
+                        query = query.value,
+                        onQueryChange = { query.value = it },
+                        scanning = false,
+                        onScan = {},
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(),
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("搜索歌名或歌手").assertIsDisplayed()
+        composeTestRule.onNodeWithText("共 3 首").assertIsDisplayed()
+
+        composeTestRule.onNodeWithText("搜索歌名或歌手").performTextInput("周杰伦")
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("共 2 首").assertIsDisplayed()
+        composeTestRule.onNodeWithText("后来").assertDoesNotExist()
+    }
+
+    /** 筛不到任何歌时给出明确提示，而不是一片空白。 */
+    @Test
+    fun filterWithNoMatchShowsHint() {
+        val all = listOf(localSong("1", "甜甜的", "周杰伦"))
+        composeTestRule.setContent {
+            MaterialTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    LocalSongsTab(
+                        allSongs = all,
+                        songs = emptyList(),
+                        query = "不存在的歌",
+                        onQueryChange = {},
+                        scanning = false,
+                        onScan = {},
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(),
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("没有匹配「不存在的歌」的歌曲").assertIsDisplayed()
+    }
+
     /** 本地歌的更多菜单里不应出现「下载」：文件已在设备上。 */
     @Test
     fun localSongHasNoDownloadEntry() {
@@ -130,7 +201,10 @@ class LocalSongsTabTest {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     LocalSongsTab(
+                        allSongs = songs,
                         songs = songs,
+                        query = "",
+                        onQueryChange = {},
                         scanning = false,
                         onScan = {},
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(),
