@@ -42,6 +42,10 @@ class PlatformRepository(
     suspend fun playlistSongs(platform: Platform, id: String, page: Int): PageResult<Song> =
         api(platform).playlistSongs(id, page)
 
+    /** 在线歌单元信息（导入时取原名用）。 */
+    suspend fun playlistInfo(platform: Platform, id: String): PlaylistSummary =
+        api(platform).playlistInfo(id)
+
     suspend fun boards(platform: Platform): List<Board> {
         val key = "boards.${platform.id}"
         val type = TypeToken.getParameterized(List::class.java, Board::class.java).type

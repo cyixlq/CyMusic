@@ -36,6 +36,14 @@ class PlaylistImporter(
         return songs
     }
 
+    /** 在线歌单的原名；取不到（链接失效、平台拒绝）时返回 null，由调用方决定回退名。 */
+    suspend fun playlistName(platform: Platform, playlistId: String): String? =
+        runCatching { platformRepository.playlistInfo(platform, playlistId) }
+            .getOrNull()
+            ?.name
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+
     /** 歌单封面取首首歌曲的封面（在线歌单本身不带封面时也能有图）。 */
     fun coverOf(songs: List<Song>): String? = songs.firstOrNull()?.cover
 

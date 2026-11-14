@@ -77,7 +77,9 @@ class MineViewModel : ViewModel() {
                 }
                 val playlistId = runCatching {
                     library.importPlaylist(
-                        name = defaultName(parsed.platform, songs.size),
+                        // 优先用在线歌单的原名；取不到（链接失效、平台拒绝）时回退到「平台名 · 曲目数」。
+                        name = importer.playlistName(parsed.platform, parsed.playlistId)
+                            ?: defaultName(parsed.platform, songs.size),
                         cover = importer.coverOf(songs),
                         platform = parsed.platform,
                         sourcePlaylistId = parsed.playlistId,
