@@ -98,13 +98,15 @@ class WyPlatformApi(
     override suspend fun playlistSongs(id: String, page: Int): PageResult<Song> {
         val (detail, privileges) = fetchDetail(id, page)
         val from = (page - 1) * SONG_PAGE_SIZE
-        // 详情接口一次最多返回 200 首（实测 n=100000 仍为 200）；超出部分按 trackIds 分批取详情。
-        val cached = if (detail.tracks.size >= 200) sessionTracks(id) else null
-        val tracks = cached ?: detail.tracks
+        // 详情接口返回的 tracks 可能被截断（实测 `n=1000` 被忽略，111 首的歌单只给 10 首），
+        // 而 trackIds 始终是完整的。两者条数不等时按 trackIds 分批补取详情。
+        val cached = if (detail.trackIds.size > detail.tracks.size) sessionTracks(detail) else null
+        val tracks = cached?.tracks ?: detail.tracks
+        val trackPrivileges = cached?.privileges ?: privileges
         val items = tracks.drop(from).take(SONG_PAGE_SIZE).mapIndexed { index, track ->
-            track.toSong(privileges.getOrNull(from + index))
+            track.toSong(trackPrivileges.getOrNull(from + index))
         }
-        val hasMore = from + items.size < (cached?.size ?: detail.trackCount ?: tracks.size)
+        val hasMore = from + items.size < (cached?.tracks?.size ?: detail.trackCount ?: tracks.size)
         return PageResult(items, if (items.isNotEmpty() && hasMore) page + 1 else null)
     }
 
@@ -231,23 +233,24 @@ class WyPlatformApi(
         )
         if (body.code != 200) throw PlatformParseException("wy playlist detail code=${body.code}")
         val detail = body.playlist ?: throw PlatformParseException("wy playlist detail has no playlist")
-        lastDetail = detail
-        lastPrivileges = body.privileges
         return detail to body.privileges
     }
 
     /**
-     * 超过 200 首的歌单：按 `trackIds` 分批调用歌曲详情。
+     * 歌单被截断时按 `trackIds` 分批补取歌曲详情。
      *
-     * 实测单次最多返回 199 首（请求 200 会少 1 条，500 会 HTTP 400），因此每批 100 首。
+     * 触发条件是 `trackIds` 比 `tracks` 长，而不是写死「超过 200 首」——
+     * 实测 `n=1000` 也会被忽略，111 首的歌单 `tracks` 只给 10 条（导入只进来 10 首就是这个原因）。
+     * 单次最多 200 个 ID（实测 200 一次能取全 111 首，500 会 HTTP 400），这里每批 100 个留余量。
      * 结果在会话内缓存，避免翻页重复请求（技术方案 6.3）。
      */
-    private suspend fun sessionTracks(id: String): List<WyTrack>? {
+    private suspend fun sessionTracks(detail: WyPlaylistDetail): WyTrackBatch? {
+        val id = detail.id.toString()
         fullTracks[id]?.let { return it }
-        val detail = lastDetail?.takeIf { it.id.toString() == id } ?: return null
         val ids = detail.trackIds.map { it.id }
         if (ids.isEmpty()) return null
         val collected = mutableListOf<WyTrack>()
+        val privileges = mutableListOf<WyPrivilege>()
         ids.chunked(BATCH_DETAIL_SIZE).forEach { chunk ->
             val c = URLEncoder.encode(chunk.joinToString(",", "[", "]") { """{"id":$it}""" }, "UTF-8").replace("+", "%20")
             val body = http.getJson(
@@ -257,9 +260,13 @@ class WyPlatformApi(
             )
             if (body.code != 200) throw PlatformParseException("wy song detail code=${body.code}")
             collected += body.songs
+            // song/detail 的 privileges 与 songs 一一对应；缺了会退回用歌单详情那份（仅前几首有）。
+            privileges += body.privileges
             delay(BATCH_DELAY_MILLIS)
         }
-        return collected.takeIf { it.isNotEmpty() }?.also { fullTracks[id] = it }
+        return collected.takeIf { it.isNotEmpty() }
+            ?.let { WyTrackBatch(it, privileges) }
+            ?.also { fullTracks[id] = it }
     }
 
     private suspend fun <T> weapiPost(url: String, payload: Map<String, Any>, type: Class<T>): T {
@@ -272,9 +279,13 @@ class WyPlatformApi(
         )
     }
 
-    private var lastDetail: WyPlaylistDetail? = null
-    private var lastPrivileges: List<WyPrivilege> = emptyList()
-    private val fullTracks = java.util.concurrent.ConcurrentHashMap<String, List<WyTrack>>()
+    private val fullTracks = java.util.concurrent.ConcurrentHashMap<String, WyTrackBatch>()
+
+    /** 补取回来的整单歌曲与它们的 privileges（按 trackIds 顺序一一对应）。 */
+    private class WyTrackBatch(
+        val tracks: List<WyTrack>,
+        val privileges: List<WyPrivilege>,
+    )
 
     companion object {
         private const val TAG = "WyPlatformApi"

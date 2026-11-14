@@ -1,6 +1,7 @@
 package top.cyixlq.cymusic.platform
 
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -49,6 +50,33 @@ class LiveSmokeTest {
         assertTrue("wy playlist songs empty", songs.items.isNotEmpty())
         val info = api.playlistInfo(playlist.id)
         assertTrue(info.name.isNotBlank())
+    }
+
+    /**
+     * 回归：网易的 `playlist/detail` 会截断 `tracks`（实测 111 首的歌单只返回 10 首，
+     * `n=1000` 被忽略），`trackIds` 才是完整的。导入只进来 10 首就是这个原因。
+     */
+    @Test
+    fun wyLargePlaylistReturnsEverySong() = runBlocking {
+        assumeTrue(live)
+        val api = WyPlatformApi()
+        // 用户提供的测试歌单（111 首）。
+        val playlistId = "2163404529"
+        val total = api.playlistInfo(playlistId).songCount
+        assertTrue("该歌单应有上百首，实测总数为 $total", total > 100)
+
+        val collected = mutableListOf<String>()
+        var page = 1
+        while (page <= 10) {
+            val result = api.playlistSongs(playlistId, page)
+            collected += result.items.map { it.id }
+            val next = result.nextPage ?: break
+            if (next <= page) break
+            page = next
+        }
+
+        assertEquals("翻页应按总首数取全，实际 ${collected.size} / $total", total, collected.size)
+        assertEquals("翻页结果不应有重复", collected.size, collected.toSet().size)
     }
 
     @Test
