@@ -14,6 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import top.cyixlq.cymusic.data.local.CyMusicDatabase
+import top.cyixlq.cymusic.data.local.originIdentities
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
@@ -236,6 +237,52 @@ class PlaylistSyncAfterSwitchTest {
         assertEquals(0, library.syncPlaylist(id, listOf(song("901", Platform.KG))))
 
         assertEquals("回填标记必须已置位", true, db.playlistDao().find(id)!!.anchorsPorted)
+    }
+
+    /**
+     * 在线歌单自己重复收录同一首（真机：QQ 音乐歌单里两首同名的《外婆》，
+     * 两个不同 mid、同歌手同时长）：两行换到同一个目标后合并成一行，
+     * 同步时**两首原曲都不能**被当成新增插回来。
+     *
+     * 回归：合并后只留一个锚点，另一首的身份丢掉，下次同步就把它插回来了。
+     */
+    @Test
+    fun duplicateOriginalsMergedIntoOneTargetSurviveSync() = runBlocking {
+        val id = imported(listOf(song("1"), song("2"), song("3")))
+        // 两首在线歌（不同 ID、同内容）都换到同一个目标 kg:999。
+        library.replaceSongs(
+            id,
+            listOf(song("1") to song("999", Platform.KG), song("2") to song("999", Platform.KG)),
+        )
+
+        val rows = db.playlistDao().songsOf(id)
+        assertEquals("两首并成一行", 2, rows.size)
+
+        // 同步：在线列表仍有这两首（歌单本身重复收录），都不该算新增。
+        val added = library.syncPlaylist(id, listOf(song("1"), song("2"), song("3")))
+
+        assertEquals("两首都已换过源，一首都不能插回来", 0, added)
+        assertEquals(2, db.playlistDao().songsOf(id).size)
+        // 合并后的那一行必须记住两个原始身份。
+        val merged = db.playlistDao().findSong(id, "kg", "999")!!
+        assertEquals(setOf("kw:1", "kw:2"), merged.originIdentities())
+    }
+
+    /** 连续批量换源：合并行的身份全集也要一路带下去，不能退回单个。 */
+    @Test
+    fun mergedIdentitiesSurviveSecondSwitch() = runBlocking {
+        val id = imported(listOf(song("1"), song("2")))
+        library.replaceSongs(
+            id,
+            listOf(song("1") to song("999", Platform.KG), song("2") to song("999", Platform.KG)),
+        )
+        library.replaceSongs(id, listOf(song("999", Platform.KG) to song("888", Platform.TX)))
+
+        val row = db.playlistDao().songsOf(id).single()
+        assertEquals("tx:888", "${row.platform}:${row.songId}")
+        assertEquals(setOf("kw:1", "kw:2"), row.originIdentities())
+
+        assertEquals(0, library.syncPlaylist(id, listOf(song("1"), song("2"))))
     }
 
     /** 两首在线歌不许抢同一行：一次回填里本地行只能被认领一次。 */

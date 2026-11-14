@@ -6,6 +6,8 @@ import top.cyixlq.cymusic.data.local.PlaylistDao
 import top.cyixlq.cymusic.data.local.PlaylistEntity
 import top.cyixlq.cymusic.data.local.PlaylistSongEntity
 import top.cyixlq.cymusic.data.local.PlaylistWithCount
+import top.cyixlq.cymusic.data.local.encodeOriginKeys
+import top.cyixlq.cymusic.data.local.originIdentities
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
@@ -80,20 +82,31 @@ class LibraryRepository(
         val position = dao.positionOf(playlistId, origin.platform.id, origin.id) ?: return false
         // 锚点指向最初那首：本行之前换过源就沿用旧锚点，否则锚点就是自己。
         val old = dao.findSong(playlistId, origin.platform.id, origin.id)
-        val anchorPlatform = old?.originPlatform ?: origin.platform.id
-        val anchorSongId = old?.originSongId ?: origin.id
-        // 目标歌已在同一歌单里时不能插第二次（主键冲突），只删掉旧的，锚点补到目标那条上。
-        // 一行只能记一个锚点：如果目标那条本身也是换过来的，锚点会被本次的覆盖，
-        // 它原来的那首在线歌下次同步会被重新加回来。两首歌换到同一个目标本就无法完全表达，
-        // 这里优先保证「刚刚这次换源」不被判成新增。
+        val identities = old?.originIdentities().orEmpty().ifEmpty { setOf("${origin.platform.id}:${origin.id}") }
+        // 目标歌已在同一歌单里时不能插第二次（主键冲突），只删掉旧的，身份并到目标那条上。
+        // 目标是**并集**而不是覆盖：两首同名的在线歌换到同一个目标时会合并成一行，
+        // 只留一个身份会让另一首在下次同步时被当成新增重新插回来。
         val duplicated = dao.contains(playlistId, target.platform.id, target.id) > 0
         dao.deleteSong(playlistId, origin.platform.id, origin.id)
         if (duplicated) {
-            dao.setAnchor(playlistId, target.platform.id, target.id, anchorPlatform, anchorSongId)
+            val existing = dao.findSong(playlistId, target.platform.id, target.id)
+            val merged = LinkedHashSet(existing?.originIdentities().orEmpty()).apply { addAll(identities) }
+            dao.setOriginKeys(
+                playlistId = playlistId,
+                platform = target.platform.id,
+                songId = target.id,
+                anchorPlatform = merged.first().substringBefore(':'),
+                anchorSongId = merged.first().substringAfter(':'),
+                originKeys = encodeOriginKeys(merged),
+            )
         } else {
+            val first = identities.first()
             dao.insertSong(
-                target.toEntity(playlistId, position, now())
-                    .copy(originPlatform = anchorPlatform, originSongId = anchorSongId),
+                target.toEntity(playlistId, position, now()).copy(
+                    originPlatform = first.substringBefore(':'),
+                    originSongId = first.substringAfter(':'),
+                    originKeys = encodeOriginKeys(identities),
+                ),
             )
         }
         dao.touch(playlistId, now())
@@ -194,12 +207,9 @@ class LibraryRepository(
         return missing.size
     }
 
-    /** 每行的有效身份：自己 + 换源锚点（没换过源时锚点为空）。 */
+    /** 每行的有效身份：自己 + 全部换源锚点（没换过源时锚点集为空）。 */
     private fun keysOf(rows: List<PlaylistSongEntity>): Set<String> = rows.flatMap { row ->
-        listOfNotNull(
-            "${row.platform}:${row.songId}",
-            row.originPlatform?.takeIf { row.originSongId != null }?.let { "$it:${row.originSongId}" },
-        )
+        row.originIdentities() + "${row.platform}:${row.songId}"
     }.toSet()
 
     /**
@@ -223,7 +233,7 @@ class LibraryRepository(
         // 手动加进歌单的歌也可能落在这里，理论上会和后来上线的一首同名歌混淆；
         // 这个判断只发生在回填这一次，代价可接受。
         val orphans = rows.filter {
-            it.originSongId == null && "${it.platform}:${it.songId}" !in onlineKeys
+            it.originIdentities().isEmpty() && "${it.platform}:${it.songId}" !in onlineKeys
         }
         // 在线有、本地没有的歌：既可能是新增，也可能是某个 orphan 的原曲。
         // 用「取走」而不是打标记，保证一首在线歌只会被认领一次。
@@ -234,7 +244,14 @@ class LibraryRepository(
             val index = candidates.indexOfFirst { SongMatcher.isSameSong(it, orphanSong) }
             if (index < 0) continue
             val origin = candidates.removeAt(index)
-            dao.setAnchor(playlistId, orphan.platform, orphan.songId, origin.platform.id, origin.id)
+            dao.setOriginKeys(
+                playlistId = playlistId,
+                platform = orphan.platform,
+                songId = orphan.songId,
+                anchorPlatform = origin.platform.id,
+                anchorSongId = origin.id,
+                originKeys = encodeOriginKeys(listOf("${origin.platform.id}:${origin.id}")),
+            )
         }
 
         // 剩下的才是真正新增的歌。

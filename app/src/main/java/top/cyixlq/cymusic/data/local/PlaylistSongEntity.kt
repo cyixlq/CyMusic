@@ -46,4 +46,39 @@ data class PlaylistSongEntity(
      */
     @ColumnInfo(name = "origin_platform") val originPlatform: String? = null,
     @ColumnInfo(name = "origin_song_id") val originSongId: String? = null,
+    /**
+     * 这一行承接的**全部**原始身份，`平台:ID` 以换行分隔；为空表示没换过源。
+     *
+     * 前两列只能记一个锚点，而一行可能来自多首在线歌：在线歌单本身就可能重复收录
+     * （真机上 QQ 音乐歌单里有两首同名的《外婆》），批量换源把它们换到同一个目标后
+     * 会合并成一行，第二首的身份就丢了——下次同步它会被当成新增又插一遍。
+     * 这一列是身份全集，同步按它做精确匹配；前两列保留为「第一个身份」，便于阅读与兼容。
+     */
+    @ColumnInfo(name = "origin_keys") val originKeys: String? = null,
 )
+
+/**
+ * 这一行记录的全部原始身份（`平台:ID`）。
+ *
+ * 老数据只有单锚点，新数据同时写全集；两边取并集，任何一边改了都不会漏。
+ * 返回空集表示「没换过源」，这一行就是它自己——是否需要补上自身由调用方决定
+ * （同步判断要算上自身，换源继承则不要）。
+ */
+internal fun PlaylistSongEntity.originIdentities(): LinkedHashSet<String> = LinkedHashSet<String>().apply {
+    originKeys?.split('\n')?.forEach { key -> if (key.isNotBlank()) add(key) }
+    if (originPlatform != null && originSongId != null) add("$originPlatform:$originSongId")
+}
+
+/** 把身份集合写回三列（主锚点取第一个，全集编码进 `origin_keys`）。 */
+internal fun PlaylistSongEntity.withOriginIdentities(keys: Collection<String>): PlaylistSongEntity {
+    if (keys.isEmpty()) return copy(originPlatform = null, originSongId = null, originKeys = null)
+    val ordered = LinkedHashSet(keys)
+    val first = ordered.first()
+    return copy(
+        originPlatform = first.substringBefore(':'),
+        originSongId = first.substringAfter(':'),
+        originKeys = encodeOriginKeys(ordered),
+    )
+}
+
+internal fun encodeOriginKeys(keys: Collection<String>): String = keys.joinToString("\n")

@@ -105,15 +105,16 @@ interface PlaylistDao {
             .map { "${it.platform}:${it.songId}" }
             .toSet()
 
-        // 每首歌换完之后应该带的锚点：始终指向**最初那首**。
-        // 多次换源时不能让锚点跟着目标走，否则第二次换源后同步又对不上了。
-        val anchors = HashMap<String, Pair<String, String>>()
+        // 每首歌换完之后应该带的身份：始终指向**最初那些**。
+        // 多次换源时不能让身份跟着目标走，否则第二次换源后同步又对不上了。
+        // 用集合并集而不是单值：两首同名在线歌换到同一个目标会合并成一行，
+        // 只留一个身份会让另一首在下次同步时被当成新增插回来（真机上《外婆》就是这么回来的）。
+        val identities = HashMap<String, LinkedHashSet<String>>()
         for (song in current) {
             val target = byOrigin["${song.platform}:${song.songId}"] ?: continue
-            anchors.putIfAbsent(
-                "${target.platform}:${target.songId}",
-                (song.originPlatform ?: song.platform) to (song.originSongId ?: song.songId),
-            )
+            val targetKey = "${target.platform}:${target.songId}"
+            val inherited = identities.getOrPut(targetKey) { LinkedHashSet() }
+            inherited += song.originIdentities().ifEmpty { setOf("${song.platform}:${song.songId}") }
         }
 
         val rebuilt = ArrayList<PlaylistSongEntity>(current.size)
@@ -134,15 +135,13 @@ interface PlaylistDao {
             rebuilt += target.copy(position = song.position, addedAt = song.addedAt)
         }
 
-        // 锚点统一在这一步贴上去：换过去的歌如果因为去重被合并，
-        // 最后留下的那一条（可能是原本就在歌单里的同目标歌）也要继承锚点。
+        // 身份统一在这一步贴上去：换过去的歌如果因为去重被合并，
+        // 最后留下的那一条（可能是原本就在歌单里的同目标歌）也要承接全部身份。
         val applied = rebuilt.map { entity ->
-            val anchor = anchors["${entity.platform}:${entity.songId}"]
-            if (anchor == null || entity.originSongId != null) {
-                entity
-            } else {
-                entity.copy(originPlatform = anchor.first, originSongId = anchor.second)
-            }
+            val targetKey = "${entity.platform}:${entity.songId}"
+            val inherited = identities[targetKey] ?: return@map entity
+            // 留下的那条本身也可能带身份（它就是之前换过源的），一并并起来。
+            entity.withOriginIdentities(inherited + entity.originIdentities())
         }
 
         deleteSongsOf(playlistId)
@@ -157,12 +156,37 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlist_song WHERE playlist_id = :playlistId AND platform = :platform AND song_id = :songId")
     suspend fun findSong(playlistId: Long, platform: String, songId: String): PlaylistSongEntity?
 
-    /** 给某一行补上锚点：单条换源的目标已存在、或同步回填历史锚点时使用。 */
+    /**
+     * 给某一行写回换源身份：单条换源的目标已存在、或同步回填历史锚点时使用。
+     *
+     * 三个列一起写：`origin_platform`/`origin_song_id` 是第一个身份（便于阅读），
+     * `origin_keys` 是全集（`平台:ID` 换行分隔）。只改前两列会让一行只能记一首原曲，
+     * 两首同名歌合并成一行后另一首的身份会丢，同步时又插回来。
+     */
     @Query(
-        "UPDATE playlist_song SET origin_platform = :originPlatform, origin_song_id = :originSongId " +
+        "UPDATE playlist_song SET origin_platform = :anchorPlatform, origin_song_id = :anchorSongId, " +
+            "origin_keys = :originKeys " +
             "WHERE playlist_id = :playlistId AND platform = :platform AND song_id = :songId",
     )
-    suspend fun setAnchor(playlistId: Long, platform: String, songId: String, originPlatform: String, originSongId: String)
+    suspend fun setOriginKeys(
+        playlistId: Long,
+        platform: String,
+        songId: String,
+        anchorPlatform: String,
+        anchorSongId: String,
+        originKeys: String,
+    )
+
+    /** 单锚点快捷方式：等价于只含一个身份的全集。 */
+    suspend fun setAnchor(
+        playlistId: Long,
+        platform: String,
+        songId: String,
+        originPlatform: String,
+        originSongId: String,
+    ) {
+        setOriginKeys(playlistId, platform, songId, originPlatform, originSongId, "$originPlatform:$originSongId")
+    }
 
     /** 历史锚点回填完成标记：回填只做一次，之后同步只走精确匹配。 */
     @Query("UPDATE playlist SET anchors_ported = 1, updated_at = :updatedAt WHERE id = :playlistId")

@@ -190,8 +190,18 @@ fun BatchSongsScreen(
                     R.string.batch_switch_none_selected.getString().toastShort()
                 } else {
                     // 不再在这里直接跑完写库：跳转到批量换源页，先看建议再确认。
+                    //
+                    // 用**替换**而不是入栈：多选页这一步已经完成使命（用户选完了要换哪些歌），
+                    // 留在栈上会让用户在换源页按返回时又落回一个没有意义的「已选好」的中间态，
+                    // 还得再按一次返回才回到歌单。换源页退出应当直接回歌单详情。
                     BatchSwitchSnapshot.songs = batch.songs
-                    LocalNavController.get()?.add(Route.BatchSwitch(playlistId))
+                    val nav = LocalNavController.get()
+                    if (nav == null || nav.isEmpty()) {
+                        R.string.batch_switch_no_playlist.getString().toastShort()
+                    } else {
+                        // 原位替换：一次列表变更，不会先闪回到歌单再推入新页。
+                        nav[nav.lastIndex] = Route.BatchSwitch(playlistId)
+                    }
                 }
             },
             onRemoveFromPlaylist = removeFromPlaylist,
