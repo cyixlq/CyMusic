@@ -88,6 +88,8 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 - kw 歌单详情接口一次返回整单（`rn=1000`），`pn` 翻页无数据；`KwPlatformApi` 整单取回后在内存分页。
 - kw 歌词是三层编码：zlib 压缩 → base64 → `yeelion` 循环异或（`platform/kw/KwLyricDecoder`）。
 - 分页参数 `pn` 从 0 开始；界面页码从 1 开始，转换在平台层完成。
+- **歌单分类标签在多数平台上「不吃排序」**：`kw` 的 `getTagPlayList` 带 `order=new/hot` 返回完全相同的列表；`tx` 的 `get_category_content` 里 `titleid` 既是分类又是标签、两者互斥；`wy` 的标签接口写死 `order=hot`；`mg` 只有推荐。只有 `kg` 的 `getSpecial?c=标签&t=6/7` 能在标签下再分最新/最热。因此界面把分类做成**独立页签**（`PlaylistTab.Tags`），不要把它挂到「最新 / 最热」下面假装是子集；实网守卫见 `PlaylistTagLiveSmokeTest.documentingWhichPlatformsSortInsideATag`（实测 `{kw=false, kg=true, tx=false}`）。
+- 分类页签在未选标签时**不发请求**：不带标签的列表与「最新」是同一份数据，拉过来会让两个页签看起来重复；界面显示「选择一个分类查看歌单」。
 - wy：`api/cloudsearch/pc` 的歌曲结构与 `api/v3/playlist/detail` 一致（`al`/`ar`/`dt`/`privilege`）；歌单详情一次最多 200 首，超出按 `trackIds` 每批 100 首补取；热门评论固定 15 条、不可分页。
 - tx：搜索走无需签名的 `client_search_cp`（结果含 `songid`，写入 `extra.songId`）；歌单详情先取 `cdinfo` 的 `cdlist[0]`，`subcode=4000`（隐私拒绝）时回退 `uniform_get_Dissinfo`（与对标 `tx/songList.js` 一致，维护方已确认）；歌词优先老接口的 Base64 LRC，QRC 接口的 `lyric` 是 3DES 加密，本期不解密。
 - mg：搜索结果里歌曲 ID 在 `id` 字段（**不是** `songId`），评论与歌词接口要求这个数字 ID；`copyrightId` 另外放进 `extra`。歌单广场用 `MIGUM2.0/v2.0/content/getMusicData.do`。封面可能是相对路径 `/data/oss/...`，需补全为 `https://d.musicapp.migu.cn`。歌词取 `lrcUrl` 或 `lyricUrl`，均是标准 LRC。

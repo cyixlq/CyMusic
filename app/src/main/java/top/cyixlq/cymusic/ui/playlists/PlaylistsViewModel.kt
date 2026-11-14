@@ -16,32 +16,37 @@ import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
 import top.cyixlq.cymusic.platform.PlatformRegistry
 
-/** 单个排序页签的列表状态；每个页签独立加载，横滑切换时互不影响。 */
-data class PlaylistSortState(
+/**
+ * 一个页签的列表状态；每页签独立加载，横滑切换时互不影响。
+ *
+ * 排序页签与分类页签共用一个结构，靠 [tag] 区分：
+ * 分类页签上它永远是选中的那个标签（null 表示「全部」）。
+ */
+data class PlaylistTabState(
     val items: List<PlaylistSummary> = emptyList(),
     val loading: Boolean = false,
     val loadingMore: Boolean = false,
     val error: Throwable? = null,
     val nextPage: Int? = 1,
     val loaded: Boolean = false,
-    /** 当前选中的分类标签；null 表示不筛选（该页签显示「最新 / 最热」全量列表）。 */
+    /** 分类页签用的标签；排序页签恒为 null。 */
     val tag: PlaylistTag? = null,
 )
 
 data class PlaylistsUiState(
-    /** 当前平台支持的排序（D1：kw/kg/tx 两种，wy 仅最热，mg 仅推荐）。 */
-    val sorts: List<PlaylistSort> = listOf(PlaylistSort.NEW, PlaylistSort.HOT),
-    val sortStates: Map<PlaylistSort, PlaylistSortState> = emptyMap(),
-    /** 各排序可用的分类标签；平台不支持时为空列表（浮窗显示「暂无分类」）。 */
-    val tags: Map<PlaylistSort, List<PlaylistTag>> = emptyMap(),
-    /** 正在拉取标签的排序页签；浮窗据此显示加载中。 */
-    val tagsLoading: Set<PlaylistSort> = emptySet(),
+    /** 页面上的页签序列：平台支持的排序 + 可选的分类页签。 */
+    val tabs: List<PlaylistTab> = listOf(PlaylistTab.Sort(PlaylistSort.NEW), PlaylistTab.Sort(PlaylistSort.HOT)),
+    val tabStates: Map<PlaylistTab, PlaylistTabState> = emptyMap(),
+    /** 分类标签全集（展开浮窗时拉取一次）。 */
+    val tags: List<PlaylistTag> = emptyList(),
+    val tagsLoaded: Boolean = false,
+    /** 正在拉取标签列表。 */
+    val tagsLoading: Boolean = false,
 ) {
-    fun stateOf(sort: PlaylistSort): PlaylistSortState = sortStates[sort] ?: PlaylistSortState()
+    fun stateOf(tab: PlaylistTab): PlaylistTabState = tabStates[tab] ?: PlaylistTabState()
 
-    fun tagsOf(sort: PlaylistSort): List<PlaylistTag> = tags[sort].orEmpty()
-
-    fun tagsLoaded(sort: PlaylistSort): Boolean = tags.containsKey(sort)
+    /** 是否有分类页签（平台不支持标签时整块隐藏）。 */
+    val hasTagsTab: Boolean get() = tabs.any { it is PlaylistTab.Tags }
 }
 
 class PlaylistsViewModel(
@@ -64,7 +69,7 @@ class PlaylistsViewModel(
     private val sortsProvider: (top.cyixlq.cymusic.model.bean.Platform) -> List<PlaylistSort> = { p ->
         PlatformRegistry.find(p)?.playlistSorts?.toList().orEmpty()
     },
-    /** 标签选择的持久化；重启后要恢复「最新-跑步」，而不是回到「最新」。 */
+    /** 标签选择的持久化；重启后要回到「分类-运动」而不是「分类-全部」。 */
     private val tagStore: PlaylistTagStore = PlaylistTagStore(PreferenceStringStore),
 ) : ViewModel() {
 
@@ -75,71 +80,79 @@ class PlaylistsViewModel(
 
     /**
      * 每个页签的请求序号。换标签会立刻发起新请求，旧请求的回包必须丢弃，
-     * 否则先发的全量列表可能覆盖后发的标签列表。
+     * 否则先发的列表可能覆盖后发的分类列表。
      */
-    private val requestSeq = mutableMapOf<PlaylistSort, Int>()
+    private val requestSeq = mutableMapOf<PlaylistTab, Int>()
 
     init {
         applyPlatformCapabilities()
-        restoreSavedTags()
+        restoreSavedTag()
     }
 
     /**
-     * 恢复上次选择的标签，让页签文字和列表筛选在重启后保持一致。
+     * 恢复上次选的分类标签，让页签文字和列表筛选在重启后保持一致。
      *
-     * 只恢复当前平台实际支持的排序页签；历史遗留的无效记录直接忽略。
+     * 标签 ID 是平台私有格式，只恢复当前平台自己的记录。
      */
-    private fun restoreSavedTags() {
-        val restored = _state.value.sorts.mapNotNull { sort ->
-            tagStore.read(platform, sort)?.let { sort to it }
-        }.toMap()
-        if (restored.isEmpty()) return
-        _state.value = _state.value.copy(
-            sortStates = restored.mapValues { (_, tag) -> PlaylistSortState(tag = tag) },
-        )
+    private fun restoreSavedTag() {
+        val restored = tagStore.read(platform) ?: return
+        if (PlaylistTab.Tags !in _state.value.tabs) return
+        putTabState(PlaylistTab.Tags, PlaylistTabState(tag = restored))
     }
 
     /** 首次进入某个页签时加载；已加载过的页签直接复用，横滑不会重复请求。 */
-    fun ensureLoaded(sort: PlaylistSort) {
-        val current = _state.value.stateOf(sort)
-        if (!current.loaded && !current.loading) refresh(sort)
+    fun ensureLoaded(tab: PlaylistTab) {
+        val current = _state.value.stateOf(tab)
+        if (isEmptyTagsTab(tab, current)) return
+        if (!current.loaded && !current.loading) refresh(tab)
     }
 
     /**
-     * 拉取该页签的分类标签。
+     * 分类页签在还没选标签时没有自己的数据：留着让它显示选择提示，
+     * 不要拿「全部」去请求——那会和「最新」页签返回同一份列表，看起来像重复。
+     */
+    private fun isEmptyTagsTab(tab: PlaylistTab, s: PlaylistTabState): Boolean =
+        tab is PlaylistTab.Tags && s.tag == null
+
+    /**
+     * 拉取分类标签列表。
      *
      * 成功后写入缓存（第二次展开不再请求）；失败不写入，下次展开重试。
      */
-    fun ensureTags(sort: PlaylistSort) {
-        if (_state.value.tags.containsKey(sort) || sort in _state.value.tagsLoading) return
-        _state.value = _state.value.copy(tagsLoading = _state.value.tagsLoading + sort)
+    fun ensureTags() {
+        if (_state.value.tagsLoaded || _state.value.tagsLoading) return
+        _state.value = _state.value.copy(tagsLoading = true)
         viewModelScope.launch {
-            runCatching { tagsProvider(platform, sort) }
+            runCatching { tagsProvider(platform, sortQuery()) }
                 .onSuccess { tags ->
                     _state.value = _state.value.copy(
-                        tags = _state.value.tags + (sort to tags),
-                        tagsLoading = _state.value.tagsLoading - sort,
+                        tags = tags,
+                        tagsLoaded = true,
+                        tagsLoading = false,
                     )
                 }
                 .onFailure {
-                    _state.value = _state.value.copy(tagsLoading = _state.value.tagsLoading - sort)
+                    _state.value = _state.value.copy(tagsLoading = false)
                 }
         }
     }
 
     /**
-     * 选择分类标签（[tag] 为 null 表示回到「全部」）。
+     * 选择分类标签（[tag] 为 null 表示「全部」）。
      *
-     * 列表需要换一套数据，所以清空当前页签并重新从第一页拉取。
+     * 分类页签是独立一份列表，换标签就是把该页签清空后从第一页重拉；
+     * 不动排序页签的数据。
      */
-    fun selectTag(sort: PlaylistSort, tag: PlaylistTag?) {
-        val current = _state.value.stateOf(sort)
+    fun selectTag(tag: PlaylistTag?) {
+        val current = _state.value.stateOf(PlaylistTab.Tags)
         if (current.tag?.id == tag?.id) return
         // 先落盘再刷新：进程随时可能被杀，标签选择要能跟着活到下次启动。
-        tagStore.put(platform, sort, tag)
-        requestSeq[sort] = (requestSeq[sort] ?: 0) + 1
-        putSortState(sort, PlaylistSortState(tag = tag))
-        refresh(sort)
+        tagStore.put(platform, tag)
+        requestSeq[PlaylistTab.Tags] = (requestSeq[PlaylistTab.Tags] ?: 0) + 1
+        putTabState(PlaylistTab.Tags, PlaylistTabState(tag = tag))
+        // 选回「全部」不请求：不带标签的列表与「最新」页签是同一份数据，
+        // 拉过来只会让两个页签看起来重复。空列表由界面提示「选一个分类」。
+        if (tag != null) refresh(PlaylistTab.Tags)
     }
 
     /**
@@ -150,9 +163,9 @@ class PlaylistsViewModel(
         if (fixedPlatform != null) return
         val stored = SettingsStore(PreferenceStringStore).platform()
         if (stored == platform) {
-            _state.value.sorts.forEach { sort ->
-                val s = _state.value.stateOf(sort)
-                if (s.items.isEmpty() && !s.loading) refresh(sort)
+            _state.value.tabs.forEach { tab ->
+                val s = _state.value.stateOf(tab)
+                if (s.items.isEmpty() && !s.loading && !isEmptyTagsTab(tab, s)) refresh(tab)
             }
             return
         }
@@ -160,33 +173,40 @@ class PlaylistsViewModel(
         applyPlatformCapabilities()
         requestSeq.clear()
         _state.value = _state.value.copy(
-            sortStates = emptyMap(),
-            tags = emptyMap(),
-            tagsLoading = emptySet(),
+            tabStates = emptyMap(),
+            tags = emptyList(),
+            tagsLoaded = false,
+            tagsLoading = false,
         )
         // 标签 ID 是平台私有格式，换平台不能沿用旧标签，改用该平台自己的记忆。
-        restoreSavedTags()
-        _state.value.sorts.forEach { refresh(it) }
+        restoreSavedTag()
+        _state.value.tabs.forEach { tab ->
+            if (!isEmptyTagsTab(tab, _state.value.stateOf(tab))) refresh(tab)
+        }
     }
 
     private fun applyPlatformCapabilities() {
         val sorts = sortsProvider(platform)
         val ordered = PlaylistSort.entries.filter { it in sorts }
-        _state.value = _state.value.copy(sorts = ordered.ifEmpty { listOf(PlaylistSort.NEW) })
+        val sortTabs = (ordered.ifEmpty { listOf(PlaylistSort.NEW) }).map { PlaylistTab.Sort(it) }
+        // 分类页签固定放最后：它是一份独立数据，不参与排序轴的排列。
+        // 当前五个平台的标签接口都有返回，因此不按「标签是否为空」动态隐藏——
+        // 页签数量一旦变化，Pager 的页码与已加载状态都会错位。
+        _state.value = _state.value.copy(tabs = sortTabs + PlaylistTab.Tags)
     }
 
-    fun refresh(sort: PlaylistSort) {
-        val current = _state.value.stateOf(sort)
+    fun refresh(tab: PlaylistTab) {
+        val current = _state.value.stateOf(tab)
         if (current.loading) return
-        val seq = seqOf(sort)
-        putSortState(sort, current.copy(loading = true, error = null))
+        val seq = seqOf(tab)
+        putTabState(tab, current.copy(loading = true, error = null))
         viewModelScope.launch {
-            runCatching { playlistsProvider(platform, sort, current.tag, 1) }
+            runCatching { playlistsProvider(platform, sortQueryOf(tab), current.tag, 1) }
                 .onSuccess { page ->
-                    if (seqOf(sort) != seq) return@onSuccess
-                    putSortState(
-                        sort,
-                        _state.value.stateOf(sort).copy(
+                    if (seqOf(tab) != seq) return@onSuccess
+                    putTabState(
+                        tab,
+                        _state.value.stateOf(tab).copy(
                             items = page.items.distinctBy { it.id },
                             nextPage = page.nextPage,
                             loading = false,
@@ -195,25 +215,29 @@ class PlaylistsViewModel(
                     )
                 }
                 .onFailure { error ->
-                    if (seqOf(sort) != seq) return@onFailure
-                    putSortState(sort, _state.value.stateOf(sort).copy(loading = false, error = error))
+                    if (seqOf(tab) != seq) return@onFailure
+                    putTabState(tab, _state.value.stateOf(tab).copy(loading = false, error = error))
                 }
         }
     }
 
-    fun loadMore(sort: PlaylistSort) {
-        val current = _state.value.stateOf(sort)
+    fun loadMore(tab: PlaylistTab) {
+        val current = _state.value.stateOf(tab)
+        // 未选分类的分类页签没有列表，界面上是个提示而不是网格；
+        // 网格的「滚到底」判定在空列表时恒为真，不挡住这里就会补拉一份
+        // 不带标签的列表（与「最新」一模一样），看起来像分类没生效。
+        if (isEmptyTagsTab(tab, current)) return
         val next = current.nextPage ?: return
         if (current.loading || current.loadingMore) return
-        val seq = seqOf(sort)
-        putSortState(sort, current.copy(loadingMore = true))
+        val seq = seqOf(tab)
+        putTabState(tab, current.copy(loadingMore = true))
         viewModelScope.launch {
-            runCatching { playlistsProvider(platform, sort, current.tag, next) }
+            runCatching { playlistsProvider(platform, sortQueryOf(tab), current.tag, next) }
                 .onSuccess { page ->
-                    if (seqOf(sort) != seq) return@onSuccess
-                    val latest = _state.value.stateOf(sort)
-                    putSortState(
-                        sort,
+                    if (seqOf(tab) != seq) return@onSuccess
+                    val latest = _state.value.stateOf(tab)
+                    putTabState(
+                        tab,
                         latest.copy(
                             items = (latest.items + page.items).distinctBy { it.id },
                             nextPage = page.nextPage,
@@ -222,16 +246,36 @@ class PlaylistsViewModel(
                     )
                 }
                 .onFailure { error ->
-                    if (seqOf(sort) != seq) return@onFailure
-                    putSortState(sort, _state.value.stateOf(sort).copy(loadingMore = false, error = error))
+                    if (seqOf(tab) != seq) return@onFailure
+                    putTabState(tab, _state.value.stateOf(tab).copy(loadingMore = false, error = error))
                 }
         }
     }
 
-    /** 没有登记过序号的页签视为 0，避免用 null 与 0 比较得出「已过期」。 */
-    private fun seqOf(sort: PlaylistSort): Int = requestSeq[sort] ?: 0
+    /**
+     * 分类页签要向数据层传哪个排序。
+     *
+     * 只有酷狗在选定标签后仍区分最新/最热；其余平台忽略该参数，传 NEW 即可。
+     * 这里固定传 NEW，保证同一份分类列表在不同平台上的请求形状一致、可缓存。
+     */
+    private fun sortQueryOf(tab: PlaylistTab): PlaylistSort = when (tab) {
+        is PlaylistTab.Sort -> tab.sort
+        PlaylistTab.Tags -> PlaylistSort.NEW
+    }
 
-    private fun putSortState(sort: PlaylistSort, value: PlaylistSortState) {
-        _state.value = _state.value.copy(sortStates = _state.value.sortStates + (sort to value))
+    /**
+     * 拉分类标签时传哪个排序。
+     *
+     * 标签在概念上与排序无关，但接口签名要求一个排序；传页面上的第一个排序页签，
+     * 与用户当前看到的顺序一致（当前五个平台都忽略这个参数）。
+     */
+    private fun sortQuery(): PlaylistSort =
+        _state.value.tabs.filterIsInstance<PlaylistTab.Sort>().firstOrNull()?.sort ?: PlaylistSort.NEW
+
+    /** 没有登记过序号的页签视为 0，避免用 null 与 0 比较得出「已过期」。 */
+    private fun seqOf(tab: PlaylistTab): Int = requestSeq[tab] ?: 0
+
+    private fun putTabState(tab: PlaylistTab, value: PlaylistTabState) {
+        _state.value = _state.value.copy(tabStates = _state.value.tabStates + (tab to value))
     }
 }

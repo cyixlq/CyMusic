@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -27,10 +28,10 @@ import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
 
 /**
- * 歌单页的标签筛选交互。
+ * 歌单页的分类页签交互。
  *
- * 页签文字在选中标签后要变成「最新-运动」；再次点击当前页签弹出标签浮窗；
- * 点击非当前页签只切页，不弹浮窗。
+ * 分类是独立页签：页签文字默认是「全部」+ 向下的三角，点开浮窗后三角翻转朝上；
+ * 再点一次页签、点空白处、或选中一个标签都会收起浮窗。
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -73,41 +74,73 @@ class PlaylistsTagScreenshotTest {
         }
     }
 
+    /** 默认态：分类页签显示「全部」，浮窗未展开。 */
     @Test
-    fun tappingSelectedTabOpensTagSheetAndAppliesTag() {
+    fun tagsTabDefaultsToAllWithoutSheet() {
         setPage()
-        composeTestRule.onNodeWithText("最新", useUnmergedTree = true).performClick()
+        composeTestRule.onNodeWithText("全部").assertIsDisplayed()
+        assertEquals(
+            "浮窗未展开时不该有标签可点",
+            0,
+            composeTestRule.onAllNodesWithText("运动").fetchSemanticsNodes().size,
+        )
+    }
+
+    /** 点分类页签展开浮窗，标签按分组显示。 */
+    @Test
+    fun tappingTagsTabOpensSheet() {
+        setPage()
+        composeTestRule.onNodeWithText("全部").performClick()
         composeTestRule.onRoot().captureRoboImage()
 
         composeTestRule.onNodeWithText("运动").assertIsDisplayed()
-        composeTestRule.onNodeWithText("全部").assertIsDisplayed()
-
-        composeTestRule.onNodeWithText("运动").performClick()
-        // 选中后页签文本要带上标签名。
-        composeTestRule.onNodeWithText("最新-运动").assertIsDisplayed()
-    }
-
-    @Test
-    fun tagSheetShowsGroupedTags() {
-        setPage()
-        composeTestRule.onNodeWithText("最新", useUnmergedTree = true).performClick()
-        composeTestRule.onRoot().captureRoboImage()
-
         composeTestRule.onNodeWithText("场景").assertIsDisplayed()
         composeTestRule.onNodeWithText("曲风流派").assertIsDisplayed()
         composeTestRule.onNodeWithText("流行").assertIsDisplayed()
     }
 
+    /** 再点一次分类页签收起浮窗。 */
     @Test
-    fun tappingOtherTabSwitchesPageWithoutOpeningSheet() {
+    fun tappingTagsTabAgainCollapsesSheet() {
         setPage()
-        composeTestRule.onNodeWithText("最新", useUnmergedTree = true).performClick()
-        composeTestRule.onNodeWithText("最热", useUnmergedTree = true).performClick()
+        composeTestRule.onNodeWithText("全部").performClick()
+        composeTestRule.onNodeWithText("运动").assertIsDisplayed()
 
-        // 切页不应弹浮窗，浮窗里的「全部」不应出现。
+        // 浮窗里的「全部」和页签的「全部」同名，页签是树里的第一个。
+        composeTestRule.onAllNodesWithText("全部").onFirst().performClick()
+
         assertEquals(
             0,
-            composeTestRule.onAllNodesWithText("全部").fetchSemanticsNodes().size,
+            composeTestRule.onAllNodesWithText("运动").fetchSemanticsNodes().size,
+        )
+    }
+
+    /** 选中标签后页签文字变成该分类，浮窗收起。 */
+    @Test
+    fun selectingTagRenamesTabAndClosesSheet() {
+        setPage()
+        composeTestRule.onNodeWithText("全部").performClick()
+        composeTestRule.onNodeWithText("运动").performClick()
+
+        composeTestRule.onNodeWithText("运动").assertIsDisplayed()
+        // 浮窗里的「睡眠」应已随浮窗收起。
+        assertEquals(
+            0,
+            composeTestRule.onAllNodesWithText("睡眠").fetchSemanticsNodes().size,
+        )
+        composeTestRule.onRoot().captureRoboImage()
+    }
+
+    /** 切到排序页签会把浮窗一并收起。 */
+    @Test
+    fun switchingToSortTabClosesSheet() {
+        setPage()
+        composeTestRule.onNodeWithText("全部").performClick()
+        composeTestRule.onNodeWithText("最新").performClick()
+
+        assertEquals(
+            0,
+            composeTestRule.onAllNodesWithText("曲风流派").fetchSemanticsNodes().size,
         )
     }
 

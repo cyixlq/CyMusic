@@ -98,7 +98,9 @@
     <string name="add_to_queue">加入播放队列</string>
     <string name="playlist_tag_all">全部</string>
     <string name="playlist_tag_empty">该平台暂无分类标签</string>
+    <string name="playlist_tag_pick">选择一个分类查看歌单</string>
     <string name="playlist_tag_expand">展开分类标签</string>
+    <string name="playlist_tag_collapse">收起分类标签</string>
     <string name="sort_latest">最新</string>
     <string name="sort_hot">最热</string>
     <string name="sort_recommend">推荐</string>

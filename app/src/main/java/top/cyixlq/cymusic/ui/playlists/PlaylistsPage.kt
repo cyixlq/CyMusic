@@ -74,36 +74,68 @@ fun PlaylistsPage(
     // 从设置页切换平台后返回本页时重新加载（Q5、R3 验收 3）。
     LaunchedEffect(Unit) { viewModel.syncPlatform() }
 
-    val sorts = state.sorts
-    val pagerState = rememberPagerState(pageCount = { sorts.size })
+    val tabs = state.tabs
+    val pagerState = rememberPagerState(pageCount = { tabs.size })
     val scope = rememberCoroutineScope()
 
-    // 展开的标签浮窗归属哪个页签；null 表示没有浮窗。
-    var tagSheet by rememberSaveable { mutableStateOf<PlaylistSort?>(null) }
+    // 分类标签浮窗是否展开。它只属于分类页签，切到别的页签自动收起。
+    var tagSheetOpen by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(pagerState.currentPage, sorts) {
-        sorts.getOrNull(pagerState.currentPage)?.let { viewModel.ensureLoaded(it) }
+    val tagsTabIndex = tabs.indexOf(PlaylistTab.Tags)
+    LaunchedEffect(pagerState.currentPage, tabs) {
+        tabs.getOrNull(pagerState.currentPage)?.let { viewModel.ensureLoaded(it) }
+    }
+    // 离开分类页签时收起浮窗，避免浮窗停在别的页签上。
+    // 用 settledPage 而不是 currentPage：点分类页签是「先设展开、再滚过去」，
+    // 滚动途中 currentPage 还是旧页签，会把刚展开的浮窗立刻关掉。
+    LaunchedEffect(pagerState.settledPage) {
+        if (tagsTabIndex >= 0 && pagerState.settledPage != tagsTabIndex) tagSheetOpen = false
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // 只有一个排序的平台（wy / mg）也保留页签：再点一次就是展开标签浮窗的入口。
         PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
-            sorts.forEachIndexed { index, sort ->
+            tabs.forEachIndexed { index, tab ->
                 val selected = pagerState.currentPage == index
-                val tag = state.stateOf(sort).tag
                 Tab(
                     selected = selected,
                     onClick = {
-                        tagSheet = null
-                        if (selected) {
-                            // 再次点击当前页签：展开标签浮窗，标签在浮窗内按需加载。
-                            viewModel.ensureTags(sort)
-                            tagSheet = sort
-                        } else {
-                            scope.launch { pagerState.animateScrollToPage(index) }
+                        when (tab) {
+                            is PlaylistTab.Sort -> {
+                                tagSheetOpen = false
+                                if (selected) return@Tab
+                                scope.launch { pagerState.animateScrollToPage(index) }
+                            }
+
+                            PlaylistTab.Tags -> {
+                                val hasTag = state.stateOf(PlaylistTab.Tags).tag != null
+                                when {
+                                    // 已在本页签：再次点击开合浮窗。
+                                    selected -> tagSheetOpen = !tagSheetOpen
+                                    // 从别的页签切过来：已有分类就直接看列表，还没选过才展开浮窗。
+                                    // 每次都弹窗会挡住在看的内容，用户要的只是「切到分类」。
+                                    else -> {
+                                        scope.launch { pagerState.animateScrollToPage(index) }
+                                        tagSheetOpen = !hasTag
+                                    }
+                                }
+                                if (tagSheetOpen) viewModel.ensureTags()
+                            }
                         }
                     },
-                    text = { SortTabLabel(sort = sort, tag = tag) },
+                    text = {
+                        when (tab) {
+                            is PlaylistTab.Sort -> Text(
+                                text = stringResource(sortLabel(tab.sort)),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+
+                            PlaylistTab.Tags -> TagsTabLabel(
+                                tag = state.stateOf(PlaylistTab.Tags).tag,
+                                expanded = tagSheetOpen,
+                            )
+                        }
+                    },
                 )
             }
         }
@@ -115,36 +147,42 @@ fun PlaylistsPage(
                 modifier = Modifier.fillMaxSize(),
                 beyondViewportPageCount = 0,
             ) { page ->
-                val sort = sorts.getOrNull(page) ?: return@HorizontalPager
+                val tab = tabs.getOrNull(page) ?: return@HorizontalPager
+                val tabState = state.stateOf(tab)
                 SortGrid(
-                    sortState = state.stateOf(sort),
-                    onRetry = { viewModel.refresh(sort) },
-                    onLoadMore = { viewModel.loadMore(sort) },
+                    sortState = tabState,
+                    // 分类页签还没选标签时不请求列表，给一个明确的选择提示。
+                    emptyHint = if (tab is PlaylistTab.Tags && tabState.tag == null) {
+                        stringResource(R.string.playlist_tag_pick)
+                    } else {
+                        null
+                    },
+                    onRetry = { viewModel.refresh(tab) },
+                    onLoadMore = { viewModel.loadMore(tab) },
                     onOpenPlaylist = onOpenPlaylist,
                     bottomContentPadding = bottomContentPadding,
                 )
             }
 
-            val sheetSort = tagSheet
-            if (sheetSort != null) {
+            if (tagSheetOpen) {
                 // 半透明遮罩：点空白处关闭浮窗。
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                            tagSheet = null
+                            tagSheetOpen = false
                         },
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     PlaylistTagSheet(
-                        tags = state.tagsOf(sheetSort),
-                        loaded = state.tagsLoaded(sheetSort),
-                        loading = sheetSort in state.tagsLoading,
-                        selected = state.stateOf(sheetSort).tag,
+                        tags = state.tags,
+                        loaded = state.tagsLoaded,
+                        loading = state.tagsLoading,
+                        selected = state.stateOf(PlaylistTab.Tags).tag,
                         onSelect = { tag ->
-                            viewModel.selectTag(sheetSort, tag)
-                            tagSheet = null
+                            viewModel.selectTag(tag)
+                            tagSheetOpen = false
                         },
                     )
                 }
@@ -153,24 +191,26 @@ fun PlaylistsPage(
     }
 }
 
-/** 页签文本：选中的标签拼在排序名后面（如「最新-运动」），末尾带展开三角。 */
+/**
+ * 分类页签的文字：当前分类名（默认「全部」）+ 展开三角。
+ *
+ * 三角随浮窗状态翻转：收起时朝下、展开时朝上，用户能一眼看出这块可点。
+ */
 @Composable
-private fun SortTabLabel(sort: PlaylistSort, tag: PlaylistTag?) {
+private fun TagsTabLabel(tag: PlaylistTag?, expanded: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = buildString {
-                append(stringResource(sortLabel(sort)))
-                if (tag != null) {
-                    append('-')
-                    append(tag.name)
-                }
-            },
+            text = tag?.name ?: stringResource(R.string.playlist_tag_all),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Icon(
-            painter = painterResource(R.drawable.baseline_arrow_drop_down_24),
-            contentDescription = stringResource(R.string.playlist_tag_expand),
+            painter = painterResource(
+                if (expanded) R.drawable.baseline_arrow_drop_up_24 else R.drawable.baseline_arrow_drop_down_24,
+            ),
+            contentDescription = stringResource(
+                if (expanded) R.string.playlist_tag_collapse else R.string.playlist_tag_expand,
+            ),
             modifier = Modifier.size(18.dp),
         )
     }
@@ -274,7 +314,8 @@ private fun Modifier.tagSheetWidth(): Modifier = this.fillMaxWidth(0.92f)
 
 @Composable
 private fun SortGrid(
-    sortState: PlaylistSortState,
+    sortState: PlaylistTabState,
+    emptyHint: String?,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenPlaylist: (PlaylistSummary) -> Unit,
@@ -296,6 +337,7 @@ private fun SortGrid(
         sortState.loading && sortState.items.isEmpty() -> CenterProgress()
         sortState.error != null && sortState.items.isEmpty() ->
             LocalStateMessage(text = stringResource(R.string.home_load_failed))
+        sortState.items.isEmpty() && emptyHint != null -> LocalStateMessage(text = emptyHint)
         sortState.items.isEmpty() && sortState.loaded ->
             LocalStateMessage(text = stringResource(R.string.home_no_songs))
         sortState.items.isEmpty() -> CenterProgress()
