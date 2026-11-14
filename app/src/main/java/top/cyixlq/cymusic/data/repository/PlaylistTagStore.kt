@@ -35,12 +35,16 @@ class PlaylistTagStore(
         return PlaylistSort.entries.firstNotNullOfOrNull { all["${platform.id}:${it.name}"] }
     }
 
-    /** [tag] 为 null 表示回到「全部」，要清掉这条记录，否则重启后又会筛回去。 */
-    fun put(platform: Platform, tag: PlaylistTag?) {
+    /**
+     * 记录某平台选中的分类。
+     *
+     * 分类页签不再提供「全部」（不筛选的列表与「最新」重复），因此这里只写不删；
+     * 顺带清掉旧版本按排序分档留下的键，避免升级后又被它们盖回来。
+     */
+    fun put(platform: Platform, tag: PlaylistTag) {
         val current = read().toMutableMap()
-        // 同时清掉旧版本留下的按排序分档的记录，避免升级后又被恢复回来。
         PlaylistSort.entries.forEach { current.remove("${platform.id}:${it.name}") }
-        if (tag == null) current.remove(platform.id) else current[platform.id] = tag
+        current[platform.id] = tag
         store.putString(KEY, GsonUtil.toJson(current))
     }
 

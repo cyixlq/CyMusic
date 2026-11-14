@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -30,8 +29,9 @@ import top.cyixlq.cymusic.model.bean.PlaylistTag
 /**
  * 歌单页的分类页签交互。
  *
- * 分类是独立页签：页签文字默认是「全部」+ 向下的三角，点开浮窗后三角翻转朝上；
+ * 分类是独立页签：页签文字是当前分类 + 三角，点开浮窗后三角翻转朝上；
  * 再点一次页签、点空白处、或选中一个标签都会收起浮窗。
+ * 分类页签不提供「全部」，默认选中第一个分类，所以进页签就有歌单可看。
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -48,6 +48,15 @@ class PlaylistsTagScreenshotTest {
     )
 
     private fun setPage() {
+        // 预置一个已选分类：分类页签不提供「全部」，进页签就该有歌单列表。
+        val memory = object : StringStore {
+            private val map = mutableMapOf(
+                "playlist_tag_v1" to
+                    """{"kw":{"id":"366-10000","name":"运动","group":"场景"}}""",
+            )
+            override fun getString(key: String): String? = map[key]
+            override fun putString(key: String, value: String) { map[key] = value }
+        }
         composeTestRule.setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -56,17 +65,13 @@ class PlaylistsTagScreenshotTest {
                         bottomContentPadding = androidx.compose.ui.unit.Dp.Hairline,
                         viewModel = PlaylistsViewModel(
                             fixedPlatform = Platform.KW,
+                            // 歌单名不要取分类名：断言「睡眠」时页签与卡片会撞名。
                             playlistsProvider = { _, _, _, _ ->
                                 PageResult(listOf(playlist("p1", "示例歌单")), null)
                             },
                             tagsProvider = { _, _ -> tags },
                             sortsProvider = { listOf(PlaylistSort.NEW, PlaylistSort.HOT) },
-                            // 用内存存储，避免把标签选择写进真实的 SharedPreferences。
-                            tagStore = PlaylistTagStore(object : StringStore {
-                                private val map = mutableMapOf<String, String>()
-                                override fun getString(key: String): String? = map[key]
-                                override fun putString(key: String, value: String) { map[key] = value }
-                            }),
+                            tagStore = PlaylistTagStore(memory),
                         ),
                     )
                 }
@@ -74,26 +79,33 @@ class PlaylistsTagScreenshotTest {
         }
     }
 
-    /** 默认态：分类页签显示「全部」，浮窗未展开。 */
+    /** 页签左对齐、按内容取宽，且分类页签显示当前分类名。 */
     @Test
-    fun tagsTabDefaultsToAllWithoutSheet() {
+    fun tabsAreLeftAlignedAndContentSized() {
         setPage()
-        composeTestRule.onNodeWithText("全部").assertIsDisplayed()
-        assertEquals(
-            "浮窗未展开时不该有标签可点",
-            0,
-            composeTestRule.onAllNodesWithText("运动").fetchSemanticsNodes().size,
-        )
+        composeTestRule.onNodeWithText("最新").assertIsDisplayed()
+        composeTestRule.onNodeWithText("最热").assertIsDisplayed()
+        composeTestRule.onNodeWithText("运动").assertIsDisplayed()
+        composeTestRule.onRoot().captureRoboImage()
     }
 
-    /** 点分类页签展开浮窗，标签按分组显示。 */
+    /** 切到分类页签直接看列表；再点一次才展开浮窗。 */
     @Test
     fun tappingTagsTabOpensSheet() {
         setPage()
-        composeTestRule.onNodeWithText("全部").performClick()
+        // 第一次点：切到分类页签，不弹浮窗挡列表。
+        clickTagsTab()
+        assertEquals(
+            "切页签时不该展开浮窗",
+            0,
+            composeTestRule.onAllNodesWithText("睡眠").fetchSemanticsNodes().size,
+        )
+
+        // 第二次点：展开浮窗。
+        clickTagsTab()
         composeTestRule.onRoot().captureRoboImage()
 
-        composeTestRule.onNodeWithText("运动").assertIsDisplayed()
+        composeTestRule.onNodeWithText("睡眠").assertIsDisplayed()
         composeTestRule.onNodeWithText("场景").assertIsDisplayed()
         composeTestRule.onNodeWithText("曲风流派").assertIsDisplayed()
         composeTestRule.onNodeWithText("流行").assertIsDisplayed()
@@ -103,15 +115,15 @@ class PlaylistsTagScreenshotTest {
     @Test
     fun tappingTagsTabAgainCollapsesSheet() {
         setPage()
-        composeTestRule.onNodeWithText("全部").performClick()
-        composeTestRule.onNodeWithText("运动").assertIsDisplayed()
+        clickTagsTab()
+        clickTagsTab()
+        composeTestRule.onNodeWithText("睡眠").assertIsDisplayed()
 
-        // 浮窗里的「全部」和页签的「全部」同名，页签是树里的第一个。
-        composeTestRule.onAllNodesWithText("全部").onFirst().performClick()
+        clickTagsTab()
 
         assertEquals(
             0,
-            composeTestRule.onAllNodesWithText("运动").fetchSemanticsNodes().size,
+            composeTestRule.onAllNodesWithText("睡眠").fetchSemanticsNodes().size,
         )
     }
 
@@ -119,14 +131,15 @@ class PlaylistsTagScreenshotTest {
     @Test
     fun selectingTagRenamesTabAndClosesSheet() {
         setPage()
-        composeTestRule.onNodeWithText("全部").performClick()
-        composeTestRule.onNodeWithText("运动").performClick()
+        clickTagsTab()
+        clickTagsTab()
+        composeTestRule.onNodeWithText("睡眠").performClick()
 
-        composeTestRule.onNodeWithText("运动").assertIsDisplayed()
-        // 浮窗里的「睡眠」应已随浮窗收起。
+        composeTestRule.onNodeWithText("睡眠").assertIsDisplayed()
         assertEquals(
+            "浮窗里的「流行」应已随浮窗收起",
             0,
-            composeTestRule.onAllNodesWithText("睡眠").fetchSemanticsNodes().size,
+            composeTestRule.onAllNodesWithText("流行").fetchSemanticsNodes().size,
         )
         composeTestRule.onRoot().captureRoboImage()
     }
@@ -135,13 +148,23 @@ class PlaylistsTagScreenshotTest {
     @Test
     fun switchingToSortTabClosesSheet() {
         setPage()
-        composeTestRule.onNodeWithText("全部").performClick()
+        clickTagsTab()
+        clickTagsTab()
         composeTestRule.onNodeWithText("最新").performClick()
 
         assertEquals(
             0,
             composeTestRule.onAllNodesWithText("曲风流派").fetchSemanticsNodes().size,
         )
+    }
+
+    /**
+     * 点分类页签。
+     *
+     * 浮窗展开后 chip 与页签同名（比如「运动」），页签恒在树里更靠前的位置。
+     */
+    private fun clickTagsTab() {
+        composeTestRule.onAllNodesWithText("运动")[0].performClick()
     }
 
     private fun playlist(id: String, name: String) = PlaylistSummary(

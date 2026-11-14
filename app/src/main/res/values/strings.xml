@@ -96,9 +96,9 @@
     <string name="my_playlists_title">我的歌单</string>
     <string name="play_all_songs">播放全部</string>
     <string name="add_to_queue">加入播放队列</string>
-    <string name="playlist_tag_all">全部</string>
+    <string name="playlist_tags_tab">分类</string>
     <string name="playlist_tag_empty">该平台暂无分类标签</string>
-    <string name="playlist_tag_pick">选择一个分类查看歌单</string>
+    <string name="playlist_tag_load_failed">分类加载失败，点击重试</string>
     <string name="playlist_tag_expand">展开分类标签</string>
     <string name="playlist_tag_collapse">收起分类标签</string>
     <string name="sort_latest">最新</string>

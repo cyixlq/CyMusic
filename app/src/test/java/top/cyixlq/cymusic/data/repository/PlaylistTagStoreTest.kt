@@ -12,7 +12,7 @@ import top.cyixlq.cymusic.utils.GsonUtil
  * 歌单分类选择的持久化。
  *
  * 分类页签与排序无关，因此按平台记一个就够了（不像旧版按「平台:排序」分开）。
- * 覆盖回归点：重启后要恢复选中分类、选回「全部」要清掉记录、平台间不串用、
+ * 覆盖回归点：重启后要恢复选中分类、平台间不串用、
  * 旧版按排序分档的数据要能读出来、坏数据按空处理。
  */
 class PlaylistTagStoreTest {
@@ -33,15 +33,6 @@ class PlaylistTagStoreTest {
 
         assertEquals(running, store.read(Platform.KW))
         assertNull(store.read(Platform.TX))
-    }
-
-    @Test
-    fun selectingAllClearsTheRecord() {
-        val store = PlaylistTagStore(MemoryStore())
-        store.put(Platform.KW, running)
-        store.put(Platform.KW, null)
-
-        assertNull(store.read(Platform.KW))
     }
 
     @Test
@@ -74,18 +65,6 @@ class PlaylistTagStoreTest {
 
         assertEquals(pop, store.read(Platform.KW))
         assertEquals(1, store.read().size)
-    }
-
-    /** 选回「全部」也要清掉旧格式的那一条，不然升级后会又筛回去。 */
-    @Test
-    fun clearingAllRemovesLegacyKeys() {
-        val memory = MemoryStore().apply {
-            map["playlist_tag_v1"] = GsonUtil.toJson(mapOf("kw:NEW" to running))
-        }
-        val store = PlaylistTagStore(memory)
-        store.put(Platform.KW, null)
-
-        assertNull(store.read(Platform.KW))
     }
 
     @Test

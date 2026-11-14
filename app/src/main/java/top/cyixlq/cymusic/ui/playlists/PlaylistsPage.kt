@@ -3,6 +3,7 @@ package top.cyixlq.cymusic.ui.playlists
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,9 +15,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -27,11 +30,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,52 +96,33 @@ fun PlaylistsPage(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
-            tabs.forEachIndexed { index, tab ->
+        PlaylistTabRow(
+            tabs = tabs,
+            selectedIndex = pagerState.currentPage,
+            tagsExpanded = tagSheetOpen,
+            selectedTag = state.stateOf(PlaylistTab.Tags).tag,
+            onSelect = { index, tab ->
                 val selected = pagerState.currentPage == index
-                Tab(
-                    selected = selected,
-                    onClick = {
-                        when (tab) {
-                            is PlaylistTab.Sort -> {
-                                tagSheetOpen = false
-                                if (selected) return@Tab
-                                scope.launch { pagerState.animateScrollToPage(index) }
-                            }
+                when (tab) {
+                    is PlaylistTab.Sort -> {
+                        tagSheetOpen = false
+                        if (!selected) scope.launch { pagerState.animateScrollToPage(index) }
+                    }
 
-                            PlaylistTab.Tags -> {
-                                val hasTag = state.stateOf(PlaylistTab.Tags).tag != null
-                                when {
-                                    // 已在本页签：再次点击开合浮窗。
-                                    selected -> tagSheetOpen = !tagSheetOpen
-                                    // 从别的页签切过来：已有分类就直接看列表，还没选过才展开浮窗。
-                                    // 每次都弹窗会挡住在看的内容，用户要的只是「切到分类」。
-                                    else -> {
-                                        scope.launch { pagerState.animateScrollToPage(index) }
-                                        tagSheetOpen = !hasTag
-                                    }
-                                }
-                                if (tagSheetOpen) viewModel.ensureTags()
-                            }
+                    PlaylistTab.Tags -> {
+                        if (selected) {
+                            tagSheetOpen = !tagSheetOpen
+                        } else {
+                            // 从别的页签切过来就直接看列表；分类由标签接口确定，
+                            // 不弹窗挡内容，需要换分类再点一下页签。
+                            scope.launch { pagerState.animateScrollToPage(index) }
+                            tagSheetOpen = false
+                            if (state.stateOf(PlaylistTab.Tags).tag == null) viewModel.ensureTags()
                         }
-                    },
-                    text = {
-                        when (tab) {
-                            is PlaylistTab.Sort -> Text(
-                                text = stringResource(sortLabel(tab.sort)),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-
-                            PlaylistTab.Tags -> TagsTabLabel(
-                                tag = state.stateOf(PlaylistTab.Tags).tag,
-                                expanded = tagSheetOpen,
-                            )
-                        }
-                    },
-                )
-            }
-        }
+                    }
+                }
+            },
+        )
 
         // 浮窗只覆盖列表区域：页签始终可点，切换页签时浮窗自动关闭。
         Box(modifier = Modifier.fillMaxSize()) {
@@ -149,15 +133,21 @@ fun PlaylistsPage(
             ) { page ->
                 val tab = tabs.getOrNull(page) ?: return@HorizontalPager
                 val tabState = state.stateOf(tab)
+                // 分类页签只有两种情况没有列表：标签接口失败，或该平台确实没提供分类
+                // （空列表时网格会显示加载中，所以这两种要给明确文案）。
+                val tagsProblem = when {
+                    tab !is PlaylistTab.Tags -> null
+                    state.tagsError != null -> stringResource(R.string.playlist_tag_load_failed)
+                    state.tagsLoaded && state.tags.isEmpty() -> stringResource(R.string.playlist_tag_empty)
+                    else -> null
+                }
                 SortGrid(
                     sortState = tabState,
-                    // 分类页签还没选标签时不请求列表，给一个明确的选择提示。
-                    emptyHint = if (tab is PlaylistTab.Tags && tabState.tag == null) {
-                        stringResource(R.string.playlist_tag_pick)
-                    } else {
-                        null
+                    emptyHint = tagsProblem,
+                    onRetry = {
+                        if (tab is PlaylistTab.Tags && !state.tagsLoaded) viewModel.ensureTags()
+                        else viewModel.refresh(tab)
                     },
-                    onRetry = { viewModel.refresh(tab) },
                     onLoadMore = { viewModel.loadMore(tab) },
                     onOpenPlaylist = onOpenPlaylist,
                     bottomContentPadding = bottomContentPadding,
@@ -179,6 +169,7 @@ fun PlaylistsPage(
                         tags = state.tags,
                         loaded = state.tagsLoaded,
                         loading = state.tagsLoading,
+                        failed = state.tagsError != null,
                         selected = state.stateOf(PlaylistTab.Tags).tag,
                         onSelect = { tag ->
                             viewModel.selectTag(tag)
@@ -192,27 +183,90 @@ fun PlaylistsPage(
 }
 
 /**
- * 分类页签的文字：当前分类名（默认「全部」）+ 展开三角。
+ * 页签行：左对齐、按文字长度取宽，装不下时可横向滚动。
  *
- * 三角随浮窗状态翻转：收起时朝下、展开时朝上，用户能一眼看出这块可点。
+ * 没有用 `PrimaryScrollableTabRow`：它的页签在内容不足以填满时仍按条数等分整屏宽度，
+ * 页签只有三四个时会显得很空。这里用普通 Row + 下划线指示器，宽度完全跟随文字。
  */
 @Composable
-private fun TagsTabLabel(tag: PlaylistTag?, expanded: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = tag?.name ?: stringResource(R.string.playlist_tag_all),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Icon(
-            painter = painterResource(
-                if (expanded) R.drawable.baseline_arrow_drop_up_24 else R.drawable.baseline_arrow_drop_down_24,
-            ),
-            contentDescription = stringResource(
-                if (expanded) R.string.playlist_tag_collapse else R.string.playlist_tag_expand,
-            ),
-            modifier = Modifier.size(18.dp),
-        )
+private fun PlaylistTabRow(
+    tabs: List<PlaylistTab>,
+    selectedIndex: Int,
+    tagsExpanded: Boolean,
+    selectedTag: PlaylistTag?,
+    onSelect: (Int, PlaylistTab) -> Unit,
+) {
+    val listState = rememberScrollState()
+    // 选中页签滚进可视区：横滑换页时页签行要跟着走。
+    LaunchedEffect(selectedIndex) {
+        val target = (selectedIndex * 72).coerceIn(0, listState.maxValue)
+        listState.animateScrollTo(target)
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(listState)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEachIndexed { index, tab ->
+                val selected = index == selectedIndex
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onSelect(index, tab) }
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                ) {
+                    val color =
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = when (tab) {
+                                is PlaylistTab.Sort -> stringResource(sortLabel(tab.sort))
+                                PlaylistTab.Tags -> selectedTag?.name
+                                    ?: stringResource(R.string.playlist_tags_tab)
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = color,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (tab is PlaylistTab.Tags) {
+                            Icon(
+                                painter = painterResource(
+                                    if (tagsExpanded) R.drawable.baseline_arrow_drop_up_24
+                                    else R.drawable.baseline_arrow_drop_down_24,
+                                ),
+                                contentDescription = stringResource(
+                                    if (tagsExpanded) R.string.playlist_tag_collapse
+                                    else R.string.playlist_tag_expand,
+                                ),
+                                tint = color,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    // 指示条只画在当前页签下方，宽度跟随文字。
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .width(24.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            ),
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     }
 }
 
@@ -222,8 +276,9 @@ private fun PlaylistTagSheet(
     tags: List<PlaylistTag>,
     loaded: Boolean,
     loading: Boolean,
+    failed: Boolean,
     selected: PlaylistTag?,
-    onSelect: (PlaylistTag?) -> Unit,
+    onSelect: (PlaylistTag) -> Unit,
 ) {
     val groups = remember(tags) { tags.groupBy { it.group.orEmpty() } }
 
@@ -243,16 +298,18 @@ private fun PlaylistTagSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            TagChip(
-                text = stringResource(R.string.playlist_tag_all),
-                selected = selected == null,
-                onClick = { onSelect(null) },
-            )
             when {
                 loading && tags.isEmpty() -> Box(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
                     contentAlignment = Alignment.Center,
                 ) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
+
+                failed -> Text(
+                    text = stringResource(R.string.playlist_tag_load_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
 
                 loaded && tags.isEmpty() -> Text(
                     text = stringResource(R.string.playlist_tag_empty),
@@ -335,9 +392,18 @@ private fun SortGrid(
 
     when {
         sortState.loading && sortState.items.isEmpty() -> CenterProgress()
+        // 失败与「分类没取到」都点一下重试：分类页签的提示文案是「点击重试」，
+        // 没有可点区域就变成一句空话。
         sortState.error != null && sortState.items.isEmpty() ->
-            LocalStateMessage(text = stringResource(R.string.home_load_failed))
-        sortState.items.isEmpty() && emptyHint != null -> LocalStateMessage(text = emptyHint)
+            LocalStateMessage(
+                text = stringResource(R.string.home_load_failed),
+                modifier = Modifier.fillMaxSize().clickable(onClick = onRetry),
+            )
+        sortState.items.isEmpty() && emptyHint != null ->
+            LocalStateMessage(
+                text = emptyHint,
+                modifier = Modifier.fillMaxSize().clickable(onClick = onRetry),
+            )
         sortState.items.isEmpty() && sortState.loaded ->
             LocalStateMessage(text = stringResource(R.string.home_no_songs))
         sortState.items.isEmpty() -> CenterProgress()

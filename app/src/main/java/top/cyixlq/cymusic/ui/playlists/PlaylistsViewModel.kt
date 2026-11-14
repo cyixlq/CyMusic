@@ -37,11 +37,13 @@ data class PlaylistsUiState(
     /** 页面上的页签序列：平台支持的排序 + 可选的分类页签。 */
     val tabs: List<PlaylistTab> = listOf(PlaylistTab.Sort(PlaylistSort.NEW), PlaylistTab.Sort(PlaylistSort.HOT)),
     val tabStates: Map<PlaylistTab, PlaylistTabState> = emptyMap(),
-    /** 分类标签全集（展开浮窗时拉取一次）。 */
+    /** 分类标签全集（切到分类页签时拉取一次）。 */
     val tags: List<PlaylistTag> = emptyList(),
     val tagsLoaded: Boolean = false,
     /** 正在拉取标签列表。 */
     val tagsLoading: Boolean = false,
+    /** 标签列表拉取失败：界面提示重试，而不是一直显示「加载中」。 */
+    val tagsError: Throwable? = null,
 ) {
     fun stateOf(tab: PlaylistTab): PlaylistTabState = tabStates[tab] ?: PlaylistTabState()
 
@@ -102,26 +104,28 @@ class PlaylistsViewModel(
 
     /** 首次进入某个页签时加载；已加载过的页签直接复用，横滑不会重复请求。 */
     fun ensureLoaded(tab: PlaylistTab) {
+        // 分类页签要先有分类才能拉列表：先取标签，取到后会自动选中默认分类。
+        if (tab is PlaylistTab.Tags && !_state.value.tagsLoaded) {
+            ensureTags()
+            return
+        }
         val current = _state.value.stateOf(tab)
         if (isEmptyTagsTab(tab, current)) return
         if (!current.loaded && !current.loading) refresh(tab)
     }
 
-    /**
-     * 分类页签在还没选标签时没有自己的数据：留着让它显示选择提示，
-     * 不要拿「全部」去请求——那会和「最新」页签返回同一份列表，看起来像重复。
-     */
+    /** 分类页签在还没定下分类时没有自己的数据（标签仍在加载或该平台没有标签）。 */
     private fun isEmptyTagsTab(tab: PlaylistTab, s: PlaylistTabState): Boolean =
         tab is PlaylistTab.Tags && s.tag == null
 
     /**
      * 拉取分类标签列表。
      *
-     * 成功后写入缓存（第二次展开不再请求）；失败不写入，下次展开重试。
+     * 成功后写入缓存并确定分类页签的分类；失败只记录错误，下次进入页签重试。
      */
     fun ensureTags() {
         if (_state.value.tagsLoaded || _state.value.tagsLoading) return
-        _state.value = _state.value.copy(tagsLoading = true)
+        _state.value = _state.value.copy(tagsLoading = true, tagsError = null)
         viewModelScope.launch {
             runCatching { tagsProvider(platform, sortQuery()) }
                 .onSuccess { tags ->
@@ -129,30 +133,52 @@ class PlaylistsViewModel(
                         tags = tags,
                         tagsLoaded = true,
                         tagsLoading = false,
+                        tagsError = null,
                     )
+                    adoptDefaultTag(tags)
                 }
-                .onFailure {
-                    _state.value = _state.value.copy(tagsLoading = false)
+                .onFailure { error ->
+                    _state.value = _state.value.copy(tagsLoading = false, tagsError = error)
                 }
         }
     }
 
     /**
-     * 选择分类标签（[tag] 为 null 表示「全部」）。
+     * 标签到手后保证分类页签有一个可用分类。
+     *
+     * 分类页签不提供「全部」：不筛选的列表与「最新」页签是同一份数据（接口层面就是这样），
+     * 摆一个点进去和别处一样的入口没有意义。因此默认选中第一个分类，直接就有歌单可看；
+     * 记忆里的分类若已不在列表里（平台调整过分类），同样退回第一个。
+     */
+    private fun adoptDefaultTag(tags: List<PlaylistTag>) {
+        if (tags.isEmpty()) return
+        val current = _state.value.stateOf(PlaylistTab.Tags)
+        val target = current.tag?.let { saved -> tags.firstOrNull { it.id == saved.id } }
+            ?: tags.first()
+        if (current.tag?.id == target.id) {
+            if (!current.loaded && !current.loading) refresh(PlaylistTab.Tags)
+            return
+        }
+        tagStore.put(platform, target)
+        requestSeq[PlaylistTab.Tags] = (requestSeq[PlaylistTab.Tags] ?: 0) + 1
+        putTabState(PlaylistTab.Tags, PlaylistTabState(tag = target))
+        refresh(PlaylistTab.Tags)
+    }
+
+    /**
+     * 选择分类标签。
      *
      * 分类页签是独立一份列表，换标签就是把该页签清空后从第一页重拉；
      * 不动排序页签的数据。
      */
-    fun selectTag(tag: PlaylistTag?) {
+    fun selectTag(tag: PlaylistTag) {
         val current = _state.value.stateOf(PlaylistTab.Tags)
-        if (current.tag?.id == tag?.id) return
+        if (current.tag?.id == tag.id) return
         // 先落盘再刷新：进程随时可能被杀，标签选择要能跟着活到下次启动。
         tagStore.put(platform, tag)
         requestSeq[PlaylistTab.Tags] = (requestSeq[PlaylistTab.Tags] ?: 0) + 1
         putTabState(PlaylistTab.Tags, PlaylistTabState(tag = tag))
-        // 选回「全部」不请求：不带标签的列表与「最新」页签是同一份数据，
-        // 拉过来只会让两个页签看起来重复。空列表由界面提示「选一个分类」。
-        if (tag != null) refresh(PlaylistTab.Tags)
+        refresh(PlaylistTab.Tags)
     }
 
     /**
@@ -164,8 +190,11 @@ class PlaylistsViewModel(
         val stored = SettingsStore(PreferenceStringStore).platform()
         if (stored == platform) {
             _state.value.tabs.forEach { tab ->
+                // 分类页签不在页面打开时预加载：标签列表要等用户真的切过去再拉，
+                // 否则会顺带为看不见的页签多发一次列表请求。
+                if (tab is PlaylistTab.Tags) return@forEach
                 val s = _state.value.stateOf(tab)
-                if (s.items.isEmpty() && !s.loading && !isEmptyTagsTab(tab, s)) refresh(tab)
+                if (s.items.isEmpty() && !s.loading) refresh(tab)
             }
             return
         }
@@ -177,11 +206,13 @@ class PlaylistsViewModel(
             tags = emptyList(),
             tagsLoaded = false,
             tagsLoading = false,
+            tagsError = null,
         )
         // 标签 ID 是平台私有格式，换平台不能沿用旧标签，改用该平台自己的记忆。
         restoreSavedTag()
         _state.value.tabs.forEach { tab ->
-            if (!isEmptyTagsTab(tab, _state.value.stateOf(tab))) refresh(tab)
+            // 分类页签同理：等 ensureLoaded 在用户切过去时再拉，避免白跑一次。
+            if (tab is PlaylistTab.Sort) refresh(tab)
         }
     }
 
@@ -198,6 +229,8 @@ class PlaylistsViewModel(
     fun refresh(tab: PlaylistTab) {
         val current = _state.value.stateOf(tab)
         if (current.loading) return
+        // 分类页签没有分类时不要退化成不筛选的列表（那会和「最新」重复）。
+        if (isEmptyTagsTab(tab, current)) return
         val seq = seqOf(tab)
         putTabState(tab, current.copy(loading = true, error = null))
         viewModelScope.launch {

@@ -27,6 +27,9 @@ import top.cyixlq.cymusic.model.bean.PlaylistTag
  * 分类是**独立页签**：标签筛出来的是一份自己的列表，不挂在「最新 / 最热」下面
  * （酷我的 `getTagPlayList` 对排序不敏感、QQ 音乐的 titleid 与标签互斥，
  * 选定标签后确实只有一份数据）。这里覆盖该语义下的状态流转。
+ *
+ * 分类页签不提供「全部」：不筛选的列表与「最新」是同一份数据，
+ * 所以默认选中第一个分类，进页签就有歌单可看。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaylistsTagFilterTest {
@@ -41,6 +44,7 @@ class PlaylistsTagFilterTest {
 
     private val sport = PlaylistTag(id = "366-10000", name = "运动", group = "场景")
     private val sleep = PlaylistTag(id = "354-10000", name = "睡眠", group = "场景")
+    private val allTags = listOf(sport, sleep)
 
     private fun summary(id: String) = PlaylistSummary(
         platform = Platform.KW,
@@ -116,21 +120,46 @@ class PlaylistsTagFilterTest {
         assertEquals(sport, vm.state.value.stateOf(PlaylistTab.Tags).tag)
     }
 
-    /** 分类页签在没选标签时不要请求：那会和「最新」返回同一份数据，看起来像重复。 */
+    /**
+     * 进入分类页签时默认选中第一个分类并直接拉列表。
+     *
+     * 分类页签不提供「全部」（不筛选的列表与「最新」是同一份数据），
+     * 所以不能等用户选：一进来就得有歌单可看。
+     */
     @Test
-    fun tagsTabDoesNotFetchBeforePickingTag() = runTest {
+    fun enteringTagsTabPicksFirstTagAndFetchesList() = runTest {
         val calls = Calls()
-        val vm = viewModel(calls)
+        val vm = viewModel(
+            calls,
+            tags = allTags,
+            pages = mutableMapOf("366-10000@1" to PageResult(listOf(summary("sport-1")), null)),
+        )
 
         vm.ensureLoaded(PlaylistTab.Tags)
         advanceUntilIdle()
 
-        assertTrue(calls.list.isEmpty())
-        assertTrue(vm.state.value.stateOf(PlaylistTab.Tags).items.isEmpty())
+        assertEquals(1, calls.tagCalls)
+        assertEquals(sport, vm.state.value.stateOf(PlaylistTab.Tags).tag)
+        assertEquals(sport, calls.list.last().second)
+        assertEquals(listOf("sport-1"), vm.state.value.stateOf(PlaylistTab.Tags).items.map { it.id })
+    }
+
+    /** 平台没有分类时不要退化去拉不筛选的列表。 */
+    @Test
+    fun tagsTabStaysEmptyWhenPlatformHasNoTags() = runTest {
+        val calls = Calls()
+        val vm = viewModel(calls, tags = emptyList())
+
+        vm.ensureLoaded(PlaylistTab.Tags)
+        advanceUntilIdle()
+
+        assertTrue("没有分类时不该发列表请求", calls.list.isEmpty())
+        assertNull(vm.state.value.stateOf(PlaylistTab.Tags).tag)
+        assertTrue(vm.state.value.tagsLoaded)
     }
 
     /**
-     * 回归：未选分类的分类页签在空列表上被「滚到底」触发补加载，
+     * 回归：分类还没定下来时被「滚到底」触发补加载，
      * 会拉回一份不带标签的列表（与「最新」完全一样），让人以为分类没生效。
      */
     @Test
@@ -145,24 +174,39 @@ class PlaylistsTagFilterTest {
         assertTrue(vm.state.value.stateOf(PlaylistTab.Tags).items.isEmpty())
     }
 
-    /** 选回「全部」只清空分类页签，不再请求一份和「最新」一样的列表。 */
+    /** 标签接口失败要能重试，而不是一直显示加载中。 */
     @Test
-    fun selectingAllClearsListWithoutFetching() = runTest {
+    fun tagLoadFailureIsRecordedAndRetryable() = runTest {
         val calls = Calls()
-        val vm = viewModel(
-            calls,
-            pages = mutableMapOf("366-10000@1" to PageResult(listOf(summary("sport-1")), null)),
+        var failOnce = true
+        val vm = PlaylistsViewModel(
+            fixedPlatform = Platform.KW,
+            playlistsProvider = { _, sort, tag, page ->
+                calls.list += Triple(sort, tag, page)
+                PageResult(listOf(summary("sport-1")), null)
+            },
+            tagsProvider = { _, _ ->
+                calls.tagCalls++
+                if (failOnce) {
+                    failOnce = false
+                    throw IllegalStateException("boom")
+                }
+                allTags
+            },
+            sortsProvider = { listOf(PlaylistSort.NEW, PlaylistSort.HOT) },
+            tagStore = memoryTagStore(),
         )
-        vm.selectTag(sport)
-        advanceUntilIdle()
-        val count = calls.list.size
 
-        vm.selectTag(null)
+        vm.ensureTags()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.tagsError != null)
+
+        vm.ensureTags()
         advanceUntilIdle()
 
-        assertEquals("不应再发请求", count, calls.list.size)
-        assertNull(vm.state.value.stateOf(PlaylistTab.Tags).tag)
-        assertTrue(vm.state.value.stateOf(PlaylistTab.Tags).items.isEmpty())
+        assertNull(vm.state.value.tagsError)
+        assertEquals(sport, vm.state.value.stateOf(PlaylistTab.Tags).tag)
+        assertEquals(sport, calls.list.last().second)
     }
 
     /** 重复选同一个标签不重复请求。 */
@@ -282,36 +326,43 @@ class PlaylistsTagFilterTest {
         assertEquals(listOf("ok"), vm.state.value.stateOf(PlaylistTab.Tags).items.map { it.id })
     }
 
-    /** 回归：选了「运动」后杀进程重进，页签不能退回「全部」。 */
+    /** 回归：选了「运动」后杀进程重进，页签不能退回默认分类。 */
     @Test
     fun tagSelectionSurvivesRestart() = runTest {
         val memory = MemoryStore()
-        viewModel(Calls(), tagStore = memoryTagStore(memory)).selectTag(sport)
+        viewModel(Calls(), tags = allTags, tagStore = memoryTagStore(memory)).selectTag(sleep)
         advanceUntilIdle()
 
         // 新 ViewModel 实例模拟进程重启。
         val restartedCalls = Calls()
-        val restarted = viewModel(restartedCalls, tagStore = memoryTagStore(memory))
+        val restarted = viewModel(
+            restartedCalls,
+            tags = allTags,
+            pages = mutableMapOf("354-10000@1" to PageResult(listOf(summary("sleep-1")), null)),
+            tagStore = memoryTagStore(memory),
+        )
         advanceUntilIdle()
+        assertEquals(sleep, restarted.state.value.stateOf(PlaylistTab.Tags).tag)
 
-        assertEquals(sport, restarted.state.value.stateOf(PlaylistTab.Tags).tag)
         restarted.ensureLoaded(PlaylistTab.Tags)
         advanceUntilIdle()
         // 恢复出的标签要带进首次请求，否则列表不是这个分类的。
-        assertEquals(sport, restartedCalls.list.last().second)
+        assertEquals(sleep, restartedCalls.list.last().second)
+        assertEquals(listOf("sleep-1"), restarted.state.value.stateOf(PlaylistTab.Tags).items.map { it.id })
     }
 
-    /** 选回「全部」后重启，应当保持未选状态而不是又筛回旧标签。 */
+    /** 记忆里的分类被平台下线后，退回第一个分类而不是空着。 */
     @Test
-    fun clearingTagSurvivesRestart() = runTest {
+    fun staleSavedTagFallsBackToFirstTag() = runTest {
         val memory = MemoryStore()
-        val vm = viewModel(Calls(), tagStore = memoryTagStore(memory))
-        vm.selectTag(sport)
-        advanceUntilIdle()
-        vm.selectTag(null)
+        viewModel(Calls(), tags = allTags, tagStore = memoryTagStore(memory)).selectTag(sleep)
         advanceUntilIdle()
 
-        val restarted = viewModel(Calls(), tagStore = memoryTagStore(memory))
-        assertNull(restarted.state.value.stateOf(PlaylistTab.Tags).tag)
+        // 平台调整了分类，只剩「运动」。
+        val restarted = viewModel(Calls(), tags = listOf(sport), tagStore = memoryTagStore(memory))
+        restarted.ensureTags()
+        advanceUntilIdle()
+
+        assertEquals(sport, restarted.state.value.stateOf(PlaylistTab.Tags).tag)
     }
 }
