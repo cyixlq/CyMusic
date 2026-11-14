@@ -301,8 +301,10 @@ fun SongOverflowMenu(
                     }
                 )
             }
-            // 本地文件只有一个音源，换源对它没有意义（播放的就是磁盘上那份）。
-            if (!song.isLocalFile) {
+            // 换源只在**本地歌单**（自建 / 导入的在线歌单副本）里有意义：
+            // 那里才有可改写的本地记录。在线歌单、榜单、搜索结果都是服务端只读数据，
+            // 换了源无处落地，下次点进去还是原来那首。
+            if (!song.isLocalFile && playlistId != null) {
                 DropdownMenuItem(
                     text = { Text(text = stringResource(R.string.switch_source)) },
                     onClick = {

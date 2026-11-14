@@ -43,6 +43,17 @@ class BatchBottomBarVisibilityTest {
         localUri = "content://media/external/audio/media/$id",
     )
 
+    private fun onlineSong(id: String) = Song(
+        platform = Platform.KW,
+        id = id,
+        name = "在线歌$id",
+        artist = "歌手",
+        album = null,
+        duration = 1000L,
+        cover = null,
+        availableQualities = emptyList(),
+    )
+
     private fun openBatch(localLibrary: Boolean) {
         // 先设置快照再渲染页面，避免依赖导航。
         openBatchSongs(listOf(localSong("1"), localSong("2")), localLibrary = localLibrary)
@@ -50,6 +61,18 @@ class BatchBottomBarVisibilityTest {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     BatchSongsScreen(removeFromPlaylistId = null, onBack = {})
+                }
+            }
+        }
+    }
+
+    /** 从本地歌单（自建 / 导入副本）进入多选页。 */
+    private fun openFromLocalPlaylist() {
+        openBatchSongs(listOf(onlineSong("1"), onlineSong("2")), removeFromPlaylistId = 7L)
+        composeTestRule.setContent {
+            MaterialTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    BatchSongsScreen(removeFromPlaylistId = 7L, onBack = {})
                 }
             }
         }
@@ -88,6 +111,25 @@ class BatchBottomBarVisibilityTest {
         assertEquals(1, count("添加到歌单"))
         assertEquals("在线歌曲应保留下载入口", 1, count("下载"))
         assertEquals(1, count("加入播放队列"))
+    }
+
+    /**
+     * 批量换源只对本地歌单开放：在线歌单/榜单/搜索结果是服务端只读数据，
+     * 换了源无处落地，下次点进去还是原来那首。
+     */
+    @Test
+    fun onlinePlaylistDoesNotOfferBatchSwitch() {
+        openBatch(localLibrary = false)
+
+        assertEquals("在线歌单不该出现批量换源", 0, count("批量换源"))
+    }
+
+    /** 本地歌单（自建或导入的副本）才有可改写的记录，要提供批量换源。 */
+    @Test
+    fun localPlaylistOffersBatchSwitch() {
+        openFromLocalPlaylist()
+
+        assertEquals(1, count("批量换源"))
     }
 
     /** 全选后再取消，按钮组合保持不变。 */

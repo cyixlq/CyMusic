@@ -6,16 +6,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.data.AppContainer
+import top.cyixlq.cymusic.data.repository.SourceGroup
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.utils.PlaybackRepository
-
-/** 换源弹窗的一个候选平台分组。 */
-data class SourceGroup(
-    val platform: Platform,
-    /** 组内已按匹配度排序，第一个是推荐项。 */
-    val songs: List<Song>,
-)
 
 data class SwitchSourceUiState(
     val loading: Boolean = true,

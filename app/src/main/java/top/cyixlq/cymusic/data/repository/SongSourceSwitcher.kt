@@ -10,6 +10,18 @@ import top.cyixlq.cymusic.platform.PlatformRegistry
 import top.cyixlq.cymusic.utils.CLog
 
 /**
+ * 换源候选的一个平台分组。
+ *
+ * 放在数据层而不是界面层：单曲换源弹窗与批量换源页共用同一个搜索结果形状，
+ * 两边各定义一份迟早会漂移。
+ */
+data class SourceGroup(
+    val platform: Platform,
+    /** 组内已按匹配度排序，第一个是该平台的最佳候选。 */
+    val songs: List<Song>,
+)
+
+/**
  * 歌曲换源：在其它平台上找同一首歌（对标 lx-music-mobile 的 `getOtherSource`）。
  *
  * 流程与对标一致：
@@ -36,7 +48,18 @@ class SongSourceSwitcher(
     suspend fun findAlternatives(origin: Song): Map<Platform, List<Song>> {
         val key = cacheKey(origin)
         cache[key]?.let { return it }
+        return searchAndCache(key, origin)
+    }
 
+    /**
+     * 换源结果，但保留「平台 → 候选」的顺序与分组结构，供界面直接渲染页签。
+     *
+     * 与 [findAlternatives] 是同一份缓存，重复调用不会重复打接口。
+     */
+    suspend fun findAlternativesGrouped(origin: Song): List<SourceGroup> =
+        findAlternatives(origin).map { (platform, songs) -> SourceGroup(platform, songs) }
+
+    private suspend fun searchAndCache(key: String, origin: Song): Map<Platform, List<Song>> {
         val targets = PlatformRegistry.playable.filter { it != origin.platform }
         if (targets.isEmpty()) return emptyMap()
 
@@ -60,8 +83,9 @@ class SongSourceSwitcher(
 
     /** 手动刷新（对标 `isRefresh`）：丢掉缓存重新搜。 */
     suspend fun refresh(origin: Song): Map<Platform, List<Song>> {
-        cache.remove(cacheKey(origin))
-        return findAlternatives(origin)
+        val key = cacheKey(origin)
+        cache.remove(key)
+        return searchAndCache(key, origin)
     }
 
     private suspend fun search(platform: Platform, origin: Song): List<Song> {

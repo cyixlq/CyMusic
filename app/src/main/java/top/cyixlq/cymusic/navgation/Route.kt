@@ -39,9 +39,17 @@ sealed class Route: NavKey {
     @Serializable
     data object LocalMusic : Route()
 
-    /** 批量操作页；仅自建歌单传入 removeFromPlaylistId。 */
+    /** 批量操作页；仅本地歌单（自建 / 导入副本）传入 removeFromPlaylistId。 */
     @Serializable
     data class BatchSongs(val removeFromPlaylistId: Long? = null) : Route()
+
+    /**
+     * 批量换源页：先搜索、再逐条复核、最后一次性写库。
+     *
+     * 只对本地歌单开放——换源要改写本地记录，在线歌单/榜单/搜索结果是只读的服务端数据。
+     */
+    @Serializable
+    data class BatchSwitch(val playlistId: Long) : Route()
 
     /** 关于与使用声明（Q17）。 */
     @Serializable

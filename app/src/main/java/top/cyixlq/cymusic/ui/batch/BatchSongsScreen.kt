@@ -67,14 +67,15 @@ private object BatchSongSnapshot {
 /**
  * 多选页的来源入口。
  *
- * 「批量换源」只对**自建歌单**有意义：那里才有可改写的本地记录。
- * 在线歌单是只读的服务端数据，本地没有可替换的对象。
+ * 「批量换源」只对**本地歌单**（自建歌单、导入的在线歌单副本）有意义：
+ * 那里才有可改写的本地记录。在线歌单、榜单、搜索结果都是服务端只读数据，
+ * 换了源无处落地；本地/下载页的文件只有一份音频，同样没有可换的对象。
  */
 enum class BatchEntry {
     /** 在线歌单 / 榜单 / 搜索结果：只读。 */
     Online,
 
-    /** 自建歌单：可换源、可移除。 */
+    /** 本地歌单（自建或导入副本）：可换源、可移除。 */
     LocalPlaylist,
 
     /** 本地 / 下载页：文件已在设备上，没有其它音源可换。 */
@@ -117,7 +118,6 @@ fun BatchSongsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showPicker by remember { mutableStateOf(false) }
-    var switchState by remember { mutableStateOf<BatchSwitchUiState?>(null) }
     val allSelected = songs.isNotEmpty() && batch.count >= songs.size
     val removeFromPlaylist: (() -> Unit)? = removeFromPlaylistId?.let { playlistId ->
         {
@@ -184,30 +184,14 @@ fun BatchSongsScreen(
             onSwitchSource = {
                 val playlistId = removeFromPlaylistId
                 if (playlistId == null) {
+                    // 入口已经限定了只有本地歌单才显示这个按钮，这里只是兜底。
                     R.string.batch_switch_no_playlist.getString().toastShort()
                 } else if (batch.count == 0) {
                     R.string.batch_switch_none_selected.getString().toastShort()
                 } else {
-                    val selected = batch.songs
-                    switchState = BatchSwitchUiState(running = true, processed = 0, total = selected.size)
-                    scope.launch {
-                        runBatchSwitch(playlistId, selected) { progress ->
-                            switchState = switchState?.copy(
-                                processed = progress.first,
-                                total = progress.second,
-                            )
-                        }.also { summary ->
-                            switchState = BatchSwitchUiState(
-                                running = false,
-                                processed = summary.processed,
-                                total = summary.total,
-                                switched = summary.switched.size,
-                                notFound = summary.notFound.size,
-                                skipped = summary.skipped.size,
-                                notFoundNames = summary.notFound.map { "${it.name} - ${it.artist}" },
-                            )
-                        }
-                    }
+                    // 不再在这里直接跑完写库：跳转到批量换源页，先看建议再确认。
+                    BatchSwitchSnapshot.songs = batch.songs
+                    LocalNavController.get()?.add(Route.BatchSwitch(playlistId))
                 }
             },
             onRemoveFromPlaylist = removeFromPlaylist,
@@ -223,57 +207,6 @@ fun BatchSongsScreen(
             },
         )
     }
-
-    switchState?.let { state ->
-        BatchSwitchDialog(
-            running = state.running,
-            processed = state.processed,
-            total = state.total,
-            switched = state.switched,
-            notFound = state.notFound,
-            skipped = state.skipped,
-            notFoundNames = state.notFoundNames,
-            onDismiss = { switchState = null },
-        )
-    }
-}
-
-/** 批量换源的界面状态。 */
-private data class BatchSwitchUiState(
-    val running: Boolean,
-    val processed: Int,
-    val total: Int,
-    val switched: Int = 0,
-    val notFound: Int = 0,
-    val skipped: Int = 0,
-    val notFoundNames: List<String> = emptyList(),
-)
-
-/**
- * 执行批量换源并落库。
- *
- * 搜索在 [BatchSourceSwitcher] 里做，写库一次性完成（[LibraryRepository.replaceSongs]），
- * 中途不会让界面看到「换了一半」的歌单。
- */
-private suspend fun runBatchSwitch(
-    playlistId: Long,
-    songs: List<Song>,
-    onProgress: (Pair<Int, Int>) -> Unit,
-): top.cyixlq.cymusic.data.repository.BatchSwitchSummary {
-    val switcher = top.cyixlq.cymusic.data.repository.BatchSourceSwitcher(AppContainer.sourceSwitcher())
-    val summary = switcher.switchAll(
-        songs = songs,
-        onProgress = { processed, total -> onProgress(processed to total) },
-    )
-    if (summary.switched.isNotEmpty()) {
-        runCatching {
-            AppContainer.library().replaceSongs(
-                playlistId = playlistId,
-                pairs = summary.switched.map { it.origin to it.target },
-            )
-        }
-    }
-    return summary
 }
 
 private suspend fun removeSongs(playlistId: Long, songs: List<Song>) {
