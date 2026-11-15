@@ -58,7 +58,7 @@ class LocalMusicViewModel(
     val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
 
     /**
-     * 已完成的下载转成歌曲，供下载页签播放全部与批量操作使用。
+     * 已完成的下载转成歌曲，供下载页签播放全部与多选使用。
      *
      * 只取 [DownloadStatus.DONE]：未完成的任务没有本地文件，进队列只会立刻失败。
      */

@@ -46,7 +46,6 @@ import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
 import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
-import top.cyixlq.cymusic.ui.mylist.PlaylistPickerSheet
 import top.cyixlq.cymusic.ui.widget.BatchSelectionState
 import top.cyixlq.cymusic.ui.widget.PlatformTag
 import top.cyixlq.cymusic.ui.widget.enqueueBatchDownload
@@ -117,7 +116,6 @@ fun BatchSongsScreen(
     val batch = remember { BatchSelectionState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var showPicker by remember { mutableStateOf(false) }
     val allSelected = songs.isNotEmpty() && batch.count >= songs.size
     val removeFromPlaylist: (() -> Unit)? = removeFromPlaylistId?.let { playlistId ->
         {
@@ -167,7 +165,7 @@ fun BatchSongsScreen(
             showAddToPlaylist = true,
             showDownload = !localLibrary,
             showSwitchSource = entry == BatchEntry.LocalPlaylist && removeFromPlaylistId != null,
-            onAddToPlaylist = { showPicker = true },
+            onAddToPlaylist = { top.cyixlq.cymusic.ui.mylist.openAddToPlaylist(batch.songs) },
             onDownload = {
                 val selected = batch.songs
                 scope.launch {
@@ -208,15 +206,6 @@ fun BatchSongsScreen(
         )
     }
 
-    if (showPicker) {
-        PlaylistPickerSheet(
-            songs = batch.songs,
-            onDismiss = {
-                showPicker = false
-                onBack()
-            },
-        )
-    }
 }
 
 private suspend fun removeSongs(playlistId: Long, songs: List<Song>) {

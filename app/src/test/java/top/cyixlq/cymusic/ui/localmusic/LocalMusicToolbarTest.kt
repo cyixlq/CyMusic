@@ -42,8 +42,6 @@ class LocalMusicToolbarTest {
                         onBack = {},
                         showScan = selected == LocalMusicTab.LOCAL,
                         onScan = onScan,
-                        batchEnabled = true,
-                        onBatch = {},
                     )
                 }
             }
@@ -76,11 +74,6 @@ class LocalMusicToolbarTest {
 
         composeTestRule.onNodeWithContentDescription("更多操作").performClick()
 
-        assertEquals(
-            "下载页签应保留批量操作",
-            1,
-            composeTestRule.onAllNodesWithText("批量操作").fetchSemanticsNodes().size,
-        )
         assertEquals(
             "下载页签不应出现扫描入口",
             0,

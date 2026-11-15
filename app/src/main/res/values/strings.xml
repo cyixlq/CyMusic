@@ -184,10 +184,9 @@
     <string name="local_music_count">共 %1$d 首</string>
     <string name="local_music_permission_needed">需要音频文件访问权限才能扫描本地歌曲</string>
     <string name="local_scan_done">扫描完成，共 %1$d 首</string>
-    <!-- 本地 / 下载 / 歌单详情里的歌曲筛选框 -->
-    <string name="song_filter_hint">搜索歌名或歌手</string>
-    <string name="song_filter_empty">没有匹配「%1$s」的歌曲</string>
-    <string name="song_filter_clear">清除筛选</string>
+    <!-- 歌曲筛选页（点列表头部的搜索图标进入） -->
+    <string name="song_search_hint">请输入歌曲名或歌手名</string>
+    <string name="song_search_empty">没有匹配「%1$s」的歌曲</string>
     <string name="download_empty">还没有下载任务</string>
     <string name="download_status_queued">排队中</string>
     <string name="download_status_running">下载中 %1$d%%</string>
@@ -207,7 +206,13 @@
     <string name="download_delete_from_device_failed">从设备删除失败</string>
     <string name="more_options">更多操作</string>
     <string name="unknown_song">未知歌曲</string>
-    <string name="batch_mode">批量操作</string>
+    <!-- 列表头部与多选页的统一叫法；按钮位置见详情页头部那一行 -->
+    <string name="batch_mode">多选</string>
+    <string name="done">完成</string>
+    <!-- 新建歌单页：名称限长与外部歌单导入入口 -->
+    <string name="playlist_name_counter">%1$d/%2$d</string>
+    <string name="import_external_playlist">导入外部歌单</string>
+    <string name="create_playlist_empty_name">歌单名称不能为空</string>
     <string name="batch_download">下载</string>
     <string name="batch_add_to_playlist">添加到歌单</string>
     <string name="batch_remove_from_playlist">从歌单移除</string>

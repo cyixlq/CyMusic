@@ -193,7 +193,6 @@ fun PlayerScreen() {
     var isDraggingSlider by remember { mutableStateOf(false) }
     var position by remember { mutableLongStateOf(0L) }
     var isShowBottomSheet by rememberSaveable { mutableStateOf(false) }
-    var showFavoriteSheet by rememberSaveable { mutableStateOf(false) }
     var showCommentSheet by rememberSaveable { mutableStateOf(false) }
     var showDownloadSheet by rememberSaveable { mutableStateOf(false) }
     var areTopControlsVisible by rememberSaveable { mutableStateOf(false) }
@@ -395,7 +394,9 @@ fun PlayerScreen() {
                             ) {
                                 IconButton(
                                     modifier = Modifier.size(28.dp),
-                                    onClick = { if (currentSong != null) showFavoriteSheet = true }
+                                    onClick = {
+                                        currentSong?.let { top.cyixlq.cymusic.ui.mylist.openAddToPlaylist(listOf(it)) }
+                                    }
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.baseline_add_circle_outline_24),
@@ -505,12 +506,6 @@ fun PlayerScreen() {
                 )
                 PlayListSheet(isShowBottomSheet) {
                     isShowBottomSheet = false
-                }
-                if (showFavoriteSheet && currentSong != null) {
-                    top.cyixlq.cymusic.ui.mylist.PlaylistPickerSheet(
-                        songs = listOf(currentSong),
-                        onDismiss = { showFavoriteSheet = false },
-                    )
                 }
                 if (showCommentSheet && currentSong != null) {
                     top.cyixlq.cymusic.ui.comment.CommentSheet(

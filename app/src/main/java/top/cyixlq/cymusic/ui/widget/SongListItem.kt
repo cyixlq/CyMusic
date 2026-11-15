@@ -233,7 +233,6 @@ fun SongOverflowMenu(
     playlistId: Long? = null,
 ) {
     var isMenuExpanded by remember(song.platform, song.id) { mutableStateOf(false) }
-    var showPicker by remember(song.platform, song.id) { mutableStateOf(false) }
     var showDownloadSheet by remember(song.platform, song.id) { mutableStateOf(false) }
     var showSwitchSource by remember(song.platform, song.id) { mutableStateOf(false) }
 
@@ -279,7 +278,8 @@ fun SongOverflowMenu(
                     text = { Text(text = stringResource(R.string.batch_add_to_playlist)) },
                     onClick = {
                         isMenuExpanded = false
-                        showPicker = true
+                        // 独立页面取代底部弹框：这里只负责跳转，返回时回到当前列表。
+                        top.cyixlq.cymusic.ui.mylist.openAddToPlaylist(listOf(song))
                     }
                 )
             }
@@ -317,12 +317,6 @@ fun SongOverflowMenu(
         }
     }
 
-    if (showPicker) {
-        top.cyixlq.cymusic.ui.mylist.PlaylistPickerSheet(
-            songs = listOf(song),
-            onDismiss = { showPicker = false },
-        )
-    }
 
     if (showDownloadSheet) {
         top.cyixlq.cymusic.ui.download.DownloadQualitySheet(

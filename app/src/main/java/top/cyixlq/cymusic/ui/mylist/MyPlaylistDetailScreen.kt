@@ -31,14 +31,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
-import top.cyixlq.cymusic.ui.playlists.PlaybackActions
+import top.cyixlq.cymusic.ui.songfilter.openSongFilter
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.CollapsingCoverHeader
 import top.cyixlq.cymusic.ui.widget.FloatingToolbarPlayerScaffold
-import top.cyixlq.cymusic.ui.widget.SongFilterField
+import top.cyixlq.cymusic.ui.widget.SongListActions
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.ui.widget.ToolbarCircleButton
-import top.cyixlq.cymusic.ui.widget.matchSong
 import top.cyixlq.cymusic.utils.PlaybackRepository
 import top.cyixlq.cymusic.utils.getString
 import top.cyixlq.cymusic.utils.toastShort
@@ -62,8 +61,6 @@ fun MyPlaylistDetailScreen(
     var showDelete by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
     var showSync by remember { mutableStateOf(false) }
-    // 详情页内的筛选词：只在本地列表上过滤，不发网络请求。
-    var filterQuery by remember { mutableStateOf("") }
 
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -124,13 +121,6 @@ fun MyPlaylistDetailScreen(
                                     showDelete = true
                                 },
                             )
-                            DropdownMenuItem(
-                                text = { Text(text = stringResource(R.string.batch_mode)) },
-                                onClick = {
-                                    showActions = false
-                                    openBatchSongs(songs.orEmpty(), removeFromPlaylistId = playlistId)
-                                },
-                            )
                         }
                     }
                 },
@@ -166,40 +156,24 @@ fun MyPlaylistDetailScreen(
                         )
                     }
                 } else {
-                    val visible = songs.orEmpty().filter {
-                        matchSong(filterQuery, it.name, it.artist, it.album)
-                    }
-                    item(key = "filter") {
-                        SongFilterField(
-                            query = filterQuery,
-                            onQueryChange = { filterQuery = it },
+                    val all = songs.orEmpty()
+                    item(key = "actions") {
+                        // 本地列表已全量在内存里，点搜索图标进入独立筛选页。
+                        SongListActions(
+                            onPlayAll = { PlaybackRepository.playSongs(all) },
+                            enabled = all.isNotEmpty(),
+                            onSearch = { openSongFilter(all, name) },
+                            onBatch = { openBatchSongs(all, removeFromPlaylistId = playlistId) },
                         )
                     }
-                    if (visible.isEmpty()) {
-                        item(key = "filter-empty") {
-                            LocalStateMessage(
-                                text = stringResource(R.string.song_filter_empty, filterQuery.trim()),
-                                modifier = Modifier.fillMaxWidth().height(200.dp),
-                            )
-                        }
-                    } else {
-                        item(key = "actions") {
-                            PlaybackActions(
-                                enabled = true,
-                                // 播放全部 / 加入队列跟随筛选结果：只筛出十首时播的就是这十首。
-                                onPlayAll = { PlaybackRepository.playSongs(visible) },
-                                onAddToQueue = { PlaybackRepository.addSongs(visible) },
-                            )
-                        }
-                        itemsIndexed(visible, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
-                            SongListItem(
-                                song = song,
-                                onClick = { PlaybackRepository.playSong(song) },
-                                onRemoveFromPlaylist = { viewModel.remove(song) },
-                                index = index + 1,
-                                playlistId = playlistId,
-                            )
-                        }
+                    itemsIndexed(all, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
+                        SongListItem(
+                            song = song,
+                            onClick = { PlaybackRepository.playSong(song) },
+                            onRemoveFromPlaylist = { viewModel.remove(song) },
+                            index = index + 1,
+                            playlistId = playlistId,
+                        )
                     }
                 }
             }

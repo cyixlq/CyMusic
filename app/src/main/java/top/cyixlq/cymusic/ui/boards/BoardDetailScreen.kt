@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -19,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,12 +26,11 @@ import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
 import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
-import top.cyixlq.cymusic.ui.playlists.PlaybackActions
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.CollapsingCoverHeader
 import top.cyixlq.cymusic.ui.widget.FloatingToolbarPlayerScaffold
+import top.cyixlq.cymusic.ui.widget.SongListActions
 import top.cyixlq.cymusic.ui.widget.SongListItem
-import top.cyixlq.cymusic.ui.widget.ToolbarCircleButton
 import top.cyixlq.cymusic.utils.PlaybackRepository
 
 /** 工具栏开始淡出的滚动距离（dp），与歌单详情保持一致。 */
@@ -94,16 +91,7 @@ fun BoardDetailScreen(
                 collapsedFraction = fraction,
                 titleOnCollapseOnly = true,
                 onBack = onBack,
-                actions = {
-                    if (state.songs.isNotEmpty()) {
-                        ToolbarCircleButton(onClick = { openBatchSongs(state.songs) }) {
-                            Icon(
-                                painter = painterResource(R.drawable.outline_checklist_24),
-                                contentDescription = stringResource(R.string.batch_mode),
-                            )
-                        }
-                    }
-                },
+                // 「多选」在列表头部那一行，工具栏不再重复。
             )
         },
     ) { contentPadding ->
@@ -141,10 +129,10 @@ fun BoardDetailScreen(
                     }
                 } else {
                     item(key = "actions") {
-                        PlaybackActions(
-                            enabled = state.songs.isNotEmpty(),
+                        SongListActions(
                             onPlayAll = { PlaybackRepository.playSongs(state.songs) },
-                            onAddToQueue = { PlaybackRepository.addSongs(state.songs) },
+                            enabled = state.songs.isNotEmpty(),
+                            onBatch = { openBatchSongs(state.songs) },
                         )
                     }
                     itemsIndexed(state.songs, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->

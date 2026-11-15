@@ -107,6 +107,21 @@ fun AppNav() {
                     is Route.About -> NavEntry(key) {
                         AboutScreen(onBack = { backStack.removeLastOrNull() })
                     }
+                    is Route.SongFilter -> NavEntry(key) {
+                        top.cyixlq.cymusic.ui.songfilter.SongFilterScreen(
+                            onBack = { backStack.removeLastOrNull() },
+                        )
+                    }
+                    is Route.AddToPlaylist -> NavEntry(key) {
+                        top.cyixlq.cymusic.ui.mylist.AddToPlaylistScreen(
+                            onBack = { backStack.removeLastOrNull() },
+                        )
+                    }
+                    is Route.CreatePlaylist -> NavEntry(key) {
+                        top.cyixlq.cymusic.ui.mylist.CreatePlaylistScreen(
+                            onBack = { backStack.removeLastOrNull() },
+                        )
+                    }
                     is Route.BatchSongs -> NavEntry(key) {
                         BatchSongsScreen(
                             removeFromPlaylistId = key.removeFromPlaylistId,
