@@ -23,7 +23,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +77,8 @@ fun AddToPlaylistScreen(
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val membership by viewModel.membership.collectAsStateWithLifecycle()
     val rows = playlists.orEmpty()
+    // 新建歌单直接弹名字框，与「我的」页的新建入口同一套交互。
+    var showCreateDialog by remember { mutableStateOf(false) }
 
     // 过场是「新页滑入 + 旧页缩小」，这里必须铺不透明背景，否则会透出播放页。
     Column(
@@ -109,10 +113,7 @@ fun AddToPlaylistScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            CreatePlaylistSnapshot.songs = songs
-                            LocalNavController.get()?.add(Route.CreatePlaylist)
-                        }
+                        .clickable { showCreateDialog = true }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -170,6 +171,24 @@ fun AddToPlaylistScreen(
                 )
             }
         }
+    }
+
+    if (showCreateDialog) {
+        PlaylistNameDialog(
+            title = stringResource(R.string.new_playlist),
+            initialName = "",
+            onDismiss = { showCreateDialog = false },
+            onConfirm = { name ->
+                showCreateDialog = false
+                // 建完顺手把歌放进去，用户不用回列表再点一次。
+                viewModel.createAndAdd(name) { added ->
+                    if (added > 0) {
+                        R.string.batch_add_to_playlist.getString().toastShort()
+                    }
+                    onBack()
+                }
+            },
+        )
     }
 }
 

@@ -208,11 +208,6 @@
     <string name="unknown_song">未知歌曲</string>
     <!-- 列表头部与多选页的统一叫法；按钮位置见详情页头部那一行 -->
     <string name="batch_mode">多选</string>
-    <string name="done">完成</string>
-    <!-- 新建歌单页：名称限长与外部歌单导入入口 -->
-    <string name="playlist_name_counter">%1$d/%2$d</string>
-    <string name="import_external_playlist">导入外部歌单</string>
-    <string name="create_playlist_empty_name">歌单名称不能为空</string>
     <string name="batch_download">下载</string>
     <string name="batch_add_to_playlist">添加到歌单</string>
     <string name="batch_remove_from_playlist">从歌单移除</string>

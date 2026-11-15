@@ -47,10 +47,6 @@ sealed class Route: NavKey {
     @Serializable
     data object AddToPlaylist : Route()
 
-    /** 「新建歌单」页；从「添加到歌单」进来时歌曲经 CreatePlaylistSnapshot 携带。 */
-    @Serializable
-    data object CreatePlaylist : Route()
-
     /** 多选页；仅本地歌单（自建 / 导入副本）传入 removeFromPlaylistId。 */
     @Serializable
     data class BatchSongs(val removeFromPlaylistId: Long? = null) : Route()
