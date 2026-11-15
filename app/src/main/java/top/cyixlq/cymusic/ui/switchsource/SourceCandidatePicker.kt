@@ -163,6 +163,13 @@ private fun SourceComparison(origin: Song, picked: Song?) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Text(
+                text = origin.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PlatformTag(origin.platform)
                 Text(
@@ -185,6 +192,15 @@ private fun SourceComparison(origin: Song, picked: Song?) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (picked != null) {
+                Text(
+                    text = picked.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 picked?.let { target ->
                     PlatformTag(target.platform)

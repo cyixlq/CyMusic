@@ -40,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -279,9 +281,14 @@ private fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Unit
     }
 }
 
-/** 一行建议：勾选圈 + 原曲 → 目标 + 状态标签 + 「换一个」。 */
+/**
+ * 一行建议：勾选圈 + 原曲 → 目标 + 状态标签 + 「换一个」。
+ *
+ * 原曲与目标都带歌手名：同名不同版本（翻唱、伴奏、live）单看歌名分不出来，
+ * 批量场景下用户就是要靠「原唱者 vs 目标演唱者」判断这一行该不该要。
+ */
 @Composable
-private fun BatchSwitchRowItem(
+internal fun BatchSwitchRowItem(
     row: BatchSwitchRow,
     onToggle: () -> Unit,
     onPick: () -> Unit,
@@ -323,6 +330,14 @@ private fun BatchSwitchRowItem(
             ) {
                 PlatformTag(row.origin.platform)
                 Text(
+                    text = row.origin.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Text(
                     text = Utils.formatMusicTime(row.origin.duration),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -340,13 +355,25 @@ private fun BatchSwitchRowItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     PlatformTag(target.platform)
+                    // 歌名与歌手合成一段：同名的翻唱/伴奏/live 只能靠歌手区分，
+                    // 两段拆开会各占一份宽度，窄屏上反而都被截断。
                     Text(
-                        text = target.name,
+                        text = buildAnnotatedString {
+                            append(target.name)
+                            target.artist.takeIf { it.isNotBlank() }?.let {
+                                pushStyle(
+                                    SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                                )
+                                append(" · ")
+                                append(it)
+                                pop()
+                            }
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = Utils.formatMusicTime(target.duration),
