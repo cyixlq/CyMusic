@@ -1,5 +1,6 @@
 package top.cyixlq.cymusic.ui.mylist
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -76,7 +77,12 @@ fun CreatePlaylistScreen(
     val importing by mineViewModel.importing.collectAsStateWithLifecycle()
     val canConfirm = name.isNotBlank()
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // 过场是「新页滑入 + 旧页缩小」，这里必须铺不透明背景，否则会透出上一页。
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

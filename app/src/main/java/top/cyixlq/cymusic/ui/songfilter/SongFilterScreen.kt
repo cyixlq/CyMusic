@@ -1,5 +1,6 @@
 package top.cyixlq.cymusic.ui.songfilter
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -86,7 +87,12 @@ fun SongFilterScreen(onBack: () -> Unit) {
     // 进页即聚焦并弹出键盘：用户点搜索图标就是为了马上打字。
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // 过场是「新页滑入 + 旧页缩小」，这里必须铺不透明背景，否则会透出上一页。
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

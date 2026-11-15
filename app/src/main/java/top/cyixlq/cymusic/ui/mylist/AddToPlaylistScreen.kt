@@ -76,7 +76,12 @@ fun AddToPlaylistScreen(
     val membership by viewModel.membership.collectAsStateWithLifecycle()
     val rows = playlists.orEmpty()
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // 过场是「新页滑入 + 旧页缩小」，这里必须铺不透明背景，否则会透出播放页。
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
         // 左「取消」右无按钮：用 Box 让标题在整行居中，不必靠等宽占位撑出来。
         Box(
             modifier = Modifier
