@@ -2,6 +2,8 @@ package top.cyixlq.cymusic.ui.search
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -19,9 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +35,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -46,6 +46,7 @@ import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
 import top.cyixlq.cymusic.ui.widget.PlayerCard
+import top.cyixlq.cymusic.ui.widget.SearchInput
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalCoroutinesApi::class)
 @Composable
@@ -100,60 +101,33 @@ fun SearchScreen() {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = {
-                    SearchBarDefaults.InputField(
-                        query = searchQuery,
-                        onQueryChange = { searchViewModel.onQueryChanged(it) },
-                        onSearch = {
-                            keyboardController?.hide()
-                            searchViewModel.searchSong(it)
-                        },
-                        expanded = false,
-                        onExpandedChange = {},
-                        placeholder = {
-                            Text(
-                                text = stringResource(id = R.string.pls_enter_song_name_to_search),
-                                fontSize = 15.sp
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painterResource(R.drawable.search),
-                                contentDescription = stringResource(R.string.search)
-                            )
-                        },
-                        trailingIcon = {
-                            // 参考 UI：输入框右侧的清空按钮，仅在有内容时出现。
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(
-                                    onClick = {
-                                        searchViewModel.resetToHistory()
-                                    }
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.clear),
-                                        contentDescription = stringResource(R.string.clear),
-                                    )
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
+            // 不用 TopAppBar + SearchBarDefaults.InputField：输入框下限 56dp，
+            // 顶栏会被撑到 70dp 以上，顶栏里显得很厚。这里自绘 40dp 的搜索框。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { LocalNavController.get()?.removeLastOrNull() }) {
+                    Icon(
+                        painter = painterResource(R.drawable.outline_arrow_back_24),
+                        contentDescription = stringResource(R.string.back),
                     )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            LocalNavController.get()?.removeLastOrNull()
-                        }
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.outline_arrow_back_24),
-                            contentDescription = stringResource(R.string.back)
-                        )
-                    }
-                },
-            )
+                }
+                SearchInput(
+                    query = searchQuery,
+                    onQueryChange = { searchViewModel.onQueryChanged(it) },
+                    placeholder = stringResource(R.string.pls_enter_song_name_to_search),
+                    onSearch = {
+                        keyboardController?.hide()
+                        searchViewModel.searchSong(searchQuery)
+                    },
+                    onClear = { searchViewModel.resetToHistory() },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         },
         bottomBar = {
             PlayerCard(

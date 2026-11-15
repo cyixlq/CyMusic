@@ -6,7 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -69,15 +69,14 @@ class LocalMusicToolbarTest {
     }
 
     @Test
-    fun downloadTabMenuHidesScan() {
+    fun downloadTabHidesMenuButton() {
         setToolbar(LocalMusicTab.DOWNLOAD)
 
-        composeTestRule.onNodeWithContentDescription("更多操作").performClick()
-
+        // 下载页签没有任何菜单项，按钮本身也不该出现——否则点开是个空菜单。
         assertEquals(
-            "下载页签不应出现扫描入口",
+            "下载页签不应有菜单按钮",
             0,
-            composeTestRule.onAllNodesWithText("扫描歌曲").fetchSemanticsNodes().size,
+            composeTestRule.onAllNodesWithContentDescription("更多操作").fetchSemanticsNodes().size,
         )
     }
 

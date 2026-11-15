@@ -232,16 +232,19 @@ internal fun LocalMusicToolbar(
                 )
             }
         }
-        Box {
-            ToolbarCircleButton(onClick = { showMenu = true }) {
-                Icon(
-                    painter = painterResource(R.drawable.baseline_more_vert_24),
-                    contentDescription = stringResource(R.string.more_options),
-                )
-            }
-            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                // 多选与搜索都在列表头部那一行；菜单只留「扫描」。
-                if (showScan) {
+        // 下载页签没有任何菜单项，按钮留着只会点开一个空菜单，干脆不渲染。
+        // 但留出等宽占位：ToolbarCircleButton 是 40dp 外框 + 4dp 内边距，
+        // 少了它两个页签会往右挪一截，切换时看起来像跳了一下。
+        if (showScan) {
+            Box {
+                ToolbarCircleButton(onClick = { showMenu = true }) {
+                    Icon(
+                        painter = painterResource(R.drawable.baseline_more_vert_24),
+                        contentDescription = stringResource(R.string.more_options),
+                    )
+                }
+                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    // 多选与搜索都在列表头部那一行；菜单只留「扫描」。
                     DropdownMenuItem(
                         text = { Text(text = stringResource(R.string.local_scan)) },
                         onClick = {
@@ -251,6 +254,8 @@ internal fun LocalMusicToolbar(
                     )
                 }
             }
+        } else {
+            Spacer(Modifier.size(48.dp))
         }
     }
 }
