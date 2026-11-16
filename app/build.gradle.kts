@@ -141,7 +141,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
-val releasePluginSource = file("src/main/res/raw/lx_music_source_v7.js")
+val releasePluginSource = file("src/main/res/raw/lx_music_source_fish.js")
 
 /**
  * release APK 可能出现的位置。
@@ -171,7 +171,7 @@ val verifyReleasePlugin by tasks.registering {
         }
         if (!packaged) {
             throw GradleException(
-                "release APK 缺少插件资源 lx_music_source_v7.js（字节需与源文件一致）。" +
+                "release APK 缺少插件资源 lx_music_source_fish.js（字节需与源文件一致）。" +
                     "请检查 app/src/main/res/raw/keep.xml（技术方案 5.8）。"
             )
         }

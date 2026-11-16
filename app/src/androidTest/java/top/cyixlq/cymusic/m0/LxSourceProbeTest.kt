@@ -52,7 +52,7 @@ class LxSourceProbeTest {
     @Test
     fun probe() {
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        val pluginId = appContext.resources.getIdentifier("lx_music_source_v7", "raw", appContext.packageName)
+        val pluginId = appContext.resources.getIdentifier("lx_music_source_fish", "raw", appContext.packageName)
         val pluginSource = appContext.resources.openRawResource(pluginId).bufferedReader().use { it.readText() }
         val preload = InstrumentationRegistry.getInstrumentation().context.assets
             .open("script/user-api-preload.js").bufferedReader().use { it.readText() }
@@ -89,7 +89,7 @@ class LxSourceProbeTest {
         onJs {
             val evalStart = System.nanoTime()
             try {
-                ctx.evaluate(pluginSource, "lx_music_source_v7.js")
+                ctx.evaluate(pluginSource, "lx_music_source_fish.js")
                 record("evaluate=ok elapsed_ms=${(System.nanoTime() - evalStart) / 1_000_000}")
             } catch (e: Exception) {
                 record("evaluate=FAILED ${e.message?.take(300)}")
@@ -297,7 +297,7 @@ class LxSourceProbeTest {
         val source = InstrumentationRegistry.getInstrumentation().targetContext.resources
             .openRawResource(
                 InstrumentationRegistry.getInstrumentation().targetContext.resources
-                    .getIdentifier("lx_music_source_v7", "raw", InstrumentationRegistry.getInstrumentation().targetContext.packageName)
+                    .getIdentifier("lx_music_source_fish", "raw", InstrumentationRegistry.getInstrumentation().targetContext.packageName)
             ).bufferedReader().use { it.readText() }
         return Regex("\"fingerprint\"\\s*:\\s*\"([^\"]+)\"").find(source)?.groupValues?.get(1) ?: ""
     }

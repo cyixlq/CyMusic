@@ -54,7 +54,7 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 
 - `model/bean/` — 公用实体：`Platform`、`Quality`、`Song`、`PlaylistSummary`、`Board`、`PageResult`、`PlayListItemInfo`。**UI 与播放只依赖这些类型，不引用平台 DTO。**
 - `platform/` — 平台数据层。`PlatformApi` 定义统一接口（歌单、歌单歌曲、榜单、搜索、歌词、评论）；`PlatformRegistry` 注册五个平台的实现；`PlatformHttp` 是公共 HTTP 执行器；`CommentTime` 是公共评论时间格式化。子包：`kw`、`wy`、`tx`、`mg`、`kg`，各含 DTO、映射与平台 API。
-- `source/` — 音源插件运行时。`SourceEngine` 在独立线程运行 QuickJS，加载 `assets/script/user-api-preload.js` 与 `res/raw/lx_music_source_v7.js`，负责 `musicUrl` 解析；`SourceHttp` 代插件发 HTTP（含 gzip 与默认请求头处理）；`LxCrypto` 提供插件所需的 AES/RSA 原语；`LxResponse` 是回包实体。
+- `source/` — 音源插件运行时。`SourceEngine` 在独立线程运行 QuickJS，加载 `assets/script/user-api-preload.js` 与 `res/raw/lx_music_source_fish.js`（fish_music v1.9.0，标准 lx 用户 API 音源，直连各平台），负责 `musicUrl` 解析；`SourceHttp` 代插件发 HTTP（含 gzip 与默认请求头处理）；`LxCrypto` 提供插件所需的 AES/RSA 原语；`LxResponse` 是回包实体。
 - `data/local/` — Room：`CyMusicDatabase`（`cymusic.db` v1）、`PlaylistEntity`、`PlaylistSongEntity`、`PlaylistDao`。schema 导出到 `app/schemas/` 并纳入版本控制。
 - `data/repository/` — `PlatformRepository`（平台数据 + 60 分钟列表缓存）、`LibraryRepository`（自建歌单增删改查、`Song` ↔ 实体转换）、`ListCache`。
 - `ui/` — 按功能划分：`home`（底部导航 + 三页容器）、`playlists`（歌单列表/详情）、`boards`（榜单）、`mylist`（我的、自建歌单详情、收藏弹窗）、`search`、`player`、`widget`。各自持有 ViewModel，使用 `MutableStateFlow`（不引入状态管理库）。
@@ -70,7 +70,7 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 
 ## 音源插件注意事项
 
-- 插件 `app/src/main/res/raw/lx_music_source_v7.js` 通过 `getIdentifier` 动态加载，**资源收缩器看不到引用**。`res/raw/keep.xml` 的 `tools:keep` 声明是必需的，删掉会导致 release 包缺插件。
+- 插件 `app/src/main/res/raw/lx_music_source_fish.js` 由 `SourceEngine` 经 `R.raw` 静态引用加载（M0 探针 `LxSourceProbeTest` 仍用 `getIdentifier` 动态查找）。`res/raw/keep.xml` 的 `tools:keep` 声明是必需的，删掉会导致 release 包缺插件。
 - `app/build.gradle.kts` 中的 `verifyReleasePlugin` 任务会在 `assembleRelease` 后检查 APK 内插件字节与源文件一致，缺失则构建失败。不要移除该守卫。
 - 插件需要 `setConsole` 与执行插件源码两步，缺任一步都不会收到 `init` 回调（`SourceEngine.boot` 已包含）。
 - **六个原生函数一个都不能少**：`__lx_native_call__` 加 `utils_str2b64`、`utils_b642buf`、`utils_str2md5`、`utils_aes_encrypt`、`utils_rsa_encrypt`、`set_timeout`。

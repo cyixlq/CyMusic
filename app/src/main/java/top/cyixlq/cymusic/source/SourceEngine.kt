@@ -108,7 +108,7 @@ class SourceEngine(private val context: Context) : PlayUrlSource {
         registerNatives(js)
         val preload = context.assets.open("script/user-api-preload.js").bufferedReader().use { it.readText() }
         js.evaluate(preload)
-        val plugin = context.resources.openRawResource(top.cyixlq.cymusic.R.raw.lx_music_source_v7)
+        val plugin = context.resources.openRawResource(top.cyixlq.cymusic.R.raw.lx_music_source_fish)
             .bufferedReader().use { it.readText() }
         val header = PluginHeader.parse(plugin)
         CLog.i(TAG, "boot: calling lx_setup, pluginBytes=${plugin.length}")
@@ -124,7 +124,7 @@ class SourceEngine(private val context: Context) : PlayUrlSource {
         )
         CLog.i(TAG, "boot: lx_setup returned")
         try {
-            js.evaluate(plugin, "lx_music_source_v7.js")
+            js.evaluate(plugin, "lx_music_source_fish.js")
             CLog.i(TAG, "boot: plugin evaluated")
         } catch (error: Exception) {
             // 对标在脚本求值异常时回调 __run_error__，让预加载脚本把状态标记为已初始化，
