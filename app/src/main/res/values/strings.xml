@@ -253,4 +253,11 @@
     <string name="batch_quality_preferred">批量下载优先音质</string>
     <string name="download_no_quality_source">无该音质源</string>
     <string name="download_batch_all_failed">%1$s 下载失败</string>
+    <!-- 检查更新 -->
+    <string name="update_found_title">发现新版本 %1$s</string>
+    <string name="update_join_group">加群更新</string>
+    <string name="update_check_failed_title">自动检测更新失败</string>
+    <string name="update_check_failed_message">是否加群查看是否有新版本？</string>
+    <string name="update_yes">是</string>
+    <string name="update_no">否</string>
 </resources>

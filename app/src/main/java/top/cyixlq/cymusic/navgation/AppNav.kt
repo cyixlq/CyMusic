@@ -1,5 +1,8 @@
 package top.cyixlq.cymusic.navgation
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -15,6 +18,12 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -31,12 +40,28 @@ import top.cyixlq.cymusic.ui.search.SearchScreen
 import top.cyixlq.cymusic.ui.settings.AboutScreen
 import top.cyixlq.cymusic.ui.settings.SettingsScreen
 import top.cyixlq.cymusic.ui.theme.CyMusicTheme
+import top.cyixlq.cymusic.update.UpdateCheckDialog
+import top.cyixlq.cymusic.update.UpdateCheckResult
+import top.cyixlq.cymusic.update.UpdateChecker
 
 @Composable
 fun AppNav() {
     val backStack = rememberNavBackStack(Route.Home)
     LocalNavController.set(backStack)
     CyMusicTheme {
+        // 启动时检查更新：有更新或请求失败时弹框（见 UpdateCheckDialog）。
+        val context = LocalContext.current
+        var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
+        LaunchedEffect(Unit) {
+            updateResult = UpdateChecker.check(UpdateChecker.currentVersionCode(context))
+        }
+        updateResult?.let { result ->
+            UpdateCheckDialog(
+                result = result,
+                onDismiss = { updateResult = null },
+                onUpdate = { url -> openUpdateUrl(context, url) },
+            )
+        }
         NavDisplay(
             entryDecorators = listOf(
                 // Add the default decorators for managing scenes and saving state
@@ -146,6 +171,25 @@ fun AppNav() {
                 }
             }
         )
+    }
+}
+
+/**
+ * 跳转到更新链接（QQ 群 / 下载页）。
+ *
+ * 对标 toUpdate：裸 Intent 只设 data（QQ 的 intent-filter 无 action 标签，
+ * 能匹配 null action 的 intent）；未安装手 Q 或版本不支持时
+ * startActivity 抛异常，这里吞掉返回 false，不崩溃。
+ */
+private fun openUpdateUrl(context: Context, url: String): Boolean {
+    val intent = Intent()
+    intent.data = Uri.parse(url)
+    return try {
+        context.startActivity(intent)
+        true
+    } catch (e: Exception) {
+        // 未安装手 Q 或安装的版本不支持
+        false
     }
 }
 
