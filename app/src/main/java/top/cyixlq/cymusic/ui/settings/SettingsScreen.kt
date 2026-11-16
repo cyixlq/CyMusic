@@ -194,7 +194,7 @@ fun SettingsScreen(
     if (showPlatformPicker) {
         ChoiceDialog(
             title = stringResource(R.string.setting_source_platform),
-            // 只列出可播放平台：wy/mg 当前无法解析播放地址（技术方案 9.0）。
+            // 只列出可播放平台（技术方案 9.0）；当前五个平台均可解析播放地址。
             options = top.cyixlq.cymusic.platform.PlatformRegistry.playable
                 .map { it to stringResource(platformLabel(it)) },
             selected = state.platform,

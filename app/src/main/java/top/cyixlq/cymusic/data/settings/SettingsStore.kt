@@ -30,7 +30,7 @@ class SettingsStore(private val store: StringStore) {
      * 当前音乐源平台。
      *
      * 只返回可播放平台（`PlatformRegistry.playable`）：若历史设置里存的是
-     * `wy` / `mg`（当前插件无法解析播放地址），回退到酷我，避免选中后放不出声。
+     * 已下线或不可播放的平台值，回退到酷我，避免选中后放不出声。
      */
     fun platform(): Platform {
         val stored = store.getString(KEY_PLATFORM).orEmpty()

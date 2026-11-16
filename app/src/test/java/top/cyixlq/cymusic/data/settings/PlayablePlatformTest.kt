@@ -1,7 +1,6 @@
 package top.cyixlq.cymusic.data.settings
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import top.cyixlq.cymusic.data.repository.StringStore
@@ -11,8 +10,8 @@ import top.cyixlq.cymusic.platform.PlatformRegistry
 /**
  * 可播放平台约束（技术方案 9.0）。
  *
- * `wy` 与 `mg` 的数据层可用但 `musicUrl` 失败，因此不出现在设置的可选项里；
- * 历史设置中若存过这两个值，读取时必须回退到酷我。
+ * 五个平台（kw/kg/tx/wy/mg）的数据层与 `musicUrl` 均可用，全部出现在设置的可选项里；
+ * 历史设置中若存过不可播放的平台值（如 `local`），读取时必须回退到酷我。
  */
 class PlayablePlatformTest {
 
@@ -25,10 +24,11 @@ class PlayablePlatformTest {
     }
 
     @Test
-    fun playableContainsOnlyPlatformsWhoseMusicUrlWorks() {
-        assertEquals(listOf(Platform.KW, Platform.KG, Platform.TX), PlatformRegistry.playable)
-        assertFalse(Platform.WY in PlatformRegistry.playable)
-        assertFalse(Platform.MG in PlatformRegistry.playable)
+    fun playableContainsAllFivePlatforms() {
+        assertEquals(
+            listOf(Platform.KW, Platform.KG, Platform.TX, Platform.WY, Platform.MG),
+            PlatformRegistry.playable,
+        )
     }
 
     @Test
@@ -42,17 +42,14 @@ class PlayablePlatformTest {
     fun storedUnplayablePlatformFallsBackToKuwo() {
         val store = MemoryStore()
         val settings = SettingsStore(store)
-        store.putString("settings.platform", "wy")
-        assertEquals(Platform.KW, settings.platform())
-
-        store.putString("settings.platform", "mg")
+        store.putString("settings.platform", "local")
         assertEquals(Platform.KW, settings.platform())
     }
 
     @Test
     fun storingUnplayablePlatformIsRejected() {
         val settings = SettingsStore(MemoryStore())
-        settings.putPlatform(Platform.WY)
+        settings.putPlatform(Platform.LOCAL)
         assertEquals(Platform.KW, settings.platform())
     }
 

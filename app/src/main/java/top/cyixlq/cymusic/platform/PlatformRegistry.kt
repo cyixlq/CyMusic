@@ -31,11 +31,13 @@ object PlatformRegistry {
     /**
      * 可在设置页切换的音源（Q5）。
      *
-     * `wy` 与 `mg` 的数据层（歌单/榜单/搜索/歌词/评论）可用，但当前内置插件的
-     * `musicUrl` 对这两个平台稳定返回 `get music url failed`（2026-11-03 真机实测），
-     * 选中后无法播放。因此只暴露可播放的三个平台；恢复条件是插件侧能返回地址。
+     * 五个平台的数据层（歌单/榜单/搜索/歌词/评论）与 `musicUrl` 均可用：
+     * 内置插件 fish_music v1.9.0 直连各平台，`wy` / `mg` 不再像旧「独家音源 v7」
+     * 私有后端那样稳定返回 `get music url failed`（2026-11-16 真机实测可起播）。
+     * 若某平台日后再次无法解析地址，把它从本列表移除即可，`playableOrFallback`
+     * 会把历史设置回退到酷我。
      */
-    val playable: List<Platform> = listOf(Platform.KW, Platform.KG, Platform.TX)
+    val playable: List<Platform> = listOf(Platform.KW, Platform.KG, Platform.TX, Platform.WY, Platform.MG)
 
     /** 把任意来源的平台值收敛到可播放集合；不可播放时回退到酷我。 */
     fun playableOrFallback(platform: Platform?): Platform =

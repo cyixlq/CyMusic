@@ -95,11 +95,12 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 - mg：搜索结果里歌曲 ID 在 `id` 字段（**不是** `songId`），评论与歌词接口要求这个数字 ID；`copyrightId` 另外放进 `extra`。歌单广场用 `MIGUM2.0/v2.0/content/getMusicData.do`。封面可能是相对路径 `/data/oss/...`，需补全为 `https://d.musicapp.migu.cn`。歌词取 `lrcUrl` 或 `lyricUrl`，均是标准 LRC。
 - kg：歌单列表用 `yueku/v9/special/getSpecial` 的 `t` 参数（6 最热、7 最新），不需要 `infSign` 签名库；该接口与评论接口**只在 HTTP 上可用**（HTTPS 证书不匹配），是唯一使用明文地址的平台；评论 `replys` 可能是 `""` 而非数组，必须用 `JsonElement` 接收；歌词 KRC 需 `KgLyricDecoder`（去 4 字节头 → 16 字节 key 异或 → zlib → 时间标签转换）。
 - 各平台候选音质都必须经 `availableQualitiesOf()` 过滤（`flac24bit` 本期不参与候选）。
-- 实际可用性（2026-11-03 真机实测，当前内置插件）：`kw`/`tx`/`kg` 的 `128k`/`320k`/`flac` 可用；
-  `mg` 与 `wy` 的 `musicUrl` 均返回 `get music url failed`；`flac24bit` 全平台不可用（后端 502）。
-- **可切换平台以 `PlatformRegistry.playable` 为唯一来源**（当前为 `kw`/`kg`/`tx`）。
-  `wy`/`mg` 的数据层保留完整，但不提供切换；`SettingsStore.platform()` 会把历史值回退到酷我。
-  恢复时只需把平台加回 `playable`。
+- 实际可用性（2026-11-16 真机实测，当前内置插件 fish_music v1.9.0）：五个平台 `kw`/`kg`/`tx`/`wy`/`mg`
+  的 `musicUrl` 均可解析并起播（`wy`/`mg` 在旧「独家音源 v7」私有后端下曾稳定返回 `get music url failed`，
+  换成直连各平台的 fish_music 后已恢复）；`flac24bit` 全平台不可用（后端 502）。
+- **可切换平台以 `PlatformRegistry.playable` 为唯一来源**（当前为全部五个平台）。
+  若某平台日后再次无法解析地址，把它从 `playable` 移除即可；`SettingsStore.platform()` 会把
+  历史设置里不可播放的值回退到酷我。
 
 ## 下载与桌面歌词注意事项
 
