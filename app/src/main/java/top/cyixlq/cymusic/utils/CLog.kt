@@ -6,15 +6,7 @@ import top.cyixlq.cymusic.BuildConfig
 object CLog {
     private const val MAX_LOG_LENGTH = 1_000
 
-    @Volatile
-    private var enabled = BuildConfig.CLOG_ENABLED
-
-    val isEnabled: Boolean
-        get() = BuildConfig.CLOG_ENABLED && enabled
-
-    fun setEnabled(enabled: Boolean) {
-        this.enabled = BuildConfig.CLOG_ENABLED && enabled
-    }
+    private val isEnabled: Boolean = BuildConfig.DEBUG
 
     fun v(tag: String, message: String, throwable: Throwable? = null) {
         log(Log.VERBOSE, tag, message, throwable)

@@ -42,12 +42,10 @@ android {
     }
     buildTypes {
         debug {
-            buildConfigField("boolean", "CLOG_ENABLED", "true")
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")
         }
         release {
-            buildConfigField("boolean", "CLOG_ENABLED", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
