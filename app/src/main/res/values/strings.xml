@@ -166,8 +166,6 @@
     <string name="about_audio">本应用自身不提供任何音频内容。播放地址由内置音源插件返回，应用只负责请求与播放；若插件返回的地址与预期不符或无法播放，属于插件与上游服务的返回结果。</string>
     <string name="about_copyright_title">版权声明</string>
     <string name="about_copyright">使用过程中产生的音频、封面、歌词等版权数据归原权利人所有，本应用不主张任何所有权。请勿用于商业用途，并在使用后及时清理本地缓存与下载文件。音乐平台不易，请支持正版。</string>
-    <string name="about_license_title">开源许可</string>
-    <string name="about_license">本项目参考 lyswhut/lx-music-mobile（Apache License 2.0）的协议与平台实现，相关代码的版权归原作者所有，详见随附的 NOTICE 文件。</string>
     <string name="comments">评论</string>
     <string name="comments_hot">热门评论</string>
     <string name="comments_latest">最新评论</string>

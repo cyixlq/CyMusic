@@ -22,7 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * 关于与使用声明页（Q17）的截图基线。
  *
- * 断言的是四个声明分区都存在：数据来源、音频来源、版权声明、开源许可。
+ * 断言的是三个声明分区都存在：数据来源、音频来源、版权声明。
  * 文案本身由法务最终确认，这里只保证结构与关键信息不丢失。
  */
 @RunWith(AndroidJUnit4::class)
@@ -48,9 +48,8 @@ class AboutScreenScreenshotTest {
         composeTestRule.onNodeWithText("关于与使用声明").assertIsDisplayed()
         composeTestRule.onNodeWithText("数据来源").assertIsDisplayed()
         composeTestRule.onNodeWithText("音频来源").assertIsDisplayed()
-        // LazyColumn 只组合可见项，后两个分区需要滚动才能断言到。
-        composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("开源许可"))
+        // LazyColumn 只组合可见项，第三个分区需要滚动才能断言到。
+        composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("版权声明"))
         composeTestRule.onNodeWithText("版权声明").assertExists()
-        composeTestRule.onNodeWithText("开源许可").assertExists()
     }
 }

@@ -42,12 +42,12 @@ android {
         create("std") {
             dimension = "channel"
             // 版本名带上渠道，界面（我的 / 关于）直接显示，便于用户区分装的是哪一档。
-            versionNameSuffix = " Std"
+            versionNameSuffix = "_Std"
             buildConfigField("boolean", "DOWNLOADS_ENABLED", "false")
         }
         create("pro") {
             dimension = "channel"
-            versionNameSuffix = " Pro"
+            versionNameSuffix = "_Pro"
             buildConfigField("boolean", "DOWNLOADS_ENABLED", "true")
         }
     }

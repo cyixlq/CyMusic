@@ -53,20 +53,6 @@ fun AboutScreen(
             item { AboutSection(stringResource(R.string.about_data_source_title), stringResource(R.string.about_data_source)) }
             item { AboutSection(stringResource(R.string.about_audio_title), stringResource(R.string.about_audio)) }
             item { AboutSection(stringResource(R.string.about_copyright_title), stringResource(R.string.about_copyright)) }
-            item {
-                AboutSection(
-                    stringResource(R.string.about_license_title),
-                    stringResource(R.string.about_license),
-                )
-            }
-            item {
-                Text(
-                    text = stringResource(R.string.about_version, BuildConfigCompat.versionName),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                )
-            }
         }
     }
 }
