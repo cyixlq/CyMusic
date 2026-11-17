@@ -1,7 +1,5 @@
 import com.android.build.gradle.AppExtension
 import com.android.build.gradle.api.ApkVariantOutput
-import org.gradle.api.Action
-import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
@@ -24,7 +22,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 20000
-        versionName = "2.0.0.0 alpha"
+        versionName = "2.0.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
