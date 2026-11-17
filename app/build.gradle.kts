@@ -43,10 +43,13 @@ android {
     productFlavors {
         create("std") {
             dimension = "channel"
+            // 版本名带上渠道，界面（我的 / 关于）直接显示，便于用户区分装的是哪一档。
+            versionNameSuffix = " Std"
             buildConfigField("boolean", "DOWNLOADS_ENABLED", "false")
         }
         create("pro") {
             dimension = "channel"
+            versionNameSuffix = " Pro"
             buildConfigField("boolean", "DOWNLOADS_ENABLED", "true")
         }
     }
@@ -106,8 +109,9 @@ extensions.configure<AppExtension>("android") {
     applicationVariants.all(Action {
         val variant = this
         outputs.all(Action {
+            // versionName 已含渠道后缀（如 "2.0.0.0 alpha Std"），文件名不再重复拼 flavor。
             (this as ApkVariantOutput).outputFileName =
-                "Cy音乐助手_${variant.versionName}_${variant.flavorName}_${variant.buildType.name}.apk"
+                "Cy音乐助手_${variant.versionName}_${variant.buildType.name}.apk"
         })
     })
 }
