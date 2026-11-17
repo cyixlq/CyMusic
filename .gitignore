@@ -13,3 +13,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+# Kotlin 编译器会话缓存（各模块下都可能生成）
+.kotlin/
+# 本地运行日志产物
+logs/
+# Android Studio「Generate Signed APK」的输出目录；渠道化后按 flavor 分成 app/{flavor}/release
+/app/*/release/
