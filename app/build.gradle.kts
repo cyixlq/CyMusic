@@ -32,6 +32,24 @@ android {
             abiFilters += "arm64-v8a"
         }
     }
+    /**
+     * 渠道（Std / Pro）。
+     *
+     * 两个渠道共用同一 applicationId，互相覆盖安装、数据共享——它们是同一应用的两种能力档位，
+     * 不是两个独立应用。差异只有一个：Std 关闭下载能力（下载、批量下载、下载列表等入口隐藏），
+     * 由 `BuildConfig.DOWNLOADS_ENABLED` 驱动，业务侧统一读 [ChannelConfig]。
+     */
+    flavorDimensions += "channel"
+    productFlavors {
+        create("std") {
+            dimension = "channel"
+            buildConfigField("boolean", "DOWNLOADS_ENABLED", "false")
+        }
+        create("pro") {
+            dimension = "channel"
+            buildConfigField("boolean", "DOWNLOADS_ENABLED", "true")
+        }
+    }
     signingConfigs {
         create("release") {
             storeFile = file("../CyMusic.jks")
@@ -89,7 +107,7 @@ extensions.configure<AppExtension>("android") {
         val variant = this
         outputs.all(Action {
             (this as ApkVariantOutput).outputFileName =
-                "Cy音乐助手_${variant.versionName}_${variant.buildType.name}.apk"
+                "Cy音乐助手_${variant.versionName}_${variant.flavorName}_${variant.buildType.name}.apk"
         })
     })
 }
@@ -144,14 +162,15 @@ val releasePluginSource = file("src/main/res/raw/lx_music_source_fish.js")
 /**
  * release APK 可能出现的位置。
  *
- * - `app/build/outputs/apk/release`：命令行 `assembleRelease` 的输出目录。
+ * - `app/build/outputs/apk/{std,pro}Release`：命令行 `assembleStdRelease` / `assembleProRelease`
+ *   的输出目录（渠道化后每个 flavor 一个子目录）。
  * - `app/release`：Android Studio 的 Build > Generate Signed App Bundle or APK 的输出目录。
  *
  * 两个入口都要校验，否则从 AS 打包时会因为找不到 APK 而把整个构建判为失败
  * （APK 本身其实已经生成成功了）。
  */
 val releaseApkDirectories = listOf(
-    layout.buildDirectory.dir("outputs/apk/release").get().asFile,
+    layout.buildDirectory.dir("outputs/apk").get().asFile,
     layout.projectDirectory.dir("release").asFile,
 )
 
@@ -159,7 +178,12 @@ val verifyReleasePlugin by tasks.registering {
     doLast {
         val expected = sha256(releasePluginSource.readBytes())
         val apk = releaseApkDirectories
-            .flatMap { dir -> dir.listFiles { file: File -> file.extension == "apk" }?.toList().orEmpty() }
+            .flatMap { dir ->
+                // outputs/apk 下按 flavor 分子目录；用 walkTopDown 覆盖 stdRelease / proRelease。
+                dir.walkTopDown()
+                    .filter { it.isFile && it.extension == "apk" && it.parentFile.name.contains("Release", ignoreCase = true) }
+                    .toList()
+            }
             .maxByOrNull { it.lastModified() }
             ?: throw GradleException("未找到 release APK：${releaseApkDirectories.joinToString()}")
         val packaged = ZipFile(apk).use { zip ->
@@ -177,7 +201,7 @@ val verifyReleasePlugin by tasks.registering {
 }
 
 // 只在产出 APK 的任务之后校验；打 AAB（bundleRelease）时没有 APK，不应触发。
-tasks.matching { it.name == "assembleRelease" }.configureEach {
+tasks.matching { it.name == "assembleStdRelease" || it.name == "assembleProRelease" }.configureEach {
     finalizedBy(verifyReleasePlugin)
 }
 

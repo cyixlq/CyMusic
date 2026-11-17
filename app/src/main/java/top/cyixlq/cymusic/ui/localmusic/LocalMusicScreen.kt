@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
+import top.cyixlq.cymusic.ChannelConfig
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.local.DownloadTaskEntity
 import top.cyixlq.cymusic.model.bean.Song
@@ -68,8 +69,12 @@ import top.cyixlq.cymusic.utils.PlaybackRepository
 import top.cyixlq.cymusic.utils.getString
 import top.cyixlq.cymusic.utils.toastShort
 
-/** 本地 / 下载两个页签。顺序即 pager 顺序。 */
+/** 本地 / 下载两个页签。顺序即 pager 顺序（Std 渠道只有 LOCAL）。 */
 internal enum class LocalMusicTab { LOCAL, DOWNLOAD }
+
+/** 当前渠道可用的页签：Pro 为「本地 + 下载」，Std 只有「本地」。 */
+internal fun localMusicTabs(): List<LocalMusicTab> =
+    if (ChannelConfig.downloadsEnabled) LocalMusicTab.entries else listOf(LocalMusicTab.LOCAL)
 
 /**
  * 「本地」二级页（我的 → 本地）。
@@ -89,7 +94,8 @@ fun LocalMusicScreen(
     val scanning by viewModel.scanning.collectAsStateWithLifecycle()
     val downloadedSongs by viewModel.downloadedSongs.collectAsStateWithLifecycle()
 
-    val tabs = LocalMusicTab.entries
+    // Std 渠道不提供下载，页签只剩「本地」。
+    val tabs = localMusicTabs()
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
     val scope = rememberCoroutineScope()
     val currentTab = tabs[pagerState.currentPage]

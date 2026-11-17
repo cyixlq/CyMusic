@@ -84,6 +84,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.palette.graphics.Palette
+import top.cyixlq.cymusic.ChannelConfig
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.LyricItem
 import top.cyixlq.cymusic.navgation.LocalNavController
@@ -371,11 +372,13 @@ fun PlayerScreen() {
                             }
                         },
                         actions = {
-                            IconButton(onClick = { if (currentSong != null) showDownloadSheet = true }) {
-                                Icon(
-                                    painter = painterResource(R.drawable.baseline_download_24),
-                                    contentDescription = stringResource(R.string.download)
-                                )
+                            if (ChannelConfig.downloadsEnabled) {
+                                IconButton(onClick = { if (currentSong != null) showDownloadSheet = true }) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.baseline_download_24),
+                                        contentDescription = stringResource(R.string.download)
+                                    )
+                                }
                             }
                         }
                     )
@@ -611,6 +614,7 @@ private fun TransparentTopBar(
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
     onDownload: () -> Unit,
+    showDownload: Boolean = ChannelConfig.downloadsEnabled,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -623,11 +627,13 @@ private fun TransparentTopBar(
                 contentDesc = stringResource(R.string.back),
                 onClick = onBack
             )
-            CircleIconButton(
-                iconRes = R.drawable.baseline_download_24,
-                contentDesc = stringResource(R.string.download),
-                onClick = onDownload
-            )
+            if (showDownload) {
+                CircleIconButton(
+                    iconRes = R.drawable.baseline_download_24,
+                    contentDesc = stringResource(R.string.download),
+                    onClick = onDownload
+                )
+            }
         }
     }
 }

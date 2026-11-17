@@ -14,6 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import top.cyixlq.cymusic.ChannelConfig
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
 
@@ -103,13 +104,21 @@ class BatchBottomBarVisibilityTest {
         assertEquals(0, count("下载"))
     }
 
-    /** 在线歌单入口仍要提供下载。 */
+    /**
+     * 在线歌单入口的下载按钮跟随渠道：Pro 提供下载，Std 整体关闭下载。
+     *
+     * 本地/下载入口本来就从不显示下载（见上面的用例），这里的差异只体现在在线歌单上。
+     */
     @Test
-    fun onlinePlaylistStillOffersDownload() {
+    fun onlinePlaylistDownloadFollowsChannel() {
         openBatch(localLibrary = false)
 
         assertEquals(1, count("添加到歌单"))
-        assertEquals("在线歌曲应保留下载入口", 1, count("下载"))
+        assertEquals(
+            "Pro 应保留下载入口，Std 应隐藏",
+            if (ChannelConfig.downloadsEnabled) 1 else 0,
+            count("下载"),
+        )
         assertEquals(1, count("加入播放队列"))
     }
 

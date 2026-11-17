@@ -38,6 +38,7 @@ import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
+import top.cyixlq.cymusic.ChannelConfig
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.settings.CacheLimit
 import top.cyixlq.cymusic.model.bean.Platform
@@ -104,12 +105,15 @@ fun SettingsScreen(
                         value = stringResource(qualityLabel(state.quality)),
                         onClick = { showQualityPicker = true },
                     )
-                    HorizontalDivider()
-                    ValueRow(
-                        label = stringResource(R.string.batch_quality_preferred),
-                        value = stringResource(qualityLabel(state.batchQuality)),
-                        onClick = { showBatchQualityPicker = true },
-                    )
+                    // 批量下载音质只对下载有意义，Std 渠道不显示。
+                    if (ChannelConfig.downloadsEnabled) {
+                        HorizontalDivider()
+                        ValueRow(
+                            label = stringResource(R.string.batch_quality_preferred),
+                            value = stringResource(qualityLabel(state.batchQuality)),
+                            onClick = { showBatchQualityPicker = true },
+                        )
+                    }
                     HorizontalDivider()
                     ValueRow(
                         label = stringResource(R.string.setting_clear_cache),

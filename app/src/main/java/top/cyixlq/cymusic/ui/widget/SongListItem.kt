@@ -34,6 +34,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import top.cyixlq.cymusic.ChannelConfig
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
@@ -104,8 +105,8 @@ fun SongListItem(
     menuExtras: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
     /** 榜单等需要排名的场景传入，显示在最左侧。 */
     index: Int? = null,
-    /** 已在下载列表中的歌曲不需要再显示下载入口。 */
-    showDownload: Boolean = true,
+    /** 已在下载列表中的歌曲不需要再显示下载入口；Std 渠道整体关闭下载。 */
+    showDownload: Boolean = ChannelConfig.downloadsEnabled,
     /** 从自建歌单进入时传入；换源后歌单里的这一条也要跟着换。 */
     playlistId: Long? = null,
 ) {
@@ -227,8 +228,8 @@ fun SongOverflowMenu(
     modifier: Modifier = Modifier,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     menuExtras: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
-    /** 已在下载列表中的歌曲不需要再显示下载入口。 */
-    showDownload: Boolean = true,
+    /** 已在下载列表中的歌曲不需要再显示下载入口；Std 渠道整体关闭下载。 */
+    showDownload: Boolean = ChannelConfig.downloadsEnabled,
     /** 从自建歌单进入时传入；换源后歌单里的这一条也要跟着换。 */
     playlistId: Long? = null,
 ) {

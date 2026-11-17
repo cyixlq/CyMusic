@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import top.cyixlq.cymusic.ChannelConfig
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.model.bean.Song
@@ -163,7 +164,8 @@ fun BatchSongsScreen(
             // 由入口决定，不随勾选变化：本地/下载页固定「添加到歌单 + 加入播放队列」，
             // 在线歌单才额外提供「下载」；批量换源只在自建歌单里出现。
             showAddToPlaylist = true,
-            showDownload = !localLibrary,
+            // Std 渠道整体关闭下载。
+            showDownload = !localLibrary && ChannelConfig.downloadsEnabled,
             showSwitchSource = entry == BatchEntry.LocalPlaylist && removeFromPlaylistId != null,
             onAddToPlaylist = { top.cyixlq.cymusic.ui.mylist.openAddToPlaylist(batch.songs) },
             onDownload = {
