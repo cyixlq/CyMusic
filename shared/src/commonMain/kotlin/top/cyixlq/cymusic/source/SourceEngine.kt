@@ -3,12 +3,13 @@ package top.cyixlq.cymusic.source
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.define
 import com.dokar.quickjs.binding.function
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import top.cyixlq.cymusic.utils.CLog
 import java.net.URLDecoder
@@ -36,12 +37,38 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
     private val pendingMusicUrl = HashMap<String, (PlayUrlResult) -> Unit>()
     private val http = SourceHttp { requestKey, response -> postResponse(requestKey, response) }
 
+    /**
+     * 标记「当前线程就是 JS 线程」。
+     *
+     * 用于 [shutdown] 判断调用方是否已在 JS 线程上：`ExecutorCoroutineDispatcher`
+     * 不覆写 `isDispatchNeeded`（恒为 true），在 JS 线程上等待该调度器会永久卡死。
+     */
+    private val jsThreadMarker = ThreadLocal<Boolean>()
+
     /** JS 引擎专用单线程调度器：JS 对象不能跨线程访问。 */
     private val jsExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "SourceEngine-JS").apply { isDaemon = true }
+        Thread(
+            {
+                jsThreadMarker.set(true)
+                try {
+                    r.run()
+                } finally {
+                    jsThreadMarker.remove()
+                }
+            },
+            JS_THREAD_NAME,
+        ).apply { isDaemon = true }
     }
     private val jsDispatcher = jsExecutor.asCoroutineDispatcher()
-    private val jsScope = CoroutineScope(SupervisorJob() + jsDispatcher)
+
+    /**
+     * 兜底异常处理器：任何漏网的协程异常只记录，不落到线程默认 uncaught handler
+     * （在 Android 上那等于进程崩溃）。
+     */
+    private val jsExceptionHandler = CoroutineExceptionHandler { _, error ->
+        CLog.e(TAG, "unhandled coroutine error on JS thread", error)
+    }
+    private val jsScope = CoroutineScope(SupervisorJob() + jsDispatcher + jsExceptionHandler)
 
     private var quickJs: QuickJs? = null
     private val initLatch = CountDownLatch(1)
@@ -71,13 +98,32 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
     }
 
     fun shutdown() {
-        runCatching {
-            runBlocking(jsDispatcher) {
-                quickJs?.close()
-                quickJs = null
+        // 先摘掉协程与未决的 init，避免 close 之后还有新的 evaluate 投递进来
+        // （那样的评估会撞上 ensureNotClosed 抛 "Already closed."）。
+        // 顺带叫醒可能仍在 start() 里等 latch 的调用方。
+        finishInit(succeeded = false)
+        jsScope.cancel()
+
+        val close = Runnable {
+            runCatching { quickJs?.close() }
+            quickJs = null
+        }
+
+        if (jsThreadMarker.get() == true) {
+            // 调用方已在 JS 线程：等自己就是死锁，只能异步投递后立即返回。
+            runCatching { jsExecutor.execute(close) }
+        } else {
+            // 调用方在别的线程：最多等 SHUTDOWN_TIMEOUT_SECONDS，绝不无限期阻塞
+            // （MusicPlayerService.onDestroy() 在主线程调用它，boot 期间 evaluate
+            // 639KB 插件可能耗时数百毫秒）。
+            val pending = runCatching { jsExecutor.submit(close) }.getOrNull()
+            if (pending == null) {
+                CLog.w(TAG, "shutdown: js thread already terminated, skipping close")
+            } else {
+                runCatching { pending.get(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
+                    .onFailure { CLog.w(TAG, "shutdown: close did not finish in ${SHUTDOWN_TIMEOUT_SECONDS}s", it) }
             }
         }
-        jsScope.cancel()
         jsExecutor.shutdownNow()
     }
 
@@ -93,7 +139,10 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         }
         val remaining = deadline - System.nanoTime()
         if (remaining <= 0 || !done.await(remaining, TimeUnit.NANOSECONDS)) {
-            jsScope.launch { pendingMusicUrl.remove(requestKey) }
+            jsScope.launch {
+                // 纯内存操作，不会碰 JS；这里启动不了协程也没有影响。
+                pendingMusicUrl.remove(requestKey)
+            }
             return PlayUrlResult.Timeout
         }
         return reply.get() ?: PlayUrlResult.Failed("no reply")
@@ -107,17 +156,28 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
     ): String {
         val requestKey = "music_${UUID.randomUUID()}"
         jsScope.launch {
-            val payload = JSONObject()
-                .put("requestKey", requestKey)
-                .put(
-                    "data",
-                    JSONObject()
-                        .put("source", platform)
-                        .put("action", "musicUrl")
-                        .put("info", JSONObject().put("type", quality).put("musicInfo", musicInfo)),
-                )
-            pendingMusicUrl[requestKey] = onResult
-            callJsNative("request", payload.toString())
+            // 与 shutdown() 竞态时 callJsNative 会抛 "Already closed."；
+            // 旧实现是 executor.execute { runCatching(block) }（吞异常），保持一致，
+            // 否则异常会落到线程默认 uncaught handler，在 Android 上等于进程崩溃。
+            try {
+                val payload = JSONObject()
+                    .put("requestKey", requestKey)
+                    .put(
+                        "data",
+                        JSONObject()
+                            .put("source", platform)
+                            .put("action", "musicUrl")
+                            .put("info", JSONObject().put("type", quality).put("musicInfo", musicInfo)),
+                    )
+                pendingMusicUrl[requestKey] = onResult
+                callJsNative("request", payload.toString())
+            } catch (error: CancellationException) {
+                // 协程取消不属于失败，必须原样抛出让结构化并发正常收尾。
+                throw error
+            } catch (error: Throwable) {
+                CLog.w(TAG, "musicUrl: failed to dispatch request $requestKey", error)
+                pendingMusicUrl.remove(requestKey)
+            }
         }
         return requestKey
     }
@@ -311,6 +371,10 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         /** 传给 `lx_setup` 的脚本 id，沿用对标（lx-music-mobile）的用户 API 标识。 */
         private const val PLUGIN_ID = "cymusic_user_api"
         private const val INIT_TIMEOUT_SECONDS = 10L
+
+        /** shutdown 等待 JS 线程完成 close 的上限；超时也不阻塞调用方。 */
+        private const val SHUTDOWN_TIMEOUT_SECONDS = 2L
+        private const val JS_THREAD_NAME = "SourceEngine-JS"
         private const val READY_PENDING = 0
         private const val READY_OK = 1
         private const val READY_FAILED = -1

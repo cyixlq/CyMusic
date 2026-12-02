@@ -1,6 +1,7 @@
 package top.cyixlq.cymusic.desktop.source
 
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.fail
 import org.junit.Test
 import top.cyixlq.cymusic.data.repository.ListCache
 import top.cyixlq.cymusic.data.repository.PlatformRepository
@@ -33,8 +34,10 @@ class DesktopPlayUrlTest {
         val engine = SourceEngine(host)
         try {
             if (!engine.start()) {
-                println("SKIP: 插件启动失败（可能无网络）")
-                return
+                // 启动全程只读 classpath 资源 + 本地 evaluate，不碰网络：
+                // 失败必然是实现问题（preload/插件/原生函数/console 缺失），必须 fail 而不是打印后跳过，
+                // 否则引擎坏掉时这个测试会静默变绿。
+                fail("插件启动失败：engine.start() 返回 false（见 SourceEngine 日志）")
             }
 
             val repo = PlatformRepository(cache = ListCache(MemStore))

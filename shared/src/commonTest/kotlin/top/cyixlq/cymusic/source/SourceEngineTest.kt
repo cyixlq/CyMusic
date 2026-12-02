@@ -1,7 +1,9 @@
 package top.cyixlq.cymusic.source
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -23,13 +25,26 @@ private class FakePlatform(
         java.util.Base64.getDecoder().decode(text.toByteArray()).joinToString(prefix = "[", postfix = "]") { it.toString() }
 }
 
-/** 最小可用的 preload：定义 lx_setup 与 __lx_native__，模拟对标行为。 */
+/**
+ * 最小可用的 preload，刻意复刻真实 preload 的两个关键特征（各自对应一个已修复的真 bug）：
+ *
+ * 1. `lx_setup` 函数体内调用 `console.log`。真实 preload 最后一行就是
+ *    `console.log('Preload finished.')`，quickjs-kt 不自带 console，
+ *    引擎若不补 console 就会抛 ReferenceError 导致整个 lx_setup 失败。
+ * 2. `lx_setup` 声明 **8 个参数** `(key, id, name, description, version, author, homepage, script)`。
+ *    参数个数必须与真实 preload 一致，少传 `id` 会让 `name` 落进 `id` 的位置 ——
+ *    这里把 `id` 记进 init payload，测试读回来校验它确实落在第 2 位。
+ */
 private val MINIMAL_PRELOAD = """
     globalThis.__lx_native__ = function(key, action, data) {
         __lx_native_call__(key, action, data);
     };
-    globalThis.lx_setup = function(key, name, description, version, author, homepage, script) {
-        __lx_native__(key, 'init', JSON.stringify({ status: true, info: { sources: {} } }));
+    globalThis.lx_setup = function(key, id, name, description, version, author, homepage, script) {
+        console.log('preload finished');
+        __lx_native__(key, 'init', JSON.stringify({
+            status: true,
+            info: { sources: { scriptId: id, scriptName: name } }
+        }));
     };
 """.trimIndent()
 
@@ -47,7 +62,26 @@ class SourceEngineTest {
         val engine = SourceEngine(host)
         try {
             val ok = engine.start()
+            // MINIMAL_PRELOAD 的 lx_setup 会调 console.log；引擎没补 console 时
+            // 这里会抛 ReferenceError 而失败，这条断言同时守护 console 补丁。
             assertTrue(ok, "引擎应启动成功，实际状态: $ok")
+        } finally {
+            engine.shutdown()
+        }
+    }
+
+    @Test
+    fun lxSetupReceivesIdAsSecondArgument() {
+        // 守护 lx_setup 的参数顺序：真实签名是 (key, id, name, description, ...)。
+        // 引擎若退回 7 参（漏掉 id），name 会顶替 id —— 但这里 name 是空串，
+        // 所以断言会看到 scriptId 变成 ""，从而失败。
+        val host = FakePlatform(MINIMAL_PRELOAD, MINIMAL_PLUGIN)
+        val engine = SourceEngine(host)
+        try {
+            assertTrue(engine.start(), "引擎应启动成功")
+            val sources = engine.sources
+            assertNotNull(sources, "应能读到 init payload 里的 sources")
+            assertEquals("cymusic_user_api", sources?.optString("scriptId"), "第 2 个参数必须是插件 id")
         } finally {
             engine.shutdown()
         }
