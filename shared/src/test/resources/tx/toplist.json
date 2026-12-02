@@ -1,0 +1,70 @@
+{
+  "code": 0,
+  "data": {
+    "topList": [
+      {
+        "id": 4,
+        "listenCount": 7953220,
+        "picUrl": "http://y.gtimg.cn/music/photo_new/T003R300x300M000001yzOQj0lMs06.jpg",
+        "songList": [
+          {
+            "singername": "The Weeknd",
+            "songname": "Hong Kong (feat. 王菲季候风)"
+          },
+          {
+            "singername": "薛之谦",
+            "songname": "我好像在哪见过你"
+          },
+          {
+            "singername": "G.E.M.邓紫棋",
+            "songname": "自由的你"
+          }
+        ],
+        "topTitle": "巅峰榜·流行指数",
+        "type": 0
+      },
+      {
+        "id": 26,
+        "listenCount": 19200000,
+        "picUrl": "http://y.gtimg.cn/music/photo_new/T003R300x300M000003TexjZ1aqsIU.jpg",
+        "songList": [
+          {
+            "singername": "The Weeknd",
+            "songname": "Hong Kong (feat. 王菲季候风)"
+          },
+          {
+            "singername": "许嵩",
+            "songname": "天龙八部之宿敌"
+          },
+          {
+            "singername": "薛之谦",
+            "songname": "我好像在哪见过你"
+          }
+        ],
+        "topTitle": "巅峰榜·热歌",
+        "type": 0
+      },
+      {
+        "id": 78,
+        "listenCount": 112177,
+        "picUrl": "http://y.gtimg.cn/music/photo_new/T003R300x300M000001LU1fI3iGK8D.jpg",
+        "songList": [
+          {
+            "singername": "张云雷",
+            "songname": "探清水河"
+          },
+          {
+            "singername": "额尔古纳乐队",
+            "songname": "鸿雁"
+          },
+          {
+            "singername": "濮曼乐队",
+            "songname": "三跺脚"
+          }
+        ],
+        "topTitle": "国乐榜",
+        "type": 0
+      }
+    ]
+  }
+}

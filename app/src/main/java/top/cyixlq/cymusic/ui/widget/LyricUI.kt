@@ -383,10 +383,11 @@ private fun LyricLine(
             overflow = TextOverflow.Ellipsis,
         )
 
-        if (!lyric.translation.isNullOrBlank()) {
+        val translation = lyric.translation
+        if (!translation.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = lyric.translation,
+                text = translation,
                 style = MaterialTheme.typography.bodyMedium,
                 color =
                     if (isActive) {

@@ -1,0 +1,259 @@
+{
+  "code": "000000",
+  "data": {
+    "totalCount": 12,
+    "songList": [
+      {
+        "resourceType": "2",
+        "contentId": "600910000008224365",
+        "songId": "1002283667",
+        "songName": "Cheer Up",
+        "mvCopyrightType": 0,
+        "haveShockRing": 0,
+        "showTags": [
+          "hq"
+        ],
+        "songPinyin": "CheerUp",
+        "audioFormats": [
+          {
+            "resourceType": "2",
+            "formatType": "PQ",
+            "showTagsNew": [],
+            "isize": "3786794",
+            "asize": "3786794",
+            "iformat": "020007",
+            "aformat": "020007"
+          },
+          {
+            "resourceType": "2",
+            "formatType": "HQ",
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "9466859",
+            "asize": "9466859",
+            "iformat": "020010",
+            "aformat": "020010"
+          }
+        ],
+        "duration": 236,
+        "playNumDesc": "0",
+        "copyrightId": "6005971ERA2",
+        "copyrightType": 1,
+        "restrictType": 0,
+        "albumId": "1002237671",
+        "album": "Ultra Dance 2015",
+        "albumPinyin": "UltraDanceerlingyiwu",
+        "img1": "/data/oss/resource/00/1x/vx/l3",
+        "img2": "/data/oss/resource/00/1x/vx/l2",
+        "img3": "/data/oss/resource/00/1x/vx/l1",
+        "singerList": [
+          {
+            "id": "1001951843",
+            "name": "New World Sound",
+            "img": "https://d.musicapp.migu.cn/data/oss/resource/00/20/df/5n",
+            "nameSpelling": "NewWorldSound"
+          }
+        ],
+        "foreverListen": false,
+        "hasAssociatedRing": false,
+        "productAuthorizeUsage": "001|002|003|005|006|011|027|028|029|026",
+        "audioBook": "0",
+        "lrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/3q/ax/6d885cc8307b44b1800dba7fb4d15b84",
+        "mrcUrl": ""
+      },
+      {
+        "resourceType": "2",
+        "contentId": "600907000005810660",
+        "songId": "1002721191",
+        "songName": "Nothing Can Hold Us Down",
+        "mvCopyrightType": 0,
+        "ringToneId": "600907000005810658",
+        "ringCopyrightId": "6005970AC76",
+        "haveShockRing": 1,
+        "showTags": [
+          "isq",
+          "asq"
+        ],
+        "songPinyin": "NothingCanHoldUsDown",
+        "audioFormats": [
+          {
+            "resourceType": "2",
+            "formatType": "PQ",
+            "showTagsNew": [],
+            "isize": "3187986",
+            "asize": "3187986",
+            "iformat": "020007",
+            "aformat": "020007"
+          },
+          {
+            "resourceType": "2",
+            "formatType": "HQ",
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "7969648",
+            "asize": "7969648",
+            "iformat": "020010",
+            "aformat": "020010"
+          },
+          {
+            "resourceType": "E",
+            "formatType": "SQ",
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "28939706",
+            "asize": "28616319",
+            "iformat": "011003",
+            "aformat": "011002"
+          }
+        ],
+        "duration": 199,
+        "playNumDesc": "0",
+        "copyrightId": "6005970AC76",
+        "copyrightType": 1,
+        "restrictType": 0,
+        "albumId": "1002159346",
+        "album": "United We Are",
+        "albumPinyin": "UnitedWeAre",
+        "img1": "/data/oss/resource/00/2u/ct/0425eb9fe9af4ab58c0eb99195625bb2.webp",
+        "img2": "/data/oss/resource/00/2u/ct/d2e5fbefbdef4e4d9f34cdd6cd05880c.webp",
+        "img3": "/data/oss/resource/00/2u/ct/127fd91178f84ab9b1206c87db2eb0f1.webp",
+        "singerList": [
+          {
+            "id": "1002400608",
+            "name": "Headhunterz",
+            "img": "https://d.musicapp.migu.cn/data/oss/resource/00/1x/bi/md",
+            "nameSpelling": "Headhunterz"
+          },
+          {
+            "id": "1002310273",
+            "name": "Haris Alagic",
+            "img": "https://d.musicapp.migu.cn/data/resource-service/file-down/00/4h/ey/77",
+            "nameSpelling": "HarisAlagic"
+          },
+          {
+            "id": "1001490572",
+            "name": "Hardwell",
+            "img": "https://d.musicapp.migu.cn/data/oss/resource/00/2u/jz/db3012b32fa84eeebcc2a4be2cce01ee.webp",
+            "nameSpelling": "Hardwell"
+          }
+        ],
+        "ext": {
+          "disc": "Disc 1"
+        },
+        "foreverListenFlag": "0",
+        "foreverListen": false,
+        "shockRingId": "600907000005810659",
+        "hasAssociatedRing": false,
+        "chorusStartTime": "142000",
+        "productAuthorizeUsage": "001|002|003|005|006|011|027|028|029|026",
+        "audioBook": "0",
+        "ugcAuthorList": [],
+        "lrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/5l/na/5405a1c6b800460092cfed8d486abdce",
+        "mrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/5l/na/cdf46a8a8dac40f98d28e5161bbd0079"
+      },
+      {
+        "resourceType": "2",
+        "contentId": "600913000007765398",
+        "songId": "1115534709",
+        "songName": "Shot Me Down (Radio Edit)",
+        "mvCopyrightType": 0,
+        "ringToneId": "600913000007765396",
+        "ringCopyrightId": "6005751Y9R7",
+        "haveShockRing": 1,
+        "showTags": [
+          "vip",
+          "isq",
+          "asq"
+        ],
+        "songPinyin": "ShotMeDown",
+        "audioFormats": [
+          {
+            "resourceType": "2",
+            "formatType": "PQ",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "3063852",
+            "asize": "3063852",
+            "iformat": "020007",
+            "aformat": "020007"
+          },
+          {
+            "resourceType": "2",
+            "formatType": "HQ",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "7659314",
+            "asize": "7659314",
+            "iformat": "020010",
+            "aformat": "020010"
+          },
+          {
+            "resourceType": "E",
+            "formatType": "SQ",
+            "showTags": [
+              "vip"
+            ],
+            "showTagsNew": [
+              "vip"
+            ],
+            "isize": "20506115",
+            "asize": "19791696",
+            "iformat": "011003",
+            "aformat": "011002"
+          }
+        ],
+        "duration": 191,
+        "playNumDesc": "0",
+        "copyrightId": "6005751Y9R7",
+        "copyrightType": 1,
+        "restrictType": 1,
+        "albumId": "1104877589",
+        "album": "Listen (Deluxe Version)",
+        "albumPinyin": "Listen",
+        "img1": "/data/oss/resource/00/2n/55/ue.webp",
+        "img2": "/data/oss/resource/00/2n/55/ud.webp",
+        "img3": "/data/oss/resource/00/2n/55/uc.webp",
+        "downloadTags": [
+          "vip"
+        ],
+        "singerList": [
+          {
+            "id": "30266",
+            "name": "David Guetta",
+            "img": "https://d.musicapp.migu.cn/data/oss/resource/00/5i/1u/c3b4218dfe274406b4da1553b18413a2.webp",
+            "nameSpelling": "DavidGuetta"
+          },
+          {
+            "id": "1000235747",
+            "name": "Skylar Grey",
+            "img": "",
+            "nameSpelling": "SkylarGrey"
+          }
+        ],
+        "ext": {
+          "disc": "Disc 1"
+        },
+        "foreverListenFlag": "0",
+        "foreverListen": false,
+        "shockRingId": "600913000007765397",
+        "hasAssociatedRing": false,
+        "productAuthorizeUsage": "001|002|003|004|005|006|009|010|011|012|013|023|027|030|031|028|029|026",
+        "audioBook": "0",
+        "ugcAuthorList": [],
+        "lrcUrl": "https://d.musicapp.migu.cn/data/oss/resource/00/23/qg/wg",
+        "mrcUrl": ""
+      }
+    ]
+  }
+}

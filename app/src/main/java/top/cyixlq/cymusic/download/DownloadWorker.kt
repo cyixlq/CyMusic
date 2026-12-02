@@ -16,6 +16,7 @@ import top.cyixlq.cymusic.model.USER_AGENT
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.source.PlayUrlResult
+import top.cyixlq.cymusic.source.AndroidSourcePlatform
 import top.cyixlq.cymusic.source.SourceEngine
 import top.cyixlq.cymusic.source.buildMusicInfo
 import top.cyixlq.cymusic.utils.CLog
@@ -52,7 +53,7 @@ class DownloadWorker(
 
         store.updateProgress(song, preferred, DownloadStatus.RUNNING, 0)
 
-        val engine = SourceEngine(applicationContext)
+        val engine = SourceEngine(AndroidSourcePlatform(applicationContext))
         try {
             if (!engine.start()) {
                 // 插件引擎启动失败：用 runAttemptCount 限次重试，超限后标记失败。

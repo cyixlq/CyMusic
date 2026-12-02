@@ -1,0 +1,23 @@
+{
+  "code": 200,
+  "list": [
+    {
+      "id": 19723756,
+      "name": "飙升榜",
+      "coverImgUrl": "https://p1.music.126.net/rIi7Qzy2i2Y_1QD7cd0MYA==/109951170048506929.jpg",
+      "updateFrequency": "刚刚更新"
+    },
+    {
+      "id": 3779629,
+      "name": "新歌榜",
+      "coverImgUrl": "https://p1.music.126.net/5guhqPBTcIrrhLBotgaT6w==/109951170048511751.jpg",
+      "updateFrequency": "刚刚更新"
+    },
+    {
+      "id": 2884035,
+      "name": "原创榜",
+      "coverImgUrl": "https://p1.music.126.net/BaP9nrocNTL3gGThysv4eQ==/109951170091896587.jpg",
+      "updateFrequency": "每周五更新"
+    }
+  ]
+}

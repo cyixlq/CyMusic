@@ -1,0 +1,266 @@
+{
+  "code": 0,
+  "playlist": {
+    "data": {
+      "FeedRsp": {
+        "List": [
+          {
+            "Playlist": {
+              "basic": {
+                "creator": {
+                  "uin": "1522531377",
+                  "encrypt_uin": "oK4Aow4ioKol7z**",
+                  "nick": "个斑马滴",
+                  "avatar": "https://pic6.y.qq.com/qqmusic/avatar/6f4b34416f7734696f4b6f6c377a2a2a-1646153550",
+                  "identity": 2,
+                  "icon": "https://y.qq.com/music/common/upload/t_cm3_photo_publish/2312597.png",
+                  "v_type": [],
+                  "follow": 0
+                },
+                "tid": 7816574212,
+                "dirid": 388,
+                "title": "2026抖音热歌｜爆款神曲收听破亿",
+                "desc": "“给大家整理了2026抖音破亿播放神曲合集，全是全网刷屏的热门BGM。\n风格多样，首首耐听，不管是开车还是休息的时候都适合循环。\n喜欢听歌的朋友，赶紧收藏这条视频，随时点开收听！”",
+                "cover": {
+                  "id": 0,
+                  "mid": "",
+                  "small_url": "https://music-file.y.qq.com/songlist/u/oK4Aow4ioKol7z/2364d/f8fa03d9e3588f376e367438e5b7fabb1ece0d3b_149d57.jpg?imageView2/4/w/300/h/300",
+                  "medium_url": "https://music-file.y.qq.com/songlist/u/oK4Aow4ioKol7z/2364d/f8fa03d9e3588f376e367438e5b7fabb1ece0d3b_149d57.jpg?imageView2/4/w/600/h/600",
+                  "big_url": "https://music-file.y.qq.com/songlist/u/oK4Aow4ioKol7z/2364d/f8fa03d9e3588f376e367438e5b7fabb1ece0d3b_149d57.jpg?imageView2/4/w/600/h/600",
+                  "default_url": "https://music-file.y.qq.com/songlist/u/oK4Aow4ioKol7z/2364d/f8fa03d9e3588f376e367438e5b7fabb1ece0d3b_149d57.jpg?imageView2/4/w/300/h/300",
+                  "pic_url2": "",
+                  "layerUrl": "",
+                  "ext1": "",
+                  "ext2": "",
+                  "bHitDiyAbt": false
+                },
+                "v_tag": [
+                  {
+                    "id": 6,
+                    "name": "流行"
+                  },
+                  {
+                    "id": 199,
+                    "name": "背景音乐"
+                  },
+                  {
+                    "id": 117,
+                    "name": "快乐"
+                  }
+                ],
+                "fav_cnt": 3520,
+                "play_cnt": 923752,
+                "create_time": 1608050130,
+                "censor_time": 0,
+                "modify_time": 1793686754,
+                "level": 0,
+                "status": 0,
+                "fav": 0,
+                "song_cnt": 388,
+                "tjreport": "30_-1_2_0_10014_7816574212",
+                "edge_mark": "",
+                "type": 0,
+                "subtype": 0,
+                "is_official": false,
+                "reddot_time": 0,
+                "read_time": 0,
+                "reddot_show": false,
+                "comment_cnt": 0,
+                "dirshow": 1,
+                "ext": {
+                  "bHitDiyAbt": "0"
+                },
+                "expose": 0,
+                "bExpose": false,
+                "modemask": 0,
+                "ai_trace": ""
+              },
+              "content": {
+                "v_item": []
+              },
+              "bHit": true,
+              "diy": {
+                "tid": 0,
+                "diyInfo": {}
+              }
+            },
+            "WhereFrom": "干预",
+            "ext": {
+              "tjreport": "30_-1_2_0_10014_7816574212"
+            }
+          },
+          {
+            "Playlist": {
+              "basic": {
+                "creator": {
+                  "uin": "987036132",
+                  "encrypt_uin": "NKcloeosoKoA",
+                  "nick": "是亦辰哟",
+                  "avatar": "http://y.gtimg.cn/music/photo_new/T001R500x500M0000032hyxm1aBy6S_37.jpg",
+                  "identity": 3,
+                  "icon": "https://y.qq.com/music/common/upload/t_user_profile/4064595.png",
+                  "v_type": [],
+                  "follow": 0
+                },
+                "tid": 7345847699,
+                "dirid": 84,
+                "title": "励志华语：麻雀虽小，却很顽强",
+                "desc": "麻雀虽小，五脏俱全，平凡的东西平凡的人，我们和生活在城市中的麻雀一样。虽然渺小，但是五脏俱全。感情，思想，理想，令我们成为人群中的一只只麻雀。<br><br>有时候我们总想给自己找一个目标，去朝着那个目标奋斗，也给自己的拼命找一个合适的理由，却怎么也找不到，或许我们和麻雀的理由一样，奋斗不是为了什么目标，就仅仅只是为了活下去，渺小而又强大，脆弱而又顽强。<br><br><br>我们都是麻雀，在这个快节奏的城市中不断寻找着自我，想着自己能够通过自己的努力出人头地，为梦想忙碌的每个人，也应该都有明天。<br><br>逆境生长，教会我们很多道理。",
+                "cover": {
+                  "id": 0,
+                  "mid": "",
+                  "small_url": "http://qpic.y.qq.com/music_cover/j50Ihtp2h2UwaRgJuNjmR1f1wa9lg6DtnKduWvazIWlD5M9vm5cVrQ/300?n=1",
+                  "medium_url": "http://qpic.y.qq.com/music_cover/j50Ihtp2h2UwaRgJuNjmR1f1wa9lg6DtnKduWvazIWlD5M9vm5cVrQ/600?n=1",
+                  "big_url": "http://qpic.y.qq.com/music_cover/j50Ihtp2h2UwaRgJuNjmR1f1wa9lg6DtnKduWvazIWlD5M9vm5cVrQ/600?n=1",
+                  "default_url": "http://qpic.y.qq.com/music_cover/j50Ihtp2h2UwaRgJuNjmR1f1wa9lg6DtnKduWvazIWlD5M9vm5cVrQ/300?n=1",
+                  "pic_url2": "",
+                  "layerUrl": "",
+                  "ext1": "",
+                  "ext2": "",
+                  "bHitDiyAbt": false
+                },
+                "v_tag": [
+                  {
+                    "id": 165,
+                    "name": "国语"
+                  },
+                  {
+                    "id": 125,
+                    "name": "励志"
+                  },
+                  {
+                    "id": 6,
+                    "name": "流行"
+                  }
+                ],
+                "fav_cnt": 9878,
+                "play_cnt": 4138407,
+                "create_time": 1576735508,
+                "censor_time": 0,
+                "modify_time": 1793688172,
+                "level": 0,
+                "status": 0,
+                "fav": 0,
+                "song_cnt": 157,
+                "tjreport": "30_-1_2_1_10014_7345847699",
+                "edge_mark": "",
+                "type": 0,
+                "subtype": 0,
+                "is_official": false,
+                "reddot_time": 0,
+                "read_time": 0,
+                "reddot_show": false,
+                "comment_cnt": 0,
+                "dirshow": 1,
+                "ext": {
+                  "bHitDiyAbt": "0"
+                },
+                "expose": 0,
+                "bExpose": false,
+                "modemask": 0,
+                "ai_trace": ""
+              },
+              "content": {
+                "v_item": []
+              },
+              "bHit": true,
+              "diy": {
+                "tid": 0,
+                "diyInfo": {}
+              }
+            },
+            "WhereFrom": "干预",
+            "ext": {
+              "tjreport": "30_-1_2_1_10014_7345847699"
+            }
+          },
+          {
+            "Playlist": {
+              "basic": {
+                "creator": {
+                  "uin": "1152921505383241319",
+                  "encrypt_uin": "oK6kowEAoK4z7KoFoi-PoKo5Nv**",
+                  "nick": "雅诗兰黛",
+                  "avatar": "http://y.gtimg.cn/music/common/upload/t_celebrity_certification/12917153.jpg",
+                  "identity": 1,
+                  "icon": "https://y.qq.com/music/common/upload/t_cm3_photo_publish/2312624.png",
+                  "v_type": [],
+                  "follow": 0
+                },
+                "tid": 9795916402,
+                "dirid": 2,
+                "title": "全修歌单｜twins相伴绽放的友情乐章",
+                "desc": "聆听twins的友情乐章，用一首首金曲见证她们的长久相伴。用歌声诠释她们的情谊，好的关系经得起时光，她们彼此扶持，一同进阶，奔赴更好的未来。",
+                "cover": {
+                  "id": 0,
+                  "mid": "",
+                  "small_url": "https://music-file.y.qq.com/songlist/u/oK6kowEAoK4z7KoFoi-PoKo5Nv/23fb7/b5cf3c14805ad47d749d2c5ffdf553a4db5ac93e_7250e.jpg?imageView2/4/w/300/h/300",
+                  "medium_url": "https://music-file.y.qq.com/songlist/u/oK6kowEAoK4z7KoFoi-PoKo5Nv/23fb7/b5cf3c14805ad47d749d2c5ffdf553a4db5ac93e_7250e.jpg?imageView2/4/w/600/h/600",
+                  "big_url": "https://music-file.y.qq.com/songlist/u/oK6kowEAoK4z7KoFoi-PoKo5Nv/23fb7/b5cf3c14805ad47d749d2c5ffdf553a4db5ac93e_7250e.jpg?imageView2/4/w/600/h/600",
+                  "default_url": "https://music-file.y.qq.com/songlist/u/oK6kowEAoK4z7KoFoi-PoKo5Nv/23fb7/b5cf3c14805ad47d749d2c5ffdf553a4db5ac93e_7250e.jpg?imageView2/4/w/300/h/300",
+                  "pic_url2": "",
+                  "layerUrl": "",
+                  "ext1": "",
+                  "ext2": "",
+                  "bHitDiyAbt": false
+                },
+                "v_tag": [
+                  {
+                    "id": 116,
+                    "name": "治愈"
+                  },
+                  {
+                    "id": 6,
+                    "name": "流行"
+                  },
+                  {
+                    "id": 136,
+                    "name": "经典"
+                  }
+                ],
+                "fav_cnt": 72,
+                "play_cnt": 6103,
+                "create_time": 1792488336,
+                "censor_time": 0,
+                "modify_time": 1792571604,
+                "level": 0,
+                "status": 0,
+                "fav": 0,
+                "song_cnt": 0,
+                "tjreport": "30_-1_2_2_10014_9795916402",
+                "edge_mark": "",
+                "type": 0,
+                "subtype": 0,
+                "is_official": false,
+                "reddot_time": 0,
+                "read_time": 0,
+                "reddot_show": false,
+                "comment_cnt": 0,
+                "dirshow": 1,
+                "ext": {
+                  "exposeIcon": "https://y.qq.com/music/photo_new/T011R40x40M000002Ublfa3Ce0Uc.png"
+                },
+                "expose": 999303,
+                "bExpose": true,
+                "modemask": 0,
+                "ai_trace": ""
+              },
+              "content": {
+                "v_item": []
+              },
+              "bHit": false,
+              "diy": {
+                "tid": 0,
+                "diyInfo": {}
+              }
+            },
+            "WhereFrom": "干预",
+            "ext": {
+              "tjreport": "30_-1_2_2_10014_9795916402"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

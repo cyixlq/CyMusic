@@ -1,0 +1,195 @@
+package top.cyixlq.cymusic.playback
+
+import androidx.core.net.toUri
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+
+/**
+ * 把 Media3 的 [MediaController] 适配成跨平台的 [PlayerEngine]。
+ *
+ * 这一层是「业务语义 → Media3 API」的翻译：
+ * - [PlayerEngine.PlaybackStatus] ↔ `Player.STATE_*`
+ * - [PlayerEngine.Mode] ↔ `Player.REPEAT_MODE_*` + shuffle
+ * - [PlayerEngine.Item] ↔ `MediaItem`（元数据放 `MediaMetadata.extras`）
+ *
+ * 之所以能抽得这么薄，是因为仓库层的队列、快照、音质降级、歌词加载
+ * 都不依赖 Media3 类型——它们只操作 [PlayerEngine.Item] 与索引。
+ */
+class Media3PlayerEngine(
+    private val controller: MediaController,
+) : PlayerEngine {
+
+    private var listener: PlayerEngine.Listener? = null
+
+    private val playerListener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            val l = listener ?: return
+            l.onSnapshot(player.toSnapshot())
+            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                l.onTrackChanged(player.currentMediaItemIndex)
+            }
+            if (events.contains(Player.EVENT_TIMELINE_CHANGED)) {
+                l.onQueueChanged()
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            listener?.onError(
+                message = error.message ?: "播放失败",
+                errorCode = error.errorCode,
+            )
+        }
+    }
+
+    init {
+        controller.addListener(playerListener)
+    }
+
+    override fun setListener(listener: PlayerEngine.Listener) {
+        this.listener = listener
+    }
+
+    override fun setQueue(items: List<PlayerEngine.Item>, startIndex: Int, playWhenReady: Boolean) {
+        val mediaItems = items.map { it.toMediaItem() }
+        controller.setMediaItems(mediaItems, startIndex.coerceIn(0, (mediaItems.size - 1).coerceAtLeast(0)), 0L)
+        controller.prepare()
+        controller.playWhenReady = playWhenReady
+    }
+
+    override fun replaceItem(index: Int, item: PlayerEngine.Item) {
+        if (index !in 0 until controller.mediaItemCount) return
+        controller.replaceMediaItem(index, item.toMediaItem())
+    }
+
+    override fun append(items: List<PlayerEngine.Item>) {
+        controller.addMediaItems(items.map { it.toMediaItem() })
+    }
+
+    override fun insertAfter(index: Int, item: PlayerEngine.Item) {
+        val target = (index + 1).coerceIn(0, controller.mediaItemCount)
+        controller.addMediaItem(target, item.toMediaItem())
+    }
+
+    override fun remove(index: Int) {
+        if (index !in 0 until controller.mediaItemCount) return
+        controller.removeMediaItem(index)
+    }
+
+    override fun clear() {
+        controller.clearMediaItems()
+        controller.stop()
+    }
+
+    override fun togglePlayPause() {
+        if (controller.isPlaying) controller.pause() else controller.play()
+    }
+
+    override fun play() {
+        controller.play()
+    }
+
+    override fun pause() {
+        controller.pause()
+    }
+
+    override fun seekTo(positionMs: Long) {
+        controller.seekTo(positionMs)
+    }
+
+    override fun skipToNext(): Boolean {
+        if (!controller.hasNextMediaItem()) return false
+        controller.seekToNextMediaItem()
+        return true
+    }
+
+    override fun skipToPrevious(): Boolean {
+        if (!controller.hasPreviousMediaItem()) {
+            controller.seekTo(0)
+            return true
+        }
+        controller.seekToPreviousMediaItem()
+        return true
+    }
+
+    override fun skipToIndex(index: Int) {
+        if (index in 0 until controller.mediaItemCount) controller.seekToDefaultPosition(index)
+    }
+
+    override fun setMode(mode: PlayerEngine.Mode) {
+        when (mode) {
+            PlayerEngine.Mode.SEQUENTIAL -> {
+                controller.shuffleModeEnabled = false
+                controller.repeatMode = Player.REPEAT_MODE_OFF
+            }
+            PlayerEngine.Mode.REPEAT_ONE -> {
+                controller.shuffleModeEnabled = false
+                controller.repeatMode = Player.REPEAT_MODE_ONE
+            }
+            PlayerEngine.Mode.REPEAT_ALL -> {
+                controller.shuffleModeEnabled = false
+                controller.repeatMode = Player.REPEAT_MODE_ALL
+            }
+            PlayerEngine.Mode.SHUFFLE -> {
+                controller.repeatMode = Player.REPEAT_MODE_ALL
+                controller.shuffleModeEnabled = true
+            }
+        }
+    }
+
+    override fun snapshot(): PlayerEngine.Snapshot = controller.toSnapshot()
+
+    override fun itemCount(): Int = controller.mediaItemCount
+
+    override fun currentIndex(): Int = controller.currentMediaItemIndex
+
+    override fun release() {
+        controller.removeListener(playerListener)
+        listener = null
+    }
+
+    private fun Player.toSnapshot(): PlayerEngine.Snapshot {
+        val position = runCatching { currentPosition }.getOrDefault(0L)
+        val duration = runCatching { duration }
+            .getOrDefault(C.TIME_UNSET)
+            .takeUnless { it == C.TIME_UNSET }
+            ?.coerceAtLeast(0L)
+            ?: 0L
+        return PlayerEngine.Snapshot(
+            isPlaying = isPlaying,
+            playbackState = when (playbackState) {
+                Player.STATE_BUFFERING -> PlayerEngine.PlaybackStatus.BUFFERING
+                Player.STATE_READY -> PlayerEngine.PlaybackStatus.READY
+                Player.STATE_ENDED -> PlayerEngine.PlaybackStatus.ENDED
+                else -> PlayerEngine.PlaybackStatus.IDLE
+            },
+            positionMs = position.coerceAtLeast(0L),
+            durationMs = duration,
+        )
+    }
+
+    private fun PlayerEngine.Item.toMediaItem(): MediaItem {
+        val extras = android.os.Bundle().apply {
+            this@toMediaItem.extras.forEach { (k, v) -> putString(k, v) }
+        }
+        val metadata = MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(artist)
+            .setAlbumTitle(album)
+            .setIsPlayable(true)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+            .apply { cover?.let { setArtworkUri(it.toUri()) } }
+            .setExtras(extras)
+            .build()
+        return MediaItem.Builder()
+            .setUri(uri)
+            .setMediaId(key)
+            .setMimeType(MimeTypes.AUDIO_MPEG)
+            .setMediaMetadata(metadata)
+            .build()
+    }
+}

@@ -14,13 +14,15 @@ plugins {
 android {
     namespace = "top.cyixlq.cymusic"
     compileSdk {
-        version = release(36)
+        // Compose 1.13 的 AAR 元数据要求 minCompileSdk=37.1。
+        // 37.2 同时是 AGP 9.5 的 MAX_RECOMMENDED_COMPILE_SDK_VERSION，取它可避免升级警告。
+        version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
         applicationId = "top.cyixlq.cymusic"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 20000
         versionName = "2.0.0.0"
 
@@ -115,6 +117,7 @@ extensions.configure<AppExtension>("android") {
 }
 
 dependencies {
+    implementation(project(":shared"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)

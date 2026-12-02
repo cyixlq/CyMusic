@@ -1,0 +1,71 @@
+{
+  "code": 0,
+  "req_1": {
+    "code": 0,
+    "data": {
+      "dirinfo": {
+        "title": "跑步音乐：运动必备活力节奏",
+        "picurl": "https://music-file.y.qq.com/songlist/u/oKcP7wvF7e-q7c/15364/bf48587389b81a6c2cbb5250599328ed377e3890_8f194.jpg?imageView2/4/w/600/h/600",
+        "desc": "戴上耳机🎧让音乐成为你最可靠的“陪跑者”，让汗水随旋律挥洒！",
+        "host_nick": "燕尾蝶",
+        "listennum": 22312741
+      },
+      "songlist": [
+        {
+          "id": 617167079,
+          "mid": "002sRvt82CUfNq",
+          "name": "What a Day",
+          "title": "What a Day",
+          "interval": 259,
+          "singer": [
+            {
+              "id": 19760654,
+              "mid": "000OlwjB3WL5kW",
+              "name": "LEVITG",
+              "title": "LEVITG"
+            }
+          ],
+          "album": {
+            "id": 78417491,
+            "mid": "004c5ZJN43yluu",
+            "name": "What a Day"
+          },
+          "file": {
+            "media_mid": "002sRvt82CUfNq",
+            "size_128mp3": 4158086,
+            "size_320mp3": 10394873,
+            "size_flac": 28670016,
+            "size_hires": 0
+          }
+        },
+        {
+          "id": 245968292,
+          "mid": "000th8ka2NdnID",
+          "name": "Blinding Lights",
+          "title": "Blinding Lights",
+          "interval": 200,
+          "singer": [
+            {
+              "id": 32617,
+              "mid": "004YnseG2vQN7h",
+              "name": "The Weeknd",
+              "title": "The Weeknd"
+            }
+          ],
+          "album": {
+            "id": 9435627,
+            "mid": "0036Ue1l4K8s3c",
+            "name": "Blinding Lights"
+          },
+          "file": {
+            "media_mid": "003IoS1M1kmrUY",
+            "size_128mp3": 3202241,
+            "size_320mp3": 8005219,
+            "size_flac": 40835060,
+            "size_hires": 0
+          }
+        }
+      ]
+    }
+  }
+}

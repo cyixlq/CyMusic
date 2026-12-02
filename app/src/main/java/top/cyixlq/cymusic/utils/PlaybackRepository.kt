@@ -32,6 +32,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import top.cyixlq.cymusic.MusicPlayerService
+import top.cyixlq.cymusic.playback.Media3PlayerEngine
+import top.cyixlq.cymusic.playback.PlayerEngine
+import top.cyixlq.cymusic.playback.PlayerEngineHolder
 import top.cyixlq.cymusic.cache.MediaCache
 import top.cyixlq.cymusic.data.repository.EmbeddedLyricReader
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
@@ -142,6 +145,8 @@ object PlaybackRepository {
                 try {
                     val controller = future.get()
                     mediaController = controller
+                    // 把 Media3 控制器包装成跨平台引擎，供共享层与后续 UI 复用。
+                    PlayerEngineHolder.install(Media3PlayerEngine(controller))
                     controller.addListener(playerListener)
                     if (controller.mediaItemCount == 0) restoreSnapshot(controller)
                     syncState(controller)
@@ -163,6 +168,7 @@ object PlaybackRepository {
             if (mediaController !== controller) return
             mediaController = null
             controllerFuture = null
+            PlayerEngineHolder.install(null)
             mainHandler.removeCallbacks(positionUpdater)
             _state.value = PlaybackState()
             _queueState.value = PlaybackQueueState()
@@ -356,7 +362,7 @@ object PlaybackRepository {
                 isPlaying = player.isPlaying,
                 position = player.currentPosition.coerceAtLeast(0L),
                 duration = duration,
-                playbackState = player.playbackState,
+                playbackState = player.playbackState.toPlaybackStatus(),
                 playMode = playMode,
                 errorMessage = null
             )
@@ -859,7 +865,7 @@ data class PlaybackState(
     val isPlaying: Boolean = false,
     val position: Long = 0L,
     val duration: Long = 0L,
-    val playbackState: Int = Player.STATE_IDLE,
+    val playbackState: PlayerEngine.PlaybackStatus = PlayerEngine.PlaybackStatus.IDLE,
     val playMode: Int = PlayMode.SEQUENTIAL_ORDER,
     val errorMessage: String? = null
 )
@@ -939,3 +945,11 @@ private data class PersistedSong(
     @SerializedName(value = "localUri")
     val localUri: String = "",
 )
+
+/** Media3 的 `Player.STATE_*` 常量 → 跨平台的状态枚举。 */
+private fun Int.toPlaybackStatus(): PlayerEngine.PlaybackStatus = when (this) {
+    Player.STATE_BUFFERING -> PlayerEngine.PlaybackStatus.BUFFERING
+    Player.STATE_READY -> PlayerEngine.PlaybackStatus.READY
+    Player.STATE_ENDED -> PlayerEngine.PlaybackStatus.ENDED
+    else -> PlayerEngine.PlaybackStatus.IDLE
+}

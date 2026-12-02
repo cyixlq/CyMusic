@@ -9,6 +9,8 @@
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
+# 各模块的构建产物（KMP 模块会各自生成 build/）
+build/
 /captures
 .externalNativeBuild
 .cxx
@@ -19,3 +21,10 @@ local.properties
 logs/
 # Android Studio「Generate Signed APK」的输出目录；渠道化后按 flavor 分成 app/{flavor}/release
 /app/*/release/
+
+# 随包分发的 libVLC 运行时（51MB 二进制，由 scripts/fetch-vlc.sh 从官方包生成）
+# 不纳入版本控制：太大，且可由脚本确定性重建。
+/desktop/src/desktopMain/resources/vlc/
+/desktop/src/desktopMain/resources/vlc/plugins.list
+# 下载过程中的临时产物
+/build/vlcdl/
