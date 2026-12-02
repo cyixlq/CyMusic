@@ -28,7 +28,6 @@ media3Exoplayer = "1.9.2"
 roborazzi = "1.74.0"
 robolectric = "4.16.1"
 backdrop = "1.0.6"
-quickjs = "3.2.3"
 room = "2.8.5"
 ksp = "2.3.10"
 work = "2.12.0"
@@ -68,8 +67,6 @@ roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", versi
 roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
 roborazzi-junit-rule = { group = "io.github.takahirom.roborazzi", name = "roborazzi-junit-rule", version.ref = "roborazzi" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
-quickjs-wrapper-android = { module = "wang.harlon.quickjs:wrapper-android", version.ref = "quickjs" }
-quickjs-wrapper-java = { module = "wang.harlon.quickjs:wrapper-java", version.ref = "quickjs" }
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }

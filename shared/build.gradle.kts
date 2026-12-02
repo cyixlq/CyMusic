@@ -63,15 +63,6 @@ kotlin {
             implementation(libs.adaptive.navigation3)
             implementation(libs.adaptive.layout)
         }
-        // Android 版的 QuickJS wrapper（依赖 QuickJSLoader.init）
-        androidMain.dependencies {
-            implementation(libs.quickjs.wrapper.android)
-        }
-        // 纯 JVM 版的 QuickJS wrapper
-        getByName("desktopMain").dependencies {
-            // api：桌面模块与测试需要直接访问 QuickJSContext（探针/诊断用）
-            api(libs.quickjs.wrapper.java)
-        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
