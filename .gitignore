@@ -32,3 +32,6 @@ logs/
 # JVM 崩溃日志
 hs_err_pid*.log
 replay_pid*.log
+
+# SDD 工作区（brief/report/review-package 等临时产物）
+.superpowers/
