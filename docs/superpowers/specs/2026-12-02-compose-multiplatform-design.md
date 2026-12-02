@@ -112,15 +112,70 @@ android 制品 1.6MB：
 
 统一经 `PlayerEngine` 接口。桌面 libVLC 随包分发（51MB 精简版，`.gitignore` 排除，`scripts/fetch-vlc.ps1` 重建）。
 
-### 3.3 UI：单套自适应布局
+### 3.3 UI：基于 Navigation 3 SceneStrategy 的自适应
 
-沿用现有 `COMPACT_BREAKPOINT = 600.dp`，扩展为三档：
+**不采用手写宽度断点**。改用 Material3 Adaptive 的官方方案，理由：断点判断散落在各屏幕里会形成隐式耦合，而 `SceneStrategy` 把「什么宽度显示几个窗格」收敛到导航层一处。
 
-| 宽度 | 布局 | 主要形态 |
+**依赖**（均已确认有多平台制品，含 `-desktop` / `macosarm64` / `macosx64`）：
+
+```kotlin
+org.jetbrains.compose.material3.adaptive:adaptive-navigation3:1.3.0
+org.jetbrains.compose.material3.adaptive:adaptive-layout:1.3.0
+```
+
+**三类布局映射到本应用**
+
+| 屏幕关系 | SceneStrategy | 本应用场景 |
 |---|---|---|
-| < 600dp | 手机 | 底部导航 + 单栏 |
-| 600–1000dp | 平板 | 双栏（列表 + 详情） |
-| > 1000dp | 桌面 | 三栏（导航栏 + 列表 + 常驻播放栏） |
+| 列表 → 详情 | `ListDetailSceneStrategy` | 歌单列表 → 歌单详情；搜索结果 → 歌曲详情 |
+| 主内容 + 辅助 | `SupportingPaneSceneStrategy` | 播放页 + 队列面板；歌词 + 评论 |
+| 单栏 | 默认（无策略） | 设置、关于、桌面歌词设置 |
+
+**关键实现约束**（来自 skill）：
+
+1. **必须走 SceneStrategy，不用 `ListDetailPaneScaffold`/`SupportingPaneScaffold`** —— 后者是旧 API
+2. 详情页在 list-detail 布局下**不显示返回箭头**
+3. 详情页全屏必须是可选的，在 list-detail 下要关闭全屏
+4. 列表项用 metadata 标记：`ListDetailSceneStrategy.listPane(detailPlaceholder = {...})`
+5. 详情项用 `ListDetailSceneStrategy.detailPane()`
+
+**导航区自适应**
+
+用 `NavigationSuiteScaffold`（来自 `adaptive-layout`）替代现有 `Scaffold` + `NavigationBar`：
+
+- 手机竖屏 → 底部导航栏
+- 平板/折叠屏展开 → 侧边导航栏（`NavigationRail`）
+- 桌面宽屏 → 常驻导航栏
+
+现有 `HomeScreen` 底部的 `NavigationBar` + `PlayerCard` 需要重构为 `NavigationSuiteScaffold(navigationItems = ...)`。
+
+**列表自适应**
+
+`LazyColumn` → `LazyVerticalGrid(columns = GridCells.Adaptive(<最小宽度>.dp))`：
+
+| 列表 | 最小列宽建议 |
+|---|---|
+| 歌单网格 | 160dp |
+| 歌曲列表 | 不改为网格（行信息密度高，单列更合适） |
+| 榜单 | 200dp |
+
+**播放页的特殊性**
+
+`PlayerScreen` 已有 `COMPACT_BREAKPOINT = 600.dp` 的横竖布局切换（实际是横屏/竖屏判断，不是窗口宽度）。这部分**保留**——它是单个屏幕内部的布局变化，不是窗格关系，不属于 SceneStrategy 的职责。但要把 `LocalConfiguration` 的判断改为 `BoxWithConstraints`，因为桌面端没有"屏幕方向"概念，只有窗口尺寸。
+
+**截图为证**
+
+skill 要求为各形态建立截图基线。现有 Roborazzi 已在跑，需扩展为四个 `Devices` 预设：
+
+```kotlin
+@Preview(name = "Phone", device = Devices.PHONE)
+@Preview(name = "Foldable", device = Devices.FOLDABLE)
+@Preview(name = "Tablet", device = Devices.TABLET)
+@Preview(name = "Desktop", device = Devices.DESKTOP)
+annotation class FormFactorPreviews
+```
+
+注意：Roborazzi 是 JVM 测试，`Devices.DESKTOP` 的预览需要通过 `@Config(qualifiers = ...)` 指定尺寸；桌面端的真实渲染验证仍需跑 `:desktop:run`。
 
 ## 4. 目标架构
 
@@ -224,6 +279,49 @@ app/utils/PlaybackRepository.kt     941 行，主力改造
 - 桌面端完整可用：浏览 → 搜索 → 播放 → 歌词 → 队列
 - Android UI 零回归（Roborazzi 基线通过）
 
+### 阶段 6.5：导航层自适应（SceneStrategy 改造）
+
+这个阶段独立于 widget 迁移，因为改动集中在导航层，且必须先于布局调整。
+
+**依赖引入**
+
+```kotlin
+implementation(libs.adaptive.navigation3)  // org.jetbrains.compose.material3.adaptive:adaptive-navigation3:1.3.0
+implementation(libs.adaptive.layout)       // org.jetbrains.compose.material3.adaptive:adaptive-layout:1.3.0
+```
+
+两者都需加入 `:shared` 的 `commonMain`（Android 目标会自动切 AndroidX 实现）。
+
+**改造步骤**（按 skill 的顺序）
+
+1. **建立截图基线**：新增 `@FormFactorPreviews`（Phone/Foldable/Tablet/Desktop 四预设），覆盖主要屏幕
+2. **导航区自适应**：`HomeScreen` 的 `NavigationBar` → `NavigationSuiteScaffold`
+3. **列表-详情窗格**：
+   - `AppNav` 的 `NavDisplay` 加 `sceneStrategies = listOf(rememberListDetailSceneStrategy())`
+   - `Route.Playlists` 条目加 `ListDetailSceneStrategy.listPane(detailPlaceholder = ...)`
+   - `Route.PlaylistDetail` 条目加 `ListDetailSceneStrategy.detailPane()`
+   - 同理处理 `Boards` → `BoardDetail`、`Search` → 歌曲详情
+4. **辅助窗格**：播放页的队列面板用 `SupportingPaneSceneStrategy`
+5. **列表网格化**：歌单列表改 `LazyVerticalGrid(GridCells.Adaptive(160.dp))`
+
+**关键约束**
+
+- 详情页在双窗格模式下**不显示返回箭头**
+- `PlayerScreen` 的 `COMPACT_BREAKPOINT` 保留（屏幕内部布局），但 `LocalConfiguration` 改 `BoxWithConstraints`
+- 不要在 list-detail 模式下让详情页全屏
+
+**验收**
+- 手机：单栏 + 底部导航，行为与现在一致
+- 平板/折叠屏：左列表右详情，无返回箭头
+- 桌面宽窗：三栏，导航常驻
+- Roborazzi 四形态基线通过
+
+**依赖兼容性（已验证）**：
+
+- `adaptive-navigation3:1.3.0` 声明依赖 `navigation3-ui:1.1.0`
+- 项目现用 `navigation3-multiplatform:1.2.0`，Gradle 取高版本 → **解析为 1.2.0，无降级**
+- `:shared:compileKotlinDesktop` 与 `:app:checkProDebugAarMetadata` 均通过
+
 ### 阶段 7：Room → KMP
 
 **范围**
@@ -271,6 +369,7 @@ app/utils/PlaybackRepository.kt     941 行，主力改造
 | `PlaybackRepository` 改造引入回归 | **高** | 分段改造，每段跑全量测试 |
 | Migration 改动丢用户数据 | **高** | 桌面用新库；Android 保持原 schema + 逐版本验证 |
 | macOS 未实测（本机仅 Windows） | 中 | 依赖 quickjs-kt 与 VLCJ 的官方 macOS 二进制；CI 或借机验证 |
+| SceneStrategy 改造影响导航行为 | 中 | 分步改造：先导航区 → 再列表详情；每步跑 Roborazzi 四形态基线 |
 
 ## 8. 待确认事项
 

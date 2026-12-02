@@ -56,6 +56,10 @@ kotlin {
             implementation(libs.navigation3.multiplatform.ui)
             implementation(libs.lifecycle.multiplatform.viewmodel.compose)
             implementation(libs.lifecycle.multiplatform.runtime.compose)
+
+            // Material3 Adaptive：SceneStrategy 多窗格 + NavigationSuiteScaffold
+            implementation(libs.adaptive.navigation3)
+            implementation(libs.adaptive.layout)
         }
         // Android 版的 QuickJS wrapper（依赖 QuickJSLoader.init）
         androidMain.dependencies {
