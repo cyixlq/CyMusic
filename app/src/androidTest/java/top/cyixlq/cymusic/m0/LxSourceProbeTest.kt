@@ -56,9 +56,16 @@ class LxSourceProbeTest {
         Log.i(TAG, line)
     }
 
-    /** JS 运行时只能串行访问，全部 JS 操作固定在这条线程上。 */
+    /**
+     * JS 运行时只能串行访问，全部 JS 操作固定在这条线程上。
+     *
+     * `isDaemon = true` 与生产 `SourceEngine` 一致：探针的超时语义是「调用方返回、
+     * 那次求值自行跑完」，一个卡死的 `evaluate` 会长期占住这条线程，而
+     * `jsDispatcher.close()` 也等不到它——非 daemon 的话 instrumentation 进程收尾
+     * 会被拖住，而那恰恰是探针要诊断的场景。
+     */
     private val jsExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "JavaScriptThread")
+        Thread(r, "JavaScriptThread").apply { isDaemon = true }
     }
     private val jsDispatcher = jsExecutor.asCoroutineDispatcher()
     private val jsScope = CoroutineScope(SupervisorJob() + jsDispatcher)
@@ -79,10 +86,18 @@ class LxSourceProbeTest {
     /**
      * 把一段 JS 操作投到专用 JS 线程并**有界**等待结果。
      *
-     * 注意不能用 `runBlocking(jsDispatcher) { block() }` —— 那样 block 会跑在调用线程上，
-     * 与 `jsScope` 里的回调并发踩同一个 `QuickJs` 实例；`QuickJs` 的 evaluate 又不能被
-     * 中断，所以边界只能加在**等待侧**：投递到 jsScope 后 `withTimeout { job.join() }`，
-     * 超时后调用方返回，JS 线程上的那次求值自行跑完（与原探针 handler+latch 的语义一致）。
+     * 两条约束：
+     * 1. **求值必须经 `jsDispatcher` 投递**。裸 `runBlocking { js.evaluate(…) }`
+     *    （brief 原文那种写法）会在**调用线程**上就地执行，与 `jsScope` 里的回调
+     *    并发踩同一个 `QuickJs` 实例——`QuickJs` 的所有权是「一条线程一个实例」。
+     *    （`runBlocking(jsDispatcher) { … }` 因为 `ExecutorCoroutineDispatcher` 的
+     *    `isDispatchNeeded` 恒为 true，确实会把 block dispatch 出去，那样也是安全的；
+     *    这里统一走 `jsScope` 只是为了和回调共用同一条队列与同一个作用域。）
+     * 2. **超时只能加在等待侧**：`QuickJs.evaluate` 是 native 调用、不可中断，
+     *    所以 `withTimeout` 只能取消「等待」，取消不了那次求值。超时语义因此是
+     *    「调用方返回、JS 线程上的求值自行跑完」，与原探针 handler+latch 一致。
+     *
+     * 两个等待点都带边界，避免任一处永久阻塞。
      *
      * @return 求值结果；超时返回 null 并记一行日志；求值抛异常时原样抛出。
      */
@@ -104,9 +119,16 @@ class LxSourceProbeTest {
             return null
         }
         return try {
-            result.get()
+            // job 已完成时 result 严格来说也已经完成（complete 在 job 返回前调用），
+            // 但 jsExecutor 被 shutdown 后 dispatch 会回落到 Dispatchers.IO 并取消 job，
+            // 那时 join 正常返回而 result 可能永不完成——所以这里同样要有超时，
+            // 否则就是本任务正在防的那类无界等待。
+            result.get(COMPLETION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         } catch (e: java.util.concurrent.ExecutionException) {
             throw e.cause ?: e
+        } catch (e: java.util.concurrent.TimeoutException) {
+            record("js_result_missing after ${COMPLETION_TIMEOUT_SECONDS}s")
+            null
         }
     }
 
@@ -246,6 +268,44 @@ class LxSourceProbeTest {
         record("control flac24bit other_song received=$gotOther status=${otherPayload?.optBoolean("status")} error=${otherPayload?.optString("errorMessage")}")
     }
 
+    /**
+     * AES 加密，与 `LxCrypto.aesEncrypt` 行为对标：输入输出都是 Base64，
+     * `iv` 为空走 ECB，否则补齐/截断到 16 字节，异常时回空串。
+     *
+     * 用 `android.util.Base64` 而非生产侧的 `java.util.Base64`：后者是 **API 26+**，
+     * 而 minSdk 是 24 且本工程未开 core library desugaring——探针不该在 24/25 的
+     * 设备上因为这一处引入 `NoClassDefFoundError`。两者对合法 Base64 输入等价。
+     */
+    private fun aesEncrypt(data: String, key: String, iv: String, mode: String): String = try {
+        val cipher = javax.crypto.Cipher.getInstance(mode)
+        val keySpec = javax.crypto.spec.SecretKeySpec(b64Decode(key), "AES")
+        if (iv.isEmpty()) {
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, keySpec)
+        } else {
+            val finalIv = ByteArray(16)
+            val raw = b64Decode(iv)
+            System.arraycopy(raw, 0, finalIv, 0, minOf(raw.size, 16))
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, keySpec, javax.crypto.spec.IvParameterSpec(finalIv))
+        }
+        Base64.encodeToString(cipher.doFinal(b64Decode(data)), Base64.NO_WRAP)
+    } catch (error: Exception) {
+        ""
+    }
+
+    /** RSA 公钥加密（Base64 输入输出），与 `LxCrypto.rsaEncrypt` 行为对标。 */
+    private fun rsaEncrypt(data: String, publicKey: String, padding: String): String = try {
+        val keyFactory = java.security.KeyFactory.getInstance("RSA")
+        val spec = java.security.spec.X509EncodedKeySpec(b64Decode(publicKey.trim()))
+        val cipher = javax.crypto.Cipher.getInstance(padding)
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, keyFactory.generatePublic(spec))
+        Base64.encodeToString(cipher.doFinal(b64Decode(data)), Base64.NO_WRAP)
+    } catch (error: Exception) {
+        ""
+    }
+
+    private fun b64Decode(text: String): ByteArray =
+        Base64.decode(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+
     /** 释放 QuickJs native 资源并停下 JS 线程；每条退出路径都要走到。 */
     private fun shutdownJs() {
         if (jsCreated) {
@@ -285,6 +345,24 @@ class LxSourceProbeTest {
             val decoded = URLDecoder.decode(args[0] as String, "UTF-8")
             MessageDigest.getInstance("MD5").digest(decoded.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
+        }
+        // 探针必须与 SourceEngine.registerNatives 的函数集合一致，否则插件一旦走
+        // `lx.utils.crypto.*` 就会撞上 "not a function"，被误判成插件/引擎不支持。
+        // LxCrypto 是 shared 模块 internal，这里照抄 SourceEngine.kt 的实现。
+        js.function<Any?>("__lx_native_call__utils_aes_encrypt") { args ->
+            aesEncrypt(
+                data = args[0] as String,
+                key = args[1] as String,
+                iv = args[2] as String,
+                mode = args[3] as String,
+            )
+        }
+        js.function<Any?>("__lx_native_call__utils_rsa_encrypt") { args ->
+            rsaEncrypt(
+                data = args[0] as String,
+                publicKey = args[1] as String,
+                padding = args[2] as String,
+            )
         }
         js.function<Any?>("__lx_native_call__set_timeout") { args ->
             // 预加载脚本之后会 `JSON.parse(data)`，所以这里传裸数字 id（与旧实现一致）。
@@ -542,5 +620,8 @@ class LxSourceProbeTest {
 
     companion object {
         private const val TAG = "M0Probe"
+
+        /** `result.get()` 的兜底上限；正常路径下 job 结束时 result 已就绪，不会等这么久。 */
+        private const val COMPLETION_TIMEOUT_SECONDS = 5L
     }
 }
