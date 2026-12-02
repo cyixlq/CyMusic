@@ -204,10 +204,17 @@ class SourceEngineTest {
                     __lx_native__(key, 'log', JSON.stringify({ missing: missing }));
                     return;
                 }
+                // 把两个原生函数的真实返回值塞进 sources，让测试能把结果取回来断言。
+                // 只断言「启动成功」是不够的：那样把 str2b64 改成返回常量、
+                // 或把 str2md5 的 URLDecoder.decode 删掉，测试都不会变红。
                 var results = [];
                 results.push(__lx_native_call__utils_str2b64('test'));
                 results.push(__lx_native_call__utils_str2md5('a%20b'));
-                __lx_native__(key, 'init', JSON.stringify({ status: true, info: { sources: {}, probe: results } }));
+                results.push(__lx_native_call__utils_b642buf('/w=='));
+                __lx_native__(key, 'init', JSON.stringify({
+                    status: true,
+                    info: { sources: { b64: results[0], md5: results[1], buf: results[2] } }
+                }));
             };
         """.trimIndent()
         val host = FakePlatform(probePreload, MINIMAL_PLUGIN)
@@ -215,6 +222,27 @@ class SourceEngineTest {
         try {
             val ok = engine.start()
             assertTrue(ok, "登记者齐全时引擎应启动成功")
+            val sources = engine.sources
+            assertNotNull(sources, "应能读到 init payload 里的 sources")
+
+            // str2b64('test') === 'dGVzdA=='
+            assertEquals("dGVzdA==", sources.optString("b64"), "str2b64 应返回标准 Base64")
+
+            // 输入是 'a%20b'：先 URL 解码成 'a b' 再求 MD5。
+            // 若删掉 URLDecoder.decode，得到的是 md5("a%20b")=4c85f5eb...，与本值不同。
+            assertEquals(
+                "0cc9cd4dd26c5137b675a0d819cb9ab0",
+                sources.optString("md5"),
+                "str2md5 应先 URL 解码再求 MD5（md5(\"a b\")）",
+            )
+
+            // b642buf('/w==') 解码为单字节 0xFF；必须保留 Java 有符号表示 -1。
+            // 若把实现改成 `and 0xFF` 就会得到 255，这条会失败。
+            assertEquals(
+                "[-1]",
+                sources.optString("buf"),
+                "b642buf 应返回有符号字节（0xFF -> -1），不能去掉符号位",
+            )
         } finally {
             engine.shutdown()
         }
