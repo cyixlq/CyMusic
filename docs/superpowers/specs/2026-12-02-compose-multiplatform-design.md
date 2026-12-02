@@ -322,6 +322,60 @@ implementation(libs.adaptive.layout)       // org.jetbrains.compose.material3.ad
 - 项目现用 `navigation3-multiplatform:1.2.0`，Gradle 取高版本 → **解析为 1.2.0，无降级**
 - `:shared:compileKotlinDesktop` 与 `:app:checkProDebugAarMetadata` 均通过
 
+### 阶段 6.8：依赖清理（持续进行）
+
+保持项目干净，避免历史包袱随三端化扩散。
+
+**已清理（本次完成）**
+
+| 依赖 | 依据 | 结果 |
+|---|---|---|
+| `retrofit2` | 0 个文件引用 | 已删（声明 + toml 条目 + 版本号） |
+| `retrofit2-converter-gson` | 0 个文件引用 | 已删 |
+| `okhttp-logging-interceptor` | 0 个文件引用 | 已删 |
+| `androidx.media`（旧版） | 0 个引用，已被 media3 完全替代 | 已删 + 版本号 |
+| `androidx.room-ktx` | 0 个引用，`room-runtime` 已足够 | 已删 |
+| desktop `quickjs-kt` 重复声明 | `desktopTest` 继承 `desktopMain` | 已删冗余项 |
+
+**验证**：`cleanTest` + `:app:testProDebugUnitTest` → **399 测试全过，0 失败**；三端编译通过。
+
+**踩坑记录（2 处）**
+
+1. `backdrop` 被误判未使用：grep 模式写成 `kyant0`，实际 import 是 `com.kyant.backdrop`，删除后编译失败，已恢复。
+2. `coil-network-okhttp` **不能删**：它通过 SPI 注册 `NetworkFetcher`，删除后编译仍通过，但运行期 `AsyncImage` 加载网络封面会失败——**编译验证发现不了**。
+
+**教训**
+
+- 判定「未使用」不能只靠字符串匹配，必须编译验证
+- **但编译通过也不等于可删**：SPI/反射注册的依赖（如 Coil 的网络后端）编译期无引用、运行期必需
+- 这类依赖应保留，且**被其他库传递提供的直接依赖应当显式声明**
+
+**顺带修正**：`app` 的 `DownloadWorker` 直接使用 OkHttp，此前完全依赖 `coil-network-okhttp` 传递提供，属隐式依赖；已补上显式 `implementation(libs.okhttp)`。
+
+**保留的依赖及理由**
+
+| 依赖 | 使用情况 |
+|---|---|
+| `gson` | 34 个文件（实体序列化、快照持久化） |
+| `coil3` | 11 个文件（封面加载） |
+| `okhttp` | 5 个文件（平台接口） |
+| `backdrop` (`com.kyant`) | HomeScreen / SearchScreen 的模糊背景 |
+| `palette` | PlayerScreen 封面取色 |
+| `work-runtime` | DownloadScheduler / DownloadWorker |
+| `kotlinx-serialization` | Route 的 `@Serializable` |
+
+**待阶段 4 完成后清理**
+
+- `wang.harlon.quickjs:wrapper-android`（shared/androidMain + app/androidTest 在用）
+- `wang.harlon.quickjs:wrapper-java`（shared/desktopMain 在用）
+- `:app` 的 `implementation(libs.quickjs.wrapper.android)`（AndroidSourcePlatform 替换后）
+
+**持续规则**
+
+1. 新增依赖前先检查是否已由传递依赖提供
+2. 删除依赖前必须跑 `cleanTest` + 三端编译，不能只看 grep
+3. 每个阶段结束时复核一次依赖清单
+
 ### 阶段 7：Room → KMP
 
 **范围**

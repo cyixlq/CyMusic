@@ -28,3 +28,7 @@ logs/
 /desktop/src/desktopMain/resources/vlc/plugins.list
 # 下载过程中的临时产物
 /build/vlcdl/
+
+# JVM 崩溃日志
+hs_err_pid*.log
+replay_pid*.log

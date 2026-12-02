@@ -135,7 +135,7 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 
 ## Skills
 
-来自 [android/skills](https://github.com/android/skills) 的 Android 官方 skills 已安装在 `.bluecode/skills/`（24 个 SKILL.md 文件）。覆盖 AGP 9 迁移、Compose、Media3、R8、性能分析、intent 安全、edge-to-edge、测试、Navigation 3、Play 计费、身份认证和设备 AI 等。处理对应功能领域时加载相关 skill。
+来自 [android/skills](https://github.com/android/skills) 的 Android 官方 skills 已安装在 `.claude`（24 个 SKILL.md 文件）。覆盖 AGP 9 迁移、Compose、Media3、R8、性能分析、intent 安全、edge-to-edge、测试、Navigation 3、Play 计费、身份认证和设备 AI 等。处理对应功能领域时加载相关 skill。
 
 ## 项目知识库 Agent
 
