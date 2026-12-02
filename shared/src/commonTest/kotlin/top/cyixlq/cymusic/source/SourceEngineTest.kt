@@ -1,9 +1,13 @@
 package top.cyixlq.cymusic.source
 
+import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -54,6 +58,32 @@ private val MINIMAL_PLUGIN = """
     1 + 1;
 """.trimIndent()
 
+/**
+ * 会对 `request` 立即回一个成功响应的 preload。
+ *
+ * `request` 完全在 JS 侧消化、不转给 Java，这样响应会经由
+ * `__lx_native__` → 原生回调 → `deliverMusicUrl` 走完，
+ * 从而在 **JS 线程**上触发 `musicUrl` 的 `onResult` 回调。
+ */
+private val RESPONDING_PRELOAD = """
+    globalThis.__lx_native__ = function(key, action, data) {
+        if (action === 'request') {
+            var req = JSON.parse(data);
+            __lx_native_call__(key, 'response', JSON.stringify({
+                requestKey: req.requestKey,
+                status: true,
+                result: { data: 'https://example.com/test.mp3' }
+            }));
+            return;
+        }
+        __lx_native_call__(key, action, data);
+    };
+    globalThis.lx_setup = function(key, id, name, description, version, author, homepage, script) {
+        console.log('preload finished');
+        __lx_native__(key, 'init', JSON.stringify({ status: true, info: { sources: {} } }));
+    };
+""".trimIndent()
+
 class SourceEngineTest {
 
     @Test
@@ -84,6 +114,60 @@ class SourceEngineTest {
             assertEquals("cymusic_user_api", sources?.optString("scriptId"), "第 2 个参数必须是插件 id")
         } finally {
             engine.shutdown()
+        }
+    }
+
+    @Test
+    fun shutdownFromCallbackDoesNotBlockOrThrowAndStillClosesNative() {
+        // 回归守护，覆盖两个曾经真实存在过的 bug：
+        // 1. 旧实现 runBlocking(jsDispatcher) 在 JS 线程上等自己 → 死锁。
+        // 2. 改成 execute(close) 后紧接 shutdownNow()，会把刚排进队列的 close
+        //    直接 drainQueue 丢弃 → QuickJs.close() 永不执行，native 资源泄漏
+        //    （全仓无 finalizer，GC 回收不了）。
+        // 因此断言三件事：不阻塞、不抛异常、close 最终真的执行了。
+        val host = FakePlatform(RESPONDING_PRELOAD, MINIMAL_PLUGIN)
+        val engine = SourceEngine(host)
+        var callbackThread: String? = null
+        var callbackError: Throwable? = null
+        val done = CountDownLatch(1)
+        try {
+            assertTrue(engine.start(), "引擎应启动成功")
+
+            engine.musicUrl("kw", "128k", JSONObject()) { _ ->
+                callbackThread = Thread.currentThread().name
+                try {
+                    // 关键：在 JS 线程上调用必须立即返回（不阻塞）且不抛异常。
+                    engine.shutdown()
+                } catch (error: Throwable) {
+                    callbackError = error
+                } finally {
+                    done.countDown()
+                }
+            }
+
+            assertTrue(
+                done.await(10, TimeUnit.SECONDS),
+                "回调应在 10s 内被触发（实际超时说明 request 未送达 JS）",
+            )
+            assertNull(callbackError, "在回调里调 shutdown() 不应抛异常，实际: $callbackError")
+            // kotlinx 会给名字追加 " @coroutine#N"，按前缀判断即可。
+            assertTrue(
+                callbackThread?.startsWith("SourceEngine-JS") == true,
+                "回调应运行在 JS 线程上，否则本用例没测到目标路径；实际: $callbackThread",
+            )
+
+            // close 是异步执行的（当前 JS 任务结束后才轮到它），轮询等待。
+            // 只要走了 shutdownNow() 丢弃队列，这个标记就永远是 false。
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (!engine.nativeClosed && System.nanoTime() < deadline) {
+                Thread.sleep(20)
+            }
+            assertTrue(
+                engine.nativeClosed,
+                "QuickJs.close() 必须真的执行，否则 native runtime/context 永不释放（资源泄漏）",
+            )
+        } finally {
+            runCatching { engine.shutdown() }
         }
     }
 

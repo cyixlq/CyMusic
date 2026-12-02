@@ -29,7 +29,10 @@ import java.util.concurrent.TimeUnit
  * 3. `global.setProperty(name, JSCallFunction)` → `quickJs.function(name) { args -> ... }`
  *
  * 因为 `evaluate` 是 suspend，而调用方（`MusicPlayerService` / `DownloadWorker`）
- * 是阻塞式，所以这里用「专用单线程调度器 + runBlocking 桥接」保持对外接口不变。
+ * 是阻塞式，所以内部起一个专用的单线程 `jsExecutor` 承载全部 JS 操作：
+ * 异步路径直接 `jsScope.launch`，阻塞式入口（`start()` / `resolve()`）则用
+ * `CountDownLatch` / `Future.get(超时)` 在调用线程上做**有界等待**，保持对外接口不变。
+ * 任何等待都有上限，绝不会无限期阻塞调用方。
  */
 class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
 
@@ -71,6 +74,18 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
     private val jsScope = CoroutineScope(SupervisorJob() + jsDispatcher + jsExceptionHandler)
 
     private var quickJs: QuickJs? = null
+
+    /**
+     * `QuickJs.close()` 是否已真正执行。
+     *
+     * 仅供测试观测：`close()` 是释放 QuickJS native runtime/context 的唯一入口，
+     * 一旦被 `shutdownNow()` 从队列里丢弃就再也补不回来（无 finalizer），
+     * 所以这条必须有测试守着。生产逻辑不读它。
+     */
+    @Volatile
+    internal var nativeClosed: Boolean = false
+        private set
+
     private val initLatch = CountDownLatch(1)
     private val ready = java.util.concurrent.atomic.AtomicInteger(READY_PENDING)
     @Volatile private var initPayload: JSONObject? = null
@@ -97,6 +112,19 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         }
     }
 
+    /**
+     * 关闭引擎。
+     *
+     * 三条硬性约束：
+     * 1. 不能阻塞调用方太久（`MusicPlayerService.onDestroy()` 在主线程调用）。
+     * 2. 不能在 JS 线程上等待 JS 线程（`ExecutorCoroutineDispatcher` 恒需要调度，
+     *    等自己就是死锁）。
+     * 3. **正常路径下 `close()` 必须真的被执行** —— 它是释放 QuickJS native
+     *    runtime/context 的唯一入口，全仓没有 finalizer，GC 回收不了这些指针。
+     *
+     * 因此只用 `shutdownNow()`（会 drainQueue 丢弃排队任务）兜底「投递被拒绝」
+     * 这一种情况；其余路径一律用 `shutdown()`（温和关闭，先执行完已提交的任务）。
+     */
     fun shutdown() {
         // 先摘掉协程与未决的 init，避免 close 之后还有新的 evaluate 投递进来
         // （那样的评估会撞上 ensureNotClosed 抛 "Already closed."）。
@@ -107,24 +135,33 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         val close = Runnable {
             runCatching { quickJs?.close() }
             quickJs = null
+            nativeClosed = true
         }
 
         if (jsThreadMarker.get() == true) {
-            // 调用方已在 JS 线程：等自己就是死锁，只能异步投递后立即返回。
+            // 已在 JS 线程：等自己就是死锁，只能异步投递后立即返回。
+            // 注意不能 shutdownNow()——那会把刚投递的 close 从队列里丢弃。
+            // shutdown() 只标记「不再接受新任务」，当前任务结束后 close 照常执行，
+            // 线程随后自行退出。
             runCatching { jsExecutor.execute(close) }
-        } else {
-            // 调用方在别的线程：最多等 SHUTDOWN_TIMEOUT_SECONDS，绝不无限期阻塞
-            // （MusicPlayerService.onDestroy() 在主线程调用它，boot 期间 evaluate
-            // 639KB 插件可能耗时数百毫秒）。
-            val pending = runCatching { jsExecutor.submit(close) }.getOrNull()
-            if (pending == null) {
-                CLog.w(TAG, "shutdown: js thread already terminated, skipping close")
-            } else {
-                runCatching { pending.get(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
-                    .onFailure { CLog.w(TAG, "shutdown: close did not finish in ${SHUTDOWN_TIMEOUT_SECONDS}s", it) }
-            }
+                .onFailure { CLog.w(TAG, "shutdown: could not enqueue close from js thread", it) }
+            jsExecutor.shutdown()
+            return
         }
-        jsExecutor.shutdownNow()
+
+        // 调用方在别的线程：最多等 SHUTDOWN_TIMEOUT_SECONDS，绝不无限期阻塞。
+        val pending = runCatching { jsExecutor.submit(close) }.getOrNull()
+        if (pending == null) {
+            // submit 被拒绝 = 线程已终止，此时队列里不可能还有 close 可丢。
+            CLog.w(TAG, "shutdown: js thread already terminated, skipping close")
+            jsExecutor.shutdownNow()
+            return
+        }
+        runCatching { pending.get(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
+            .onFailure { CLog.w(TAG, "shutdown: close did not finish in ${SHUTDOWN_TIMEOUT_SECONDS}s", it) }
+        // 超时也走温和关闭：close 仍在队列里，让它排到就执行，换成 shutdownNow 就泄漏了。
+        // JS 线程是 daemon，卡住的 evaluate 不会拖住 JVM 退出。
+        jsExecutor.shutdown()
     }
 
     override fun resolve(platform: String, quality: String, musicInfo: JSONObject, timeoutMillis: Long): PlayUrlResult {
