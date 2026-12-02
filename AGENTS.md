@@ -46,7 +46,7 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 
 ## 依赖管理
 
-通过版本目录 `gradle/libs.versions.toml` 统一管理 —— 所有新依赖都加在那里，不要内联版本号。重点版本：AGP 9.0.0、Kotlin 2.3.10、`androidx.navigation3`（Navigation 3，不是 Navigation-Compose）、Coil 3、Media3 1.9.2、Room 2.8.5 + KSP 2.3.10、QuickJS wrapper 3.2.3。
+通过版本目录 `gradle/libs.versions.toml` 统一管理 —— 所有新依赖都加在那里，不要内联版本号。重点版本：AGP 9.0.0、Kotlin 2.3.10、`androidx.navigation3`（Navigation 3，不是 Navigation-Compose）、Coil 3、Media3 1.9.2、Room 2.8.5 + KSP 2.3.10、quickjs-kt 1.0.0-alpha13。
 
 ## 架构
 
@@ -70,9 +70,17 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 
 ## 音源插件注意事项
 
+- 引擎为 `io.github.dokar3:quickjs-kt`（KMP，自带 Android/Windows/macOS/Linux 原生库）。
+  `evaluate` 是 suspend 函数，而调用方（`MusicPlayerService` / `DownloadWorker`）是阻塞式；
+  `SourceEngine` 内部用专用单线程调度器承载全部 JS 操作，阻塞式入口靠 `CountDownLatch` /
+  `Future.get` 做**有界等待**，对外仍暴露阻塞式接口。**不要改回 `runBlocking(jsDispatcher)`**：
+  `ExecutorCoroutineDispatcher` 的 `isDispatchNeeded` 恒为 true，在 JS 线程上会把自己投递
+  回同一队列再阻塞等待，造成死锁。
+- **JS 函数对象不能转成 Kotlin 类型**（`evaluate<JsFunction>` 会抛 `No such type converter`）。
+  Java 调 JS 必须先挂到 `globalThis`，再 `evaluate` 调用。
 - 插件 `app/src/main/res/raw/lx_music_source_fish.js` 由 `SourceEngine` 经 `R.raw` 静态引用加载（M0 探针 `LxSourceProbeTest` 仍用 `getIdentifier` 动态查找）。`res/raw/keep.xml` 的 `tools:keep` 声明是必需的，删掉会导致 release 包缺插件。
 - `app/build.gradle.kts` 中的 `verifyReleasePlugin` 任务会在 `assembleRelease` 后检查 APK 内插件字节与源文件一致，缺失则构建失败。不要移除该守卫。
-- 插件需要 `setConsole` 与执行插件源码两步，缺任一步都不会收到 `init` 回调（`SourceEngine.boot` 已包含）。
+- quickjs-kt 不自带 `console`（旧 wrapper 用 `js.setConsole`），须由 `SourceEngine.registerNatives` 用 `define` DSL 补上；预加载脚本结尾（位于 `lx_setup` 函数体内）会调 `console.log('Preload finished.')`，缺了它整段 `lx_setup` 抛 `ReferenceError`，永远收不到 `init` 回调。另外必须先执行预加载脚本再执行插件源码，顺序同样不能反。
 - **六个原生函数一个都不能少**：`__lx_native_call__` 加 `utils_str2b64`、`utils_b642buf`、`utils_str2md5`、`utils_aes_encrypt`、`utils_rsa_encrypt`、`set_timeout`。
   预加载脚本开头会遍历并 `delete` 这些名字，缺任一个都会在 `lx_setup` 阶段抛 `undefined is not a function`，
   表现为插件永远不 `init`、`musicUrl` 一直超时（曾因此被误判成服务端 `block ip`）。
