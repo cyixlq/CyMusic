@@ -1,7 +1,7 @@
 # AGENTS.md
 
 每次回复我必须使用中文。
-单模块 Android 音乐应用（仅 `:app` 模块）。Kotlin + Jetpack Compose、Navigation 3、Media3/ExoPlayer、Room、QuickJS（运行 lx 音源插件）。Windows 环境 —— 请使用 `gradlew.bat`。
+Kotlin Multiplatform 音乐应用，三个 Gradle 模块：`:app`（Android 应用壳、平台数据层、播放服务）、`:shared`（commonMain 数据与 Compose UI，Android + JVM/desktop 双目标）、`:desktop`（桌面端入口与 vlcj 播放）。技术栈为 Kotlin + Jetpack/Compose Multiplatform、Navigation 3、Media3/ExoPlayer、Room、QuickJS（运行 lx 音源插件）。Windows 环境 —— 请使用 `gradlew.bat`。
 
 ## 常用命令
 
@@ -46,7 +46,7 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 
 ## 依赖管理
 
-通过版本目录 `gradle/libs.versions.toml` 统一管理 —— 所有新依赖都加在那里，不要内联版本号。重点版本：AGP 9.0.0、Kotlin 2.3.10、`androidx.navigation3`（Navigation 3，不是 Navigation-Compose）、Coil 3、Media3 1.9.2、Room 2.8.5 + KSP 2.3.10、quickjs-kt 1.0.0-alpha13。
+通过版本目录 `gradle/libs.versions.toml` 统一管理 —— 所有新依赖都加在那里，不要内联版本号。重点版本：AGP 9.0.0、Kotlin 2.3.10、`androidx.navigation3`（Navigation 3，不是 Navigation-Compose）、Coil 3、Media3 1.9.2、Room 2.8.5 + KSP 2.3.10、quickjs-kt 1.0.19。
 
 ## 架构
 
