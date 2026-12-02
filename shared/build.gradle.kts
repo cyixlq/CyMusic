@@ -44,6 +44,8 @@ kotlin {
             implementation(libs.okhttp)
             api(libs.gson)
             api(libs.org.json)
+            // 音源插件运行时：自带 Windows/macOS/Linux/Android 原生库
+            api(libs.quickjs.kt)
 
             // Compose Multiplatform
             implementation(compose.runtime)
