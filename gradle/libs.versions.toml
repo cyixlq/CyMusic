@@ -11,6 +11,7 @@ composeBom = "2026.01.00"
 composeMultiplatform = "1.13.0"
 coroutinesSwing = "1.10.2"
 vlcj = "4.12.1"
+quickjsKt = "1.0.0-alpha13"
 nav3Multiplatform = "1.2.0"
 lifecycleMultiplatform = "2.10.0"
 nav3Core = "1.0.1"
@@ -86,6 +87,7 @@ org-json = { module = "org.json:json", version.ref = "orgJson" }
 # Compose Multiplatform（JetBrains 版，Android 目标会自动切回 AndroidX 实现）
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutinesSwing" }
 vlcj = { module = "uk.co.caprica:vlcj", version.ref = "vlcj" }
+quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjsKt" }
 compose-multiplatform-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
 compose-multiplatform-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 compose-multiplatform-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMultiplatform" }

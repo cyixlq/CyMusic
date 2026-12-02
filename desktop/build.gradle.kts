@@ -18,12 +18,14 @@ kotlin {
                 implementation(compose.components.resources)
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.vlcj)
+                implementation(libs.quickjs.kt)
             }
         }
         val desktopTest by getting {
             dependencies {
                 implementation(libs.junit)
                 implementation(libs.kotlinx.coroutines.test)
+                implementation(libs.quickjs.kt)
             }
         }
     }
