@@ -1,22 +1,49 @@
 package top.cyixlq.cymusic.source
 
-import com.whl.quickjs.wrapper.JSCallFunction
-import com.whl.quickjs.wrapper.QuickJSContext
+import com.dokar.quickjs.QuickJs
+import com.dokar.quickjs.binding.define
+import com.dokar.quickjs.binding.function
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import top.cyixlq.cymusic.utils.CLog
 import java.net.URLDecoder
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+/**
+ * 音源插件运行时。
+ *
+ * 引擎从 `wang.harlon.quickjs`（Android 专用）迁到 `quickjs-kt`（KMP），
+ * 两者 API 差异集中在三处：
+ * 1. `QuickJSContext.create()` → `QuickJs.create(dispatcher)`，后者需要协程调度器
+ * 2. `js.evaluate(String)` → `suspend evaluate<T>(String)`，必须跑在协程里
+ * 3. `global.setProperty(name, JSCallFunction)` → `quickJs.function(name) { args -> ... }`
+ *
+ * 因为 `evaluate` 是 suspend，而调用方（`MusicPlayerService` / `DownloadWorker`）
+ * 是阻塞式，所以这里用「专用单线程调度器 + runBlocking 桥接」保持对外接口不变。
+ */
 class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
 
     private val key = UUID.randomUUID().toString()
     private val pendingMusicUrl = HashMap<String, (PlayUrlResult) -> Unit>()
     private val http = SourceHttp { requestKey, response -> postResponse(requestKey, response) }
 
-    private var ctx: QuickJSContext? = null
+    /** JS 引擎专用单线程调度器：JS 对象不能跨线程访问。 */
+    private val jsExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "SourceEngine-JS").apply { isDaemon = true }
+    }
+    private val jsDispatcher = jsExecutor.asCoroutineDispatcher()
+    private val jsScope = CoroutineScope(SupervisorJob() + jsDispatcher)
+
+    private var quickJs: QuickJs? = null
     private val initLatch = CountDownLatch(1)
     private val ready = java.util.concurrent.atomic.AtomicInteger(READY_PENDING)
     @Volatile private var initPayload: JSONObject? = null
@@ -25,7 +52,7 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         private set
 
     fun start(): Boolean {
-        host.runOnEngineThread {
+        jsScope.launch {
             runCatching { boot() }.onFailure {
                 CLog.e(TAG, "engine boot failed", it)
                 finishInit(succeeded = false)
@@ -44,11 +71,14 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
     }
 
     fun shutdown() {
-        host.runOnEngineThread {
-            ctx?.destroy()
-            ctx = null
+        runCatching {
+            runBlocking(jsDispatcher) {
+                quickJs?.close()
+                quickJs = null
+            }
         }
-        host.shutdownEngineThread()
+        jsScope.cancel()
+        jsExecutor.shutdownNow()
     }
 
     override fun resolve(platform: String, quality: String, musicInfo: JSONObject, timeoutMillis: Long): PlayUrlResult {
@@ -63,7 +93,7 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         }
         val remaining = deadline - System.nanoTime()
         if (remaining <= 0 || !done.await(remaining, TimeUnit.NANOSECONDS)) {
-            host.runOnEngineThread { pendingMusicUrl.remove(requestKey) }
+            jsScope.launch { pendingMusicUrl.remove(requestKey) }
             return PlayUrlResult.Timeout
         }
         return reply.get() ?: PlayUrlResult.Failed("no reply")
@@ -76,7 +106,7 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         onResult: (PlayUrlResult) -> Unit,
     ): String {
         val requestKey = "music_${UUID.randomUUID()}"
-        host.runOnEngineThread {
+        jsScope.launch {
             val payload = JSONObject()
                 .put("requestKey", requestKey)
                 .put(
@@ -87,92 +117,139 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
                         .put("info", JSONObject().put("type", quality).put("musicInfo", musicInfo)),
                 )
             pendingMusicUrl[requestKey] = onResult
-            ctx?.getGlobalObject()?.getJSFunction("__lx_native__")
-                ?.callVoid(key, "request", payload.toString())
+            callJsNative("request", payload.toString())
         }
         return requestKey
     }
 
-    private fun boot() {
-        host.initQuickJs()
-        val js = QuickJSContext.create()
-        js.setConsole(EngineConsole())
-        ctx = js
+    private suspend fun boot() {
+        val js = QuickJs.create(jsDispatcher)
+        quickJs = js
         registerNatives(js)
+
         val preload = host.readPreloadScript()
-        js.evaluate(preload)
+        js.evaluate<Any?>(preload)
+
         val plugin = host.readPluginScript()
         val header = PluginHeader.parse(plugin)
         CLog.i(TAG, "boot: calling lx_setup, pluginBytes=${plugin.length}")
-        js.getGlobalObject().getJSFunction("lx_setup").callVoid(
-            key,
-            "cymusic_user_api",
-            header.name,
-            header.description,
-            header.version,
-            header.author,
-            header.homepage,
-            plugin,
+
+        // lx_setup 的签名是 (key, id, name, description, version, author, homepage, rawScript)，
+        // 共 8 个参数。第二个 `id` 是插件标识，对标 lx-music-mobile 的脚本 id；
+        // 漏掉它会让后面 6 个参数整体前移一位，currentScriptInfo 全部错位。
+        // 用 JS 包装层传参比逐参数绑定更稳。
+        js.evaluate<Any?>(
+            """
+            globalThis.__cymusic_setup__ = function(p) {
+                lx_setup(p.key, p.id, p.name, p.description, p.version, p.author, p.homepage, p.script);
+            };
+            """.trimIndent()
+        )
+        js.evaluate<Any?>(
+            """
+            __cymusic_setup__({
+                key: ${quote(key)},
+                id: ${quote(PLUGIN_ID)},
+                name: ${quote(header.name)},
+                description: ${quote(header.description)},
+                version: ${quote(header.version)},
+                author: ${quote(header.author)},
+                homepage: ${quote(header.homepage)},
+                script: ${quote(plugin)}
+            });
+            """.trimIndent()
         )
         CLog.i(TAG, "boot: lx_setup returned")
+
         try {
-            js.evaluate(plugin, "lx_music_source_fish.js")
+            js.evaluate<Any?>(plugin, "lx_music_source_fish.js")
             CLog.i(TAG, "boot: plugin evaluated")
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             // 对标在脚本求值异常时回调 __run_error__，让预加载脚本把状态标记为已初始化，
             // 否则后续 request 会一直等待。这里保持一致，并记录真实原因。
             CLog.e(TAG, "boot: plugin evaluate failed", error)
-            runCatching {
-                js.getGlobalObject().getJSFunction("__lx_native__")?.callVoid(key, "__run_error__")
-            }
+            runCatching { callJsNative("__run_error__", "null") }
             finishInit(succeeded = false)
         }
     }
 
-    private fun registerNatives(js: QuickJSContext) {
-        val global = js.getGlobalObject()
-        global.setProperty("__lx_native_call__", JSCallFunction { args ->
-            if (args[0] == key) handleNative(args[1] as String, args[2] as String)
+    /**
+     * 注册六个必需的原生函数。
+     *
+     * 缺任一个，预加载脚本开头的 delete 遍历后会在 lx_setup 阶段抛
+     * `undefined is not a function`，表现为插件永不 init、musicUrl 一直超时。
+     */
+    private fun registerNatives(js: QuickJs) {
+        // quickjs-kt 不自带 console（旧 wrapper 用 `js.setConsole`）。
+        // 预加载脚本结束时必须调 console.log('Preload finished.')，
+        // 缺了它 lx_setup 会抛 ReferenceError，引擎永远 init 不了。
+        js.define("console") {
+            listOf("log", "info", "warn", "error", "debug").forEach { level ->
+                function<Any?>(level) { args ->
+                    val text = args.joinToString(" ") { it?.toString() ?: "null" }.take(300)
+                    when (level) {
+                        "error" -> CLog.e(TAG, "js $level: $text")
+                        "warn" -> CLog.w(TAG, "js $level: $text")
+                        "info" -> CLog.i(TAG, "js $level: $text")
+                        else -> CLog.d(TAG, "js $level: $text")
+                    }
+                    null
+                }
+            }
+        }
+
+        js.function("__lx_native_call__") { args ->
+            if (args.size >= 3 && args[0] == key) {
+                handleNative(args[1] as String, args[2] as String)
+            }
             null
-        })
-        global.setProperty("__lx_native_call__utils_str2b64", JSCallFunction { args ->
+        }
+        js.function("__lx_native_call__utils_str2b64") { args ->
             host.base64Encode(args[0] as String)
-        })
-        global.setProperty("__lx_native_call__utils_b642buf", JSCallFunction { args ->
-            // 对标返回 Java 的有符号 byte（-128..127），不去掉符号位（QuickJS.java 的 utils_b642buf）。
+        }
+        js.function("__lx_native_call__utils_b642buf") { args ->
+            // 对标返回 Java 的有符号 byte（-128..127），不去掉符号位。
             host.base64DecodeToSignedBytes(args[0] as String)
-        })
-        global.setProperty("__lx_native_call__utils_str2md5", JSCallFunction { args ->
-            // 对标先做 URL 解码再求 MD5（crypto/QuickJS.java 的 utils_str2md5）。
+        }
+        js.function("__lx_native_call__utils_str2md5") { args ->
+            // 对标先做 URL 解码再求 MD5。
             val decoded = runCatching { URLDecoder.decode(args[0] as String, "UTF-8") }
                 .getOrDefault(args[0] as String)
             MessageDigest.getInstance("MD5")
                 .digest(decoded.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
-        })
-        global.setProperty("__lx_native_call__utils_aes_encrypt", JSCallFunction { args ->
+        }
+        js.function("__lx_native_call__utils_aes_encrypt") { args ->
             LxCrypto.aesEncrypt(args[0] as String, args[1] as String, args[2] as String, args[3] as String)
-        })
-        global.setProperty("__lx_native_call__utils_rsa_encrypt", JSCallFunction { args ->
+        }
+        js.function("__lx_native_call__utils_rsa_encrypt") { args ->
             LxCrypto.rsaEncrypt(args[0] as String, args[1] as String, args[2] as String)
-        })
-        global.setProperty("__lx_native_call__set_timeout", JSCallFunction { args ->
+        }
+        js.function("__lx_native_call__set_timeout") { args ->
             val id = args[0]
             val delay = (args[1] as Number).toLong()
-            // 延迟执行：把「取消超时标记」排到引擎线程稍后执行。
             val timer = java.util.Timer(true)
             timer.schedule(object : java.util.TimerTask() {
                 override fun run() {
-                    host.runOnEngineThread {
-                        ctx?.getGlobalObject()
-                            ?.getJSFunction("__lx_native__")
-                            ?.callVoid(key, "__set_timeout__", id)
+                    jsScope.launch {
+                        runCatching { callJsNative("__set_timeout__", id.toString()) }
                     }
                 }
             }, delay)
             null
-        })
+        }
     }
+
+    /** 从 Java 侧调用 JS 的 `__lx_native__(key, action, data)`。 */
+    private suspend fun callJsNative(action: String, data: String) {
+        val js = quickJs ?: return
+        js.evaluate<Any?>(
+            """globalThis.__lx_native__?.(${quote(key)}, ${quote(action)}, ${quote(data)});"""
+        )
+    }
+
+    /** JSON 字符串 → JS 字符串字面量。 */
+    private fun quote(value: String): String = JSONObject.quote(value)
 
     private fun handleNative(action: String, data: String) {
         when (action) {
@@ -194,7 +271,6 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         CLog.i(TAG, "musicUrl reply: keyKnown=${pendingMusicUrl.containsKey(requestKey)} status=${payload.opt("status")} shape=${shapeOf(payload)} error=${payload.optString("errorMessage").take(160)}")
         val callback = pendingMusicUrl.remove(requestKey) ?: return
         if (!payload.optBoolean("status")) {
-            // 保留后端给出的失败原因，避免上游只看到 "empty url" 这类笼统信息。
             val reason = payload.optString("errorMessage").takeIf { it.isNotBlank() } ?: "plugin rejected request"
             callback(PlayUrlResult.Failed(reason))
             return
@@ -215,27 +291,28 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         }
 
     private fun postResponse(requestKey: String, response: JSONObject) {
-        host.runOnEngineThread {
-            ctx?.getGlobalObject()?.getJSFunction("__lx_native__")?.callVoid(
-                key,
-                "response",
-                JSONObject().put("requestKey", requestKey).put("error", JSONObject.NULL).put("response", response).toString(),
-            )
+        jsScope.launch {
+            runCatching {
+                callJsNative(
+                    action = "response",
+                    data = JSONObject()
+                        .put("requestKey", requestKey)
+                        .put("error", JSONObject.NULL)
+                        .put("response", response)
+                        .toString(),
+                )
+            }
         }
     }
 
     companion object {
         private const val TAG = "SourceEngine"
+
+        /** 传给 `lx_setup` 的脚本 id，沿用对标（lx-music-mobile）的用户 API 标识。 */
+        private const val PLUGIN_ID = "cymusic_user_api"
         private const val INIT_TIMEOUT_SECONDS = 10L
         private const val READY_PENDING = 0
         private const val READY_OK = 1
         private const val READY_FAILED = -1
-    }
-
-    private inner class EngineConsole : QuickJSContext.Console {
-        override fun log(info: String) = CLog.d(TAG, "js log: ${info.take(300)}")
-        override fun info(info: String) = CLog.i(TAG, "js info: ${info.take(300)}")
-        override fun warn(info: String) = CLog.w(TAG, "js warn: ${info.take(300)}")
-        override fun error(info: String) = CLog.e(TAG, "js error: ${info.take(300)}")
     }
 }
