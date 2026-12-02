@@ -3,25 +3,13 @@ package top.cyixlq.cymusic.source
 /**
  * 音源插件运行时的平台切口。
  *
- * `SourceEngine` 原本直接依赖 Android 的 `QuickJSLoader`、`android.util.Base64`、
- * `HandlerThread` 和 `assets/R.raw`。这些都不属于 JVM 通用能力，因此抽成接口，
- * Android 与桌面各给一份实现。
+ * 只保留两端真正不同、且无法由 `quickjs-kt` 代劳的部分：
+ * - 资源读取：Android 走 assets/R.raw，桌面走 classpath
+ * - Base64：两端编码细节不同（Android 用 android.util.Base64，桌面用 java.util.Base64）
  *
- * 注意：QuickJS 的 wrapper 有两个制品——
- * `wang.harlon.quickjs:wrapper-android`（依赖 Android 的 `QuickJSLoader.init`）
- * 与 `wrapper-java`（纯 JVM）。两者 API 同包名同签名，差异只有初始化方式，
- * 因此这里只抽象「初始化」与「Base64」两件事。
+ * 线程调度与原生库加载已由 `QuickJs.create(dispatcher)` 承担，不再需要平台提供。
  */
 interface SourcePlatform {
-
-    /** 初始化 QuickJS 原生库。Android 需要显式 `QuickJSLoader.init()`，JVM 通常空实现。 */
-    fun initQuickJs()
-
-    /** Base64 编码（无换行）。 */
-    fun base64Encode(text: String): String
-
-    /** Base64 解码，返回 Java 有符号字节的字符串形式（`[1, -2, 3]`）。 */
-    fun base64DecodeToSignedBytes(text: String): String
 
     /** 读取插件预加载脚本（`assets/script/user-api-preload.js`）。 */
     fun readPreloadScript(): String
@@ -29,9 +17,9 @@ interface SourcePlatform {
     /** 读取音源插件源码（`res/raw/lx_music_source_fish.js`）。 */
     fun readPluginScript(): String
 
-    /** 在插件线程上执行 [block]。 */
-    fun runOnEngineThread(block: () -> Unit): Boolean
+    /** Base64 编码（无换行）。 */
+    fun base64Encode(text: String): String
 
-    /** 停止插件线程。 */
-    fun shutdownEngineThread()
+    /** Base64 解码，返回 Java 有符号字节的字符串形式（`[1, -2, 3]`）。 */
+    fun base64DecodeToSignedBytes(text: String): String
 }
