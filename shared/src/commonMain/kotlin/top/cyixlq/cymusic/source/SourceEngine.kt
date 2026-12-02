@@ -30,9 +30,9 @@ import java.util.concurrent.TimeUnit
  *
  * 因为 `evaluate` 是 suspend，而调用方（`MusicPlayerService` / `DownloadWorker`）
  * 是阻塞式，所以内部起一个专用的单线程 `jsExecutor` 承载全部 JS 操作：
- * 异步路径直接 `jsScope.launch`，阻塞式入口（`start()` / `resolve()`）则用
- * `CountDownLatch` / `Future.get(超时)` 在调用线程上做**有界等待**，保持对外接口不变。
- * 任何等待都有上限，绝不会无限期阻塞调用方。
+ * 异步路径直接 `jsScope.launch`；阻塞式入口（`start()` / `resolve()`）用
+ * `CountDownLatch.await(超时)` 在调用线程上做**有界等待**，`shutdown()` 则用
+ * `Future.get(超时)` 等 close 完成。任何等待都有上限，绝不会无限期阻塞调用方。
  */
 class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
 
@@ -76,11 +76,14 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
     private var quickJs: QuickJs? = null
 
     /**
-     * `QuickJs.close()` 是否已真正执行。
+     * `QuickJs.close()` 是否已**成功**执行（而不是「尝试过」）。
      *
      * 仅供测试观测：`close()` 是释放 QuickJS native runtime/context 的唯一入口，
      * 一旦被 `shutdownNow()` 从队列里丢弃就再也补不回来（无 finalizer），
      * 所以这条必须有测试守着。生产逻辑不读它。
+     *
+     * 注意：`quickJs` 本来就是 null（引擎从未启动成功）时不置位 —— 那种情况
+     * 没有 native 资源可释放。
      */
     @Volatile
     internal var nativeClosed: Boolean = false
@@ -133,9 +136,13 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         jsScope.cancel()
 
         val close = Runnable {
-            runCatching { quickJs?.close() }
+            val js = quickJs
             quickJs = null
-            nativeClosed = true
+            if (js != null) {
+                runCatching { js.close() }
+                    .onSuccess { nativeClosed = true }
+                    .onFailure { CLog.w(TAG, "shutdown: QuickJs.close() failed", it) }
+            }
         }
 
         if (jsThreadMarker.get() == true) {
@@ -152,9 +159,12 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         // 调用方在别的线程：最多等 SHUTDOWN_TIMEOUT_SECONDS，绝不无限期阻塞。
         val pending = runCatching { jsExecutor.submit(close) }.getOrNull()
         if (pending == null) {
-            // submit 被拒绝 = 线程已终止，此时队列里不可能还有 close 可丢。
-            CLog.w(TAG, "shutdown: js thread already terminated, skipping close")
-            jsExecutor.shutdownNow()
+            // 被拒绝说明执行器状态 >= SHUTDOWN（RejectedExecutionException），
+            // 但线程可能仍在运行、队列可能非空 —— 例如前一次 shutdown() 超时返回时，
+            // 那条 close 还排在队列里。此时若 shutdownNow() 会把它 drain 掉造成泄漏，
+            // 所以这里同样只能温和 shutdown()（状态已是 SHUTDOWN 时是 no-op）。
+            CLog.w(TAG, "shutdown: js executor already shutdown, close not enqueued")
+            jsExecutor.shutdown()
             return
         }
         runCatching { pending.get(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
