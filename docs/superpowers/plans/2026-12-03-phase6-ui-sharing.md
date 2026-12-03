@@ -538,16 +538,37 @@ git commit -m "feat(desktop): 接入共享 AppNav，桌面端拥有完整 UI"
 首页、搜索、歌单列表/详情、榜单列表/详情、我的、自建歌单详情、加入歌单、歌曲筛选、
 关于、批量多选、批量换源、评论、换源、桌面歌词设置（待）。
 
-### 仍留 app 的（需要平台服务缝隙）
+### 第二批：平台服务缝隙（已完成）
 
-- `PlayerScreen`：Activity/沉浸模式、Configuration、Bitmap 调色板
-- `SettingsScreen` / `SettingsViewModel`：Context 缓存清理
-- `DownloadQualitySheet` / `DownloadTaskList`：DownloadScheduler
-- `LocalMusicScreen` / `LocalMusicViewModel`：运行时权限、LocalMusicRepository、DownloadFileRemover
-- `DesktopLyricSettingsScreen`：AppContainer.desktopLyric、跳转悬浮窗权限
+用 `ServicePlatforms.kt` 里的四个接口把剩余 6 个文件全部迁完：
 
-下一步：抽一层 `PlatformServices`（沉浸模式、调色板、权限请求、缓存清理、
-下载调度、本地音乐库），再迁这 6 个文件。
+| 接口 | 覆盖的能力 | 迁掉的界面 |
+|---|---|---|
+| `PlayerPlatform` | 横屏判定、沉浸式系统栏、封面解码取色 | `PlayerScreen` |
+| `SettingsPlatform` | 缓存额度/淘汰、悬浮窗与预览、悬浮窗权限 | `SettingsScreen`、`DesktopLyricSettingsScreen` |
+| `DownloadPlatform` | 按音质入队、重试、任务存活、删文件 | `DownloadQualitySheet`、`DownloadTaskList` |
+| `LocalMusicPlatform` | 运行时权限、媒体库扫描、删本地文件 | `LocalMusicScreen` |
+
+取色里的数学部分（WCAG 对比度、压暗、可读色）下沉 shared，
+替掉 Android 专有的 `ColorUtils`；两端共用同一套颜色行为。
+
+### backdrop 升级到 2.0.2（用户提供线索）
+
+2.0.2 发布了 jvm（桌面）变体，液态玻璃可以进 commonMain。原先为它而设的
+两层 seam 因此全部拆除：
+
+- `PlayerScaffoldHost` / `LocalPlayerScaffoldHost` / `AndroidPlayerScaffoldHost`
+- `MiniPlayerScaffoldHost` / `LocalMiniPlayerScaffoldHost` / `AndroidMiniPlayerScaffoldHost`
+- `PlayerCard` 迁入 shared，两端跑同一份玻璃实现
+- `Build.VERSION.SDK_INT` 判断删除：2.x 的 blur/lens 内部按平台能力自行降级
+
+`backdrop` 依赖从 `:app` 移到 `:shared` commonMain。
+
+### 最终状态
+
+- `shared/ui`：76 文件 / 12720 行
+- `app/ui`：6 文件 / 332 行，全部是平台实现（`platform/Android*Platform.kt`
+  + `AndroidSongActionHost`）
 
 ### 验证方式
 
