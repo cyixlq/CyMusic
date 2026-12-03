@@ -20,7 +20,10 @@ import kotlinx.coroutines.cancel
 import top.cyixlq.cymusic.data.AppDependencies
 import top.cyixlq.cymusic.data.LocalAppDependencies
 import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackHost
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import top.cyixlq.cymusic.desktop.ui.DesktopLyricWindow
+import top.cyixlq.cymusic.desktop.ui.handleFullscreenKey
 import top.cyixlq.cymusic.desktop.ui.DesktopTray
 import top.cyixlq.cymusic.desktop.ui.MediaKeyHandler
 import top.cyixlq.cymusic.desktop.ui.WindowStateStore
@@ -61,7 +64,10 @@ fun main() {
             title = "Cy 音乐助手",
             // 尺寸/位置/最大化由偏好记忆，重启后回到上次的样子。
             state = windowState,
-
+            // F11 切全屏、Esc 退出。用 preview 阶段：不管焦点在哪个子组件上都响应。
+            onPreviewKeyEvent = { event ->
+                handleFullscreenKey(windowState, event.key, event.type)
+            },
         ) {
             // 内容作用域是 @Composable，可以直接挂副作用与界面。
             WindowStateStore.persist(windowState)
@@ -136,7 +142,10 @@ private fun installDesktopWiring() {
 private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies) {
     val playbackUi = remember(host) { DesktopPlaybackUi(host) }
 
-    MaterialTheme {
+    // 必须用 DesktopTheme 而不是裸 MaterialTheme：
+    // 后者是 Material3 的默认配色，与我们这份紫/粉体系不一致；
+    // 而且阶段 7 接 AppNav 时漏掉了这一步，导致界面颜色全变。
+    DesktopTheme {
         CompositionLocalProvider(
             LocalStringTable provides ComposeResourcesStringTable,
             LocalIconTable provides ComposeResourcesIconTable,
