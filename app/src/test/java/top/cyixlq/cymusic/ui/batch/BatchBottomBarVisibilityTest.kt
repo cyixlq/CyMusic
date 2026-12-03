@@ -1,6 +1,7 @@
 package top.cyixlq.cymusic.ui.batch
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
@@ -17,6 +18,8 @@ import org.robolectric.annotation.Config
 import top.cyixlq.cymusic.ChannelConfig
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.ui.AppCapabilities
+import top.cyixlq.cymusic.ui.LocalCapabilities
 
 /**
  * 批量操作底部条的按钮显隐。
@@ -60,8 +63,16 @@ class BatchBottomBarVisibilityTest {
         openBatchSongs(listOf(localSong("1"), localSong("2")), localLibrary = localLibrary)
         composeTestRule.setContent {
             MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    BatchSongsScreen(removeFromPlaylistId = null, onBack = {})
+                // 必须显式 provide 渠道能力：BatchSongsScreen 读 LocalCapabilities，
+                // 缺省值 downloadsEnabled=true 是 Pro 的行为，Std 变体下会误判。
+                CompositionLocalProvider(
+                    LocalCapabilities provides AppCapabilities(
+                        downloadsEnabled = ChannelConfig.downloadsEnabled,
+                    ),
+                ) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        BatchSongsScreen(removeFromPlaylistId = null, onBack = {})
+                    }
                 }
             }
         }
@@ -72,8 +83,14 @@ class BatchBottomBarVisibilityTest {
         openBatchSongs(listOf(onlineSong("1"), onlineSong("2")), removeFromPlaylistId = 7L)
         composeTestRule.setContent {
             MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    BatchSongsScreen(removeFromPlaylistId = 7L, onBack = {})
+                CompositionLocalProvider(
+                    LocalCapabilities provides AppCapabilities(
+                        downloadsEnabled = ChannelConfig.downloadsEnabled,
+                    ),
+                ) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        BatchSongsScreen(removeFromPlaylistId = 7L, onBack = {})
+                    }
                 }
             }
         }

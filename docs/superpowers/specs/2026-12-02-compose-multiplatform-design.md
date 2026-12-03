@@ -62,9 +62,15 @@
 
 ### 2.4 已知缺口
 
-1. **UI 复用仅 7/14**：剩余 widget 依赖 `PlaybackRepository`、`ChannelConfig`、`coil3`、`LocalConfiguration`
-2. **桌面播放未接通**：`VlcPlayerEngine` 已实现并验证能加载 libVLC，但 `PlaybackRepository` 仍直接操作 `MediaController`
-3. **桌面插件运行时未接通**：`DesktopSourcePlatform` 已实现，但 `wrapper-java` 缺原生库
+**本节记录的是基线 d24bcec 时的状态，三条均已在阶段 4–7 关闭**（保留原文以便对照）：
+
+| 原缺口 | 现状 | 关闭于 |
+|---|---|---|
+| UI 复用仅 7/14 | `:app` 的 `ui/` 只剩 5 个平台适配文件（`AndroidSongActionHost` + 4 个 `*Platform`），`ui/widget` 目录已不存在；共享层 `ui/` 有 76 个文件 | 阶段 6 |
+| 桌面播放未接通 | `MediaController` 在 `desktop/` 已零引用；`VlcPlayerEngine` 经 `DesktopPlaybackHost` 接入 | 阶段 5 |
+| 桌面插件运行时未接通 | `desktop` 直接用 `quickjs-kt`（自带 Windows/macOS/Linux 原生库），`SourceEngine` 在 `DesktopPlaybackHost` / `DesktopDownloader` 里真实运行 | 阶段 4 |
+
+**当前仍存在的缺口**：见 §5 阶段 6.5 的「未做」与「已知结构问题」两节。
 
 ## 3. 关键技术决策
 
@@ -206,13 +212,23 @@ annotation class FormFactorPreviews
 
 按「每阶段结束 Android 可构建可运行」推进。
 
-### 已完成（阶段 1–3，基线 d24bcec）
+### 已完成（阶段 1–8）
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 1 | 建 `:shared`（KMP 双目标），数据层 63 文件下沉 | ✅ |
 | 2 | 版本基线上调至 CMP 可用，7 个 widget 共享，主题 expect/actual | ✅ |
 | 3 | `PlayerEngine` 接口 + 两端适配，`SourcePlatform` 切口，libVLC 随包 | ✅ |
+| 4 | 统一 JS 引擎（quickjs-kt），弃用 `wang.harlon.quickjs` | ✅ |
+| 5 | 桌面播放接通（VLCJ），`PlaybackRepository` 拆为共享队列 + 两端适配 | ✅ |
+| 6 | UI 全面共享：导航层 + 17 个 Screen + 剩余 widget | ✅ |
+| 6.5 | 导航层自适应（Material3 Adaptive） | ✅ |
+| 6.8 | 依赖清理 | ✅ |
+| 7 | Room → KMP，8 个 Migration 迁 `SQLiteConnection` | ✅ |
+| 8 | 桌面 UX 打磨（托盘 / 媒体键 / 歌词 / 下载 / 全屏）；任务栏进度暂缓 | ✅ |
+
+**各阶段详情与踩坑见下方对应小节。** 阶段 4–6 的「范围 / 验收」保留为原始计划，
+其完成情况在各小节末尾补记。
 
 ### 待执行
 
@@ -239,6 +255,17 @@ shared/.../UserApiPreload.js 相关        native 函数注册方式改写
 
 **风险**：`quickjs-kt` 的 native 函数注册 API 与 `wrapper-android` 不同，六个必需原生函数（`utils_str2b64` 等）需要按新 API 重注册。
 
+**完成情况（2026-12-03）**
+
+- `SourceEngine` 全面改用 `quickjs-kt`；`wang.harlon.quickjs` 两个制品已从 toml 与所有 build 文件移除
+- 六个原生函数用 `define` DSL 重新注册；`console` 也由 `SourceEngine.registerNatives` 补上
+- `SourcePlatform` 精简为「读插件源码 + 读预加载脚本」单一职责
+- 桌面端 `SourceEngine` 真实运行（`DesktopPlaybackHost` / `DesktopDownloader`）
+
+**踩坑（详见 §5 阶段 8 的踩坑记录与项目 `AGENTS.md`）**：JS 函数对象不能转 Kotlin 类型、
+必须先把函数挂到 `globalThis`；`evaluate` 是 suspend 而调用方是阻塞式，`SourceEngine`
+内部用专用单线程调度器 + `CountDownLatch` 有界等待，**不能改回 `runBlocking(jsDispatcher)`**（会死锁）。
+
 ### 阶段 5：桌面播放接通
 
 **范围**
@@ -259,6 +286,24 @@ app/utils/PlaybackRepository.kt     941 行，主力改造
 - Android 播放行为零回归（399 测试 + 真机）
 
 **风险**：`PlaybackRepository` 有快照持久化、音质降级、歌词加载等业务逻辑，需逐段剥离并测试。
+
+**完成情况（2026-12-03）**
+
+实际落点与计划略有不同——没有拆出 `PlaybackQueue` 纯逻辑类，而是用了更贴合现有代码的形态：
+
+| 共享层 | 内容 |
+|---|---|
+| `shared/playback/PlayerEngine.kt` | 播放内核接口 |
+| `shared/playback/PlaybackCoordinator.kt` | 队列编排 |
+| `shared/playback/PlaybackSnapshot.kt` | 队列快照（键 `playback_snapshot_v2`） |
+| `shared/playback/PlayerEngineHolder.kt` | 内核持有 |
+| `shared/playback/LocalLyricReader.kt` | 本地歌词读取切口 |
+
+两端适配：`app/playback/{MediaPlayerEngine, AndroidPlaybackHost, AndroidPlaybackUi}`、
+`desktop/playback/{VlcPlayerEngine, DesktopPlaybackHost, DesktopPlaybackUi, VlcRuntime}`。
+`MediaController` 在 `desktop/` 已零引用。
+
+**验收**：桌面点歌能出声（真实 CDN 流，五平台 `musicUrl` 均可解析）；Android 播放零回归。
 
 ### 阶段 6：UI 全面共享（含 Screen 与导航层）
 
@@ -318,6 +363,22 @@ fun interface SystemSettingsLauncher {
 **验收**
 - 桌面端完整可用：浏览 → 搜索 → 歌单详情 → 播放 → 歌词 → 队列 → 设置
 - Android UI 零回归（Roborazzi 基线通过，423 测试全绿）
+
+**完成情况（2026-12-03）**
+
+三层全部完成。`:app` 的 `ui/` 目录现在只剩 5 个平台适配文件：
+
+```
+app/ui/AndroidSongActionHost.kt
+app/ui/platform/{AndroidDownloadPlatform, AndroidLocalMusicPlatform,
+                 AndroidPlayerPlatform, AndroidSettingsPlatform}.kt
+```
+
+`app/ui/widget` 目录已不存在；共享层 `shared/ui/` 有 76 个文件，包含全部 17 个 Screen/Page
+与所有 widget。四个平台切口按计划落地（本地音乐权限、沉浸式模式、封面取色、系统设置跳转）。
+
+**验收**：桌面端完整可用（浏览 → 搜索 → 歌单详情 → 播放 → 歌词 → 队列 → 设置）；
+Android Roborazzi 基线通过、423 测试全绿。
 
 ### 阶段 6.5：导航层自适应（SceneStrategy 改造）
 
@@ -527,17 +588,39 @@ rail 落在**列表窗格内部**，详情窗格没有导航。桌面截图可�
 
 | 层级 | 手段 | 覆盖 |
 |---|---|---|
-| 共享层单测 | `:shared` commonTest（120 个已有） | 平台接口、Repository、队列逻辑 |
-| Android 回归 | `:app` Robolectric（399 个） | UI 行为、截图基线 |
+| 共享层单测 | `:shared` desktopTest（**208 个**，2026-12-04 实测） | 平台接口、Repository、队列逻辑 |
+| Android 回归 | `:app` Robolectric（**423 个**，2026-12-04 实测） | UI 行为、截图基线 |
 | 桌面单测 | `:desktop` desktopTest | VLC 引擎、插件运行时 |
 | 端到端 | 实网冒烟（`KW_LIVE_SMOKE=1`） | 五平台真实接口 |
 
 **每个阶段的完成定义（DoD）**：
 1. 三端编译通过
-2. Android 399 测试全绿
+2. Android 423 测试全绿
 3. `:shared` 测试全绿
 4. Release APK 打包成功
 5. 桌面窗口能启动
+
+### 已修复问题（2026-12-04）
+
+**`BatchBottomBarVisibilityTest.onlinePlaylistDownloadFollowsChannel` 在 `std` 变体下失败**
+
+```
+java.lang.AssertionError: Pro 应保留下载入口，Std 应隐藏
+expected:<0> but was:<1>
+```
+
+- 测试断言 `ChannelConfig.downloadsEnabled` 为 false 时「下载」按钮应为 0 个，实际 1 个
+- **已在干净 HEAD（1839814）的独立 worktree 上复现**，与阶段 6.5 的自适应改动无关
+- 根因：`BatchSongsScreen` 读 `LocalCapabilities.current.downloadsEnabled`，
+  而测试的 `setContent` 没有 provide `LocalCapabilities`，于是用了默认值
+  `AppCapabilities(downloadsEnabled = true)` —— 默认值恰好是 Pro 的行为
+- **已修复**：测试的两处 `setContent` 都包一层
+  `CompositionLocalProvider(LocalCapabilities provides AppCapabilities(downloadsEnabled = ChannelConfig.downloadsEnabled))`
+- 修复后 `testStdDebugUnitTest` 与 `testProDebugUnitTest` 均全绿（各 423 个）
+- 这不是产品缺陷：真机上 `AndroidApp` 会 provide 正确的 `ChannelConfig.downloadsEnabled`
+
+**教训**：共享组件读 `CompositionLocal` 时，测试必须显式 provide 真实值——
+缺省值是为「预览/兜底」设计的，不能代表任何渠道的行为。
 
 ## 7. 风险登记
 
@@ -553,6 +636,8 @@ rail 落在**列表窗格内部**，详情窗格没有导航。桌面截图可�
 
 ## 8. 待确认事项
 
-1. **macOS 验证方式**：本机是 Windows，macOS 只能靠 CI 或用户实机验证
-2. **`quickjs-kt` 是否接受 alpha 依赖**：若不可接受，回退 GraalJS（已验证可用，体积 40MB）
-3. **UI 三档断点的具体数值**：600/1000dp 是初值，需真机/真窗口调优
+1. **macOS 验证方式**：本机是 Windows，macOS 只能靠 CI 或用户实机验证 —— **仍未解决**
+2. ~~**`quickjs-kt` 是否接受 alpha 依赖**~~ —— **已解决**：现用 `1.0.19`（非 alpha），
+   `AGENTS.md` 已把版本与六个原生函数要求写死，无需回退 GraalJS
+3. ~~**UI 三档断点的具体数值**~~ —— **已解决**：不自写断点，交给
+   `NavigationSuiteScaffold` 与 `ListDetailSceneStrategy` 依据窗口宽度自动判断（见阶段 6.5）
