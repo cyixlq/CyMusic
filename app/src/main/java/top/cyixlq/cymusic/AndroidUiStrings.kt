@@ -194,6 +194,39 @@ object AndroidStringTable : StringTable {
         "quality_128k" -> R.string.quality_128k
         "quality_320k" -> R.string.quality_320k
         "quality_flac" -> R.string.quality_flac
+        "batch_quality_preferred" -> R.string.batch_quality_preferred
+        "cache_cleared" -> R.string.cache_cleared
+        "cache_limit_custom" -> R.string.cache_limit_custom
+        "cache_limit_gb1" -> R.string.cache_limit_gb1
+        "cache_limit_gb2" -> R.string.cache_limit_gb2
+        "cache_limit_gb4" -> R.string.cache_limit_gb4
+        "cache_limit_gb8" -> R.string.cache_limit_gb8
+        "cache_limit_mb500" -> R.string.cache_limit_mb500
+        "cache_limit_off" -> R.string.cache_limit_off
+        "clear_cache_confirm" -> R.string.clear_cache_confirm
+        "desktop_lyric_blue" -> R.string.desktop_lyric_blue
+        "desktop_lyric_color" -> R.string.desktop_lyric_color
+        "desktop_lyric_font_size" -> R.string.desktop_lyric_font_size
+        "desktop_lyric_green" -> R.string.desktop_lyric_green
+        "desktop_lyric_need_permission" -> R.string.desktop_lyric_need_permission
+        "desktop_lyric_position_x" -> R.string.desktop_lyric_position_x
+        "desktop_lyric_position_y" -> R.string.desktop_lyric_position_y
+        "desktop_lyric_red" -> R.string.desktop_lyric_red
+        "desktop_lyric_width" -> R.string.desktop_lyric_width
+        "setting_auto_cache" -> R.string.setting_auto_cache
+        "setting_cache_limit" -> R.string.setting_cache_limit
+        "setting_clear_cache" -> R.string.setting_clear_cache
+        "setting_default_quality" -> R.string.setting_default_quality
+        "setting_desktop_lyric" -> R.string.setting_desktop_lyric
+        "setting_desktop_lyric_off" -> R.string.setting_desktop_lyric_off
+        "setting_desktop_lyric_on" -> R.string.setting_desktop_lyric_on
+        "setting_group_about" -> R.string.setting_group_about
+        "setting_group_display" -> R.string.setting_group_display
+        "setting_group_playback" -> R.string.setting_group_playback
+        "setting_group_source" -> R.string.setting_group_source
+        "setting_source_platform" -> R.string.setting_source_platform
+        "value_percent" -> R.string.value_percent
+        "value_sp" -> R.string.value_sp
         else -> error("未映射的字符串: $name")
     }
 }

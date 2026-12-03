@@ -55,10 +55,12 @@ import top.cyixlq.cymusic.ui.LocalDownloadEnqueuer
 import top.cyixlq.cymusic.ui.AndroidSongActionHost
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
 import top.cyixlq.cymusic.ui.LocalPlayerPlatform
+import top.cyixlq.cymusic.ui.LocalSettingsPlatform
 import top.cyixlq.cymusic.ui.LocalSongActionHost
 import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.ui.Toaster
 import top.cyixlq.cymusic.ui.platform.AndroidPlayerPlatform
+import top.cyixlq.cymusic.ui.platform.AndroidSettingsPlatform
 import top.cyixlq.cymusic.ui.widget.AndroidMiniPlayerScaffoldHost
 import top.cyixlq.cymusic.ui.widget.AndroidPlayerScaffoldHost
 import top.cyixlq.cymusic.ui.widget.LocalMiniPlayerScaffoldHost
@@ -70,6 +72,9 @@ fun AppNav(hooks: AppNavPlatformHooks) {
     val backStack = rememberNavBackStack(Route.Home)
     LocalNavController.set(backStack)
     val context = LocalContext.current
+    val settingsPlatform = remember(context.applicationContext) {
+        AndroidSettingsPlatform(context.applicationContext)
+    }
     CyMusicTheme {
         CompositionLocalProvider(
             LocalStringTable provides AndroidStringTable,
@@ -99,6 +104,7 @@ fun AppNav(hooks: AppNavPlatformHooks) {
             LocalMiniPlayerScaffoldHost provides AndroidMiniPlayerScaffoldHost,
             LocalSongActionHost provides AndroidSongActionHost,
             LocalPlayerPlatform provides AndroidPlayerPlatform,
+            LocalSettingsPlatform provides settingsPlatform,
             LocalDownloadEnqueuer provides DownloadEnqueuer { songs ->
                 enqueueBatchDownload(context, songs)
             },

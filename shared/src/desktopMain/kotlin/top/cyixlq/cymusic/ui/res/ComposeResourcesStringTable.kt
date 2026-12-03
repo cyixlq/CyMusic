@@ -187,6 +187,39 @@ import cymusic.shared.generated.resources.download_status_running
 import cymusic.shared.generated.resources.quality_128k
 import cymusic.shared.generated.resources.quality_320k
 import cymusic.shared.generated.resources.quality_flac
+import cymusic.shared.generated.resources.batch_quality_preferred
+import cymusic.shared.generated.resources.cache_cleared
+import cymusic.shared.generated.resources.cache_limit_custom
+import cymusic.shared.generated.resources.cache_limit_gb1
+import cymusic.shared.generated.resources.cache_limit_gb2
+import cymusic.shared.generated.resources.cache_limit_gb4
+import cymusic.shared.generated.resources.cache_limit_gb8
+import cymusic.shared.generated.resources.cache_limit_mb500
+import cymusic.shared.generated.resources.cache_limit_off
+import cymusic.shared.generated.resources.clear_cache_confirm
+import cymusic.shared.generated.resources.desktop_lyric_blue
+import cymusic.shared.generated.resources.desktop_lyric_color
+import cymusic.shared.generated.resources.desktop_lyric_font_size
+import cymusic.shared.generated.resources.desktop_lyric_green
+import cymusic.shared.generated.resources.desktop_lyric_need_permission
+import cymusic.shared.generated.resources.desktop_lyric_position_x
+import cymusic.shared.generated.resources.desktop_lyric_position_y
+import cymusic.shared.generated.resources.desktop_lyric_red
+import cymusic.shared.generated.resources.desktop_lyric_width
+import cymusic.shared.generated.resources.setting_auto_cache
+import cymusic.shared.generated.resources.setting_cache_limit
+import cymusic.shared.generated.resources.setting_clear_cache
+import cymusic.shared.generated.resources.setting_default_quality
+import cymusic.shared.generated.resources.setting_desktop_lyric
+import cymusic.shared.generated.resources.setting_desktop_lyric_off
+import cymusic.shared.generated.resources.setting_desktop_lyric_on
+import cymusic.shared.generated.resources.setting_group_about
+import cymusic.shared.generated.resources.setting_group_display
+import cymusic.shared.generated.resources.setting_group_playback
+import cymusic.shared.generated.resources.setting_group_source
+import cymusic.shared.generated.resources.setting_source_platform
+import cymusic.shared.generated.resources.value_percent
+import cymusic.shared.generated.resources.value_sp
 import cymusic.shared.generated.resources.about_audio
 import cymusic.shared.generated.resources.about_copyright_title
 import cymusic.shared.generated.resources.about_copyright
@@ -390,6 +423,39 @@ object ComposeResourcesStringTable : StringTable {
         "quality_128k" -> Res.string.quality_128k
         "quality_320k" -> Res.string.quality_320k
         "quality_flac" -> Res.string.quality_flac
+        "batch_quality_preferred" -> Res.string.batch_quality_preferred
+        "cache_cleared" -> Res.string.cache_cleared
+        "cache_limit_custom" -> Res.string.cache_limit_custom
+        "cache_limit_gb1" -> Res.string.cache_limit_gb1
+        "cache_limit_gb2" -> Res.string.cache_limit_gb2
+        "cache_limit_gb4" -> Res.string.cache_limit_gb4
+        "cache_limit_gb8" -> Res.string.cache_limit_gb8
+        "cache_limit_mb500" -> Res.string.cache_limit_mb500
+        "cache_limit_off" -> Res.string.cache_limit_off
+        "clear_cache_confirm" -> Res.string.clear_cache_confirm
+        "desktop_lyric_blue" -> Res.string.desktop_lyric_blue
+        "desktop_lyric_color" -> Res.string.desktop_lyric_color
+        "desktop_lyric_font_size" -> Res.string.desktop_lyric_font_size
+        "desktop_lyric_green" -> Res.string.desktop_lyric_green
+        "desktop_lyric_need_permission" -> Res.string.desktop_lyric_need_permission
+        "desktop_lyric_position_x" -> Res.string.desktop_lyric_position_x
+        "desktop_lyric_position_y" -> Res.string.desktop_lyric_position_y
+        "desktop_lyric_red" -> Res.string.desktop_lyric_red
+        "desktop_lyric_width" -> Res.string.desktop_lyric_width
+        "setting_auto_cache" -> Res.string.setting_auto_cache
+        "setting_cache_limit" -> Res.string.setting_cache_limit
+        "setting_clear_cache" -> Res.string.setting_clear_cache
+        "setting_default_quality" -> Res.string.setting_default_quality
+        "setting_desktop_lyric" -> Res.string.setting_desktop_lyric
+        "setting_desktop_lyric_off" -> Res.string.setting_desktop_lyric_off
+        "setting_desktop_lyric_on" -> Res.string.setting_desktop_lyric_on
+        "setting_group_about" -> Res.string.setting_group_about
+        "setting_group_display" -> Res.string.setting_group_display
+        "setting_group_playback" -> Res.string.setting_group_playback
+        "setting_group_source" -> Res.string.setting_group_source
+        "setting_source_platform" -> Res.string.setting_source_platform
+        "value_percent" -> Res.string.value_percent
+        "value_sp" -> Res.string.value_sp
         else -> error("未映射的字符串: $name")
     }
 }

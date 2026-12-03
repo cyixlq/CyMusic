@@ -2,6 +2,7 @@ package top.cyixlq.cymusic.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 
 /**
  * 下载调度：`DownloadQualitySheet` / `DownloadTaskList` / 批量下载都经由它入队。
@@ -19,38 +20,85 @@ interface DownloadPlatform {
 val LocalDownloadPlatform = staticCompositionLocalOf<DownloadPlatform?> { null }
 
 /**
- * 设置页的平台能力：缓存统计与清理、桌面歌词悬浮窗权限。
+ * 设置页的平台能力：缓存额度、桌面歌词悬浮窗。
  *
- * 这三件事都依赖文件系统 / 窗口管理器，不属于共享层能表达的数据依赖。
+ * 全部依赖文件系统 / 窗口管理器，共享层只能声明「要做什么」，不能自己实现。
+ * [applyCacheLimit] 之所以放在这里：调低上限要立刻淘汰，而淘汰器属于 Media3 的
+ * 缓存实例——那是 Android 侧的对象。
  */
 interface SettingsPlatform {
+    /** 自动缓存是否开启。 */
+    fun cacheEnabled(): Boolean
+    fun setCacheEnabled(enabled: Boolean)
+
     /** 当前自动缓存占用的字节数。 */
     suspend fun cacheSizeBytes(): Long
 
     /** 清空自动缓存（下载文件不受影响）。 */
     suspend fun clearCache()
 
-    /** 是否已获得悬浮窗权限。 */
+    /** 把上限应用到缓存实例，立即触发淘汰。 */
+    fun applyCacheLimit(bytes: Long)
+
+    /** 悬浮窗权限是否已授予。 */
     fun hasOverlayPermission(): Boolean
 
-    /** 跳转到悬浮窗权限设置。 */
+    /** 跳转到悬浮窗权限设置页。 */
     fun requestOverlayPermission()
+
+    /** 启动 / 停止桌面歌词悬浮窗；启动失败返回 false。 */
+    fun setDesktopLyricEnabled(enabled: Boolean): Boolean
+
+    /** 把外观改动即时应用到悬浮窗。 */
+    fun applyLyricStyle(style: DesktopLyricStyle)
+
+    /** 进入二级页时让悬浮窗显示预览（仅当歌词已开启）。 */
+    fun enterLyricPreview(style: DesktopLyricStyle)
+
+    /** 离开二级页时关掉预览。 */
+    fun exitLyricPreview()
+
+    /** 拖动滑块时短暂亮起背景，用于看颜色效果。 */
+    fun flashLyricPreviewBackground()
+
+    /** 跳转到悬浮窗权限设置页（拒绝授权时引导用户去开）。 */
+    fun openOverlayPermissionSettings()
 }
 
 val LocalSettingsPlatform = staticCompositionLocalOf<SettingsPlatform?> { null }
 
 /**
- * 本地音乐：媒体库扫描、运行时权限、本地文件删除。
+ * 空实现：预览与测试用。缓存恒为 0、权限恒无、悬浮窗启动恒失败。
+ *
+ * 悬浮窗返回 false 是有意的——它让「开启失败就回滚开关」这条分支在测试里
+ * 可复现，而不是假装成功。
  */
+object NoopSettingsPlatform : SettingsPlatform {
+    override fun cacheEnabled(): Boolean = true
+    override fun setCacheEnabled(enabled: Boolean) = Unit
+    override suspend fun cacheSizeBytes(): Long = 0L
+    override suspend fun clearCache() = Unit
+    override fun applyCacheLimit(bytes: Long) = Unit
+    override fun hasOverlayPermission(): Boolean = false
+    override fun requestOverlayPermission() = Unit
+    override fun setDesktopLyricEnabled(enabled: Boolean): Boolean = false
+    override fun applyLyricStyle(style: DesktopLyricStyle) = Unit
+    override fun enterLyricPreview(style: DesktopLyricStyle) = Unit
+    override fun exitLyricPreview() = Unit
+    override fun flashLyricPreviewBackground() = Unit
+    override fun openOverlayPermissionSettings() = Unit
+}
+
+/** 本地音乐：媒体库扫描、运行时权限、本地文件删除。 */
 interface LocalMusicPlatform {
     /** 是否已获得读取音频文件的权限。 */
     fun hasReadPermission(): Boolean
 
-    /** 请求权限；结果通过 [onResult] 回调。 */
+    /** 请求权限；返回一个「发起请求」的 lambda。 */
     @Composable
     fun rememberPermissionRequester(): (onResult: (Boolean) -> Unit) -> Unit
 
-    /** 扫描媒体库并把结果写入本地库。 */
+    /** 扫描媒体库并写入本地库。 */
     suspend fun scanInto(store: top.cyixlq.cymusic.data.LocalMusicStoreApi)
 
     /** 删除设备上的本地音频文件。 */

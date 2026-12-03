@@ -27,20 +27,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.math.roundToInt
-import top.cyixlq.cymusic.R
-import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
-import top.cyixlq.cymusic.utils.getString
-import top.cyixlq.cymusic.utils.toastShort
-import androidx.core.net.toUri
+import top.cyixlq.cymusic.ui.LocalToaster
+import top.cyixlq.cymusic.ui.LocalSettingsPlatform
+import top.cyixlq.cymusic.ui.NoopSettingsPlatform
+import top.cyixlq.cymusic.ui.appViewModel
+import top.cyixlq.cymusic.ui.res.uiString
 
 /** 状态栏歌词二级设置：开关、宽度、字号、位置与颜色（RGB 自由配色）。 */
 @Composable
@@ -48,29 +45,28 @@ fun DesktopLyricSettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val appContext = context.applicationContext
-    val viewModel: SettingsViewModel = viewModel {
-        SettingsViewModel(appContext, AppContainer.desktopLyric(appContext))
+    val platform = LocalSettingsPlatform.current
+    val toaster = LocalToaster.current
+    val viewModel: SettingsViewModel = appViewModel {
+        SettingsViewModel(platform ?: NoopSettingsPlatform)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val style = state.lyricStyle
 
     // 进入设置页只同步一次外观；背景不常驻，拖动滑块时才短暂亮起。
-    val lyricCoordinator = remember { AppContainer.desktopLyric(appContext) }
     DisposableEffect(state.desktopLyric) {
-        if (state.desktopLyric) lyricCoordinator.enterPreview(style)
-        onDispose { lyricCoordinator.exitPreview() }
+        if (state.desktopLyric) platform?.enterLyricPreview(style)
+        onDispose { platform?.exitLyricPreview() }
     }
     // 任意外观滑块变化都要亮背景（含颜色三通道），500ms 后自动消失。
-    val flashPreview = { lyricCoordinator.flashPreviewBackground() }
+    val flashPreview = { platform?.flashLyricPreviewBackground() }
 
     PlayerScaffold(
         modifier = modifier,
         showPlayer = false,
         toolbar = {
             AppToolBar(
-                title = stringResource(R.string.setting_desktop_lyric),
+                title = uiString("setting_desktop_lyric"),
                 onBack = onBack,
             )
         },
@@ -93,7 +89,7 @@ fun DesktopLyricSettingsScreen(
                 ) {
                     Column {
                         SwitchRow(
-                            label = stringResource(R.string.setting_desktop_lyric),
+                            label = uiString("setting_desktop_lyric"),
                             checked = state.desktopLyric,
                             onCheckedChange = { enabled ->
                                 when {
@@ -101,15 +97,8 @@ fun DesktopLyricSettingsScreen(
                                     viewModel.canDrawOverlays() -> viewModel.setDesktopLyric(true)
                                     else -> {
                                         // 未授权：引导到系统设置；拒绝后开关保持关闭（Q12）。
-                                        runCatching {
-                                            context.startActivity(
-                                                android.content.Intent(
-                                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                    "package:${context.packageName}".toUri(),
-                                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                                            )
-                                        }
-                                        R.string.desktop_lyric_need_permission.getString().toastShort()
+                                        platform?.openOverlayPermissionSettings()
+                                        toaster.showResource("desktop_lyric_need_permission")
                                     }
                                 }
                             },
@@ -130,8 +119,8 @@ fun DesktopLyricSettingsScreen(
                             // 宽度、水平、垂直全部用百分比：横竖屏都以当前屏幕宽度为 100%，
                             // 转屏后按新尺寸自动换算，用户设置的数字不会再被后台改动。
                             SliderRow(
-                                label = stringResource(R.string.desktop_lyric_width),
-                                valueText = stringResource(R.string.value_percent, style.widthPercent),
+                                label = uiString("desktop_lyric_width"),
+                                valueText = uiString("value_percent", style.widthPercent),
                                 value = style.widthPercent.toFloat(),
                                 range = DesktopLyricStyle.MIN_WIDTH_PERCENT..DesktopLyricStyle.MAX_WIDTH_PERCENT,
                                 onValueChange = { value ->
@@ -141,8 +130,8 @@ fun DesktopLyricSettingsScreen(
                             )
                             HorizontalDivider()
                             SliderRow(
-                                label = stringResource(R.string.desktop_lyric_font_size),
-                                valueText = stringResource(R.string.value_sp, style.fontSizeSp),
+                                label = uiString("desktop_lyric_font_size"),
+                                valueText = uiString("value_sp", style.fontSizeSp),
                                 value = style.fontSizeSp.toFloat(),
                                 range = DesktopLyricStyle.MIN_FONT_SIZE_SP..DesktopLyricStyle.MAX_FONT_SIZE_SP,
                                 onValueChange = { value ->
@@ -152,8 +141,8 @@ fun DesktopLyricSettingsScreen(
                             )
                             HorizontalDivider()
                             SliderRow(
-                                label = stringResource(R.string.desktop_lyric_position_x),
-                                valueText = stringResource(R.string.value_percent, style.xPercent),
+                                label = uiString("desktop_lyric_position_x"),
+                                valueText = uiString("value_percent", style.xPercent),
                                 value = style.xPercent.toFloat(),
                                 range = DesktopLyricStyle.MIN_PERCENT..DesktopLyricStyle.MAX_PERCENT,
                                 onValueChange = { value ->
@@ -163,8 +152,8 @@ fun DesktopLyricSettingsScreen(
                             )
                             HorizontalDivider()
                             SliderRow(
-                                label = stringResource(R.string.desktop_lyric_position_y),
-                                valueText = stringResource(R.string.value_percent, style.yPercent),
+                                label = uiString("desktop_lyric_position_y"),
+                                valueText = uiString("value_percent", style.yPercent),
                                 value = style.yPercent.toFloat(),
                                 range = DesktopLyricStyle.MIN_PERCENT..DesktopLyricStyle.MAX_PERCENT,
                                 onValueChange = { value ->
@@ -204,7 +193,7 @@ private fun ColorCard(color: Int, onColorChange: (Int) -> Unit) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = stringResource(R.string.desktop_lyric_color),
+                    text = uiString("desktop_lyric_color"),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
@@ -217,19 +206,19 @@ private fun ColorCard(color: Int, onColorChange: (Int) -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             ChannelSlider(
-                label = stringResource(R.string.desktop_lyric_red),
+                label = uiString("desktop_lyric_red"),
                 value = red,
                 trackColor = Color.Red,
                 onValueChange = { onColorChange(argb(it, green, blue)) },
             )
             ChannelSlider(
-                label = stringResource(R.string.desktop_lyric_green),
+                label = uiString("desktop_lyric_green"),
                 value = green,
                 trackColor = Color.Green,
                 onValueChange = { onColorChange(argb(red, it, blue)) },
             )
             ChannelSlider(
-                label = stringResource(R.string.desktop_lyric_blue),
+                label = uiString("desktop_lyric_blue"),
                 value = blue,
                 trackColor = Color.Blue,
                 onValueChange = { onColorChange(argb(red, green, it)) },
