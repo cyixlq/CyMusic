@@ -20,6 +20,9 @@ import cymusic.shared.generated.resources.baseline_check_circle_24
 import cymusic.shared.generated.resources.baseline_download_24
 import cymusic.shared.generated.resources.baseline_swap_horiz_24
 import cymusic.shared.generated.resources.outline_circle_24
+import cymusic.shared.generated.resources.baseline_add_circle_outline_24
+import cymusic.shared.generated.resources.ic_comment_24
+import cymusic.shared.generated.resources.ic_pause_circle_fill
 import cymusic.shared.generated.resources.baseline_clear_24
 import cymusic.shared.generated.resources.outline_playlist_add_24
 import cymusic.shared.generated.resources.baseline_more_vert_24
@@ -167,6 +170,12 @@ import cymusic.shared.generated.resources.switch_source_failed
 import cymusic.shared.generated.resources.switch_source_searching
 import cymusic.shared.generated.resources.switch_source_subtitle
 import cymusic.shared.generated.resources.switch_source_target
+import cymusic.shared.generated.resources.previous
+import cymusic.shared.generated.resources.next
+import cymusic.shared.generated.resources.pause
+import cymusic.shared.generated.resources.play_list
+import cymusic.shared.generated.resources.unknow_song_artists
+import cymusic.shared.generated.resources.unknow_song_name
 import cymusic.shared.generated.resources.about_audio
 import cymusic.shared.generated.resources.about_copyright_title
 import cymusic.shared.generated.resources.about_copyright
@@ -353,6 +362,12 @@ object ComposeResourcesStringTable : StringTable {
         "switch_source_searching" -> Res.string.switch_source_searching
         "switch_source_subtitle" -> Res.string.switch_source_subtitle
         "switch_source_target" -> Res.string.switch_source_target
+        "previous" -> Res.string.previous
+        "next" -> Res.string.next
+        "pause" -> Res.string.pause
+        "play_list" -> Res.string.play_list
+        "unknow_song_artists" -> Res.string.unknow_song_artists
+        "unknow_song_name" -> Res.string.unknow_song_name
         else -> error("未映射的字符串: $name")
     }
 }
@@ -392,6 +407,11 @@ object ComposeResourcesIconTable : IconTable {
             "baseline_download_24" -> Res.drawable.baseline_download_24
             "baseline_swap_horiz_24" -> Res.drawable.baseline_swap_horiz_24
             "outline_circle_24" -> Res.drawable.outline_circle_24
+            "previous" -> Res.drawable.previous
+            "next" -> Res.drawable.next
+            "baseline_add_circle_outline_24" -> Res.drawable.baseline_add_circle_outline_24
+            "ic_comment_24" -> Res.drawable.ic_comment_24
+            "ic_pause_circle_fill" -> Res.drawable.ic_pause_circle_fill
             else -> error("未映射的图标: $name")
         }
     )

@@ -54,9 +54,11 @@ import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.LocalDownloadEnqueuer
 import top.cyixlq.cymusic.ui.AndroidSongActionHost
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.LocalPlayerPlatform
 import top.cyixlq.cymusic.ui.LocalSongActionHost
 import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.ui.Toaster
+import top.cyixlq.cymusic.ui.platform.AndroidPlayerPlatform
 import top.cyixlq.cymusic.ui.widget.AndroidMiniPlayerScaffoldHost
 import top.cyixlq.cymusic.ui.widget.AndroidPlayerScaffoldHost
 import top.cyixlq.cymusic.ui.widget.LocalMiniPlayerScaffoldHost
@@ -96,6 +98,7 @@ fun AppNav(hooks: AppNavPlatformHooks) {
             LocalPlayerScaffoldHost provides AndroidPlayerScaffoldHost,
             LocalMiniPlayerScaffoldHost provides AndroidMiniPlayerScaffoldHost,
             LocalSongActionHost provides AndroidSongActionHost,
+            LocalPlayerPlatform provides AndroidPlayerPlatform,
             LocalDownloadEnqueuer provides DownloadEnqueuer { songs ->
                 enqueueBatchDownload(context, songs)
             },

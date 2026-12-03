@@ -1,8 +1,5 @@
 package top.cyixlq.cymusic.ui.player
 
-import android.app.Activity
-import android.content.res.Configuration
-import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -60,32 +57,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.ColorUtils
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.bitmapConfig
-import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.palette.graphics.Palette
-import top.cyixlq.cymusic.ChannelConfig
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.LyricItem
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
@@ -93,103 +74,30 @@ import top.cyixlq.cymusic.ui.widget.LyricComponent
 import top.cyixlq.cymusic.ui.widget.PlayListSheet
 import top.cyixlq.cymusic.ui.widget.PlayModeToggleButton
 import top.cyixlq.cymusic.utils.LrcParser
-import top.cyixlq.cymusic.utils.PlaybackRepository
-import top.cyixlq.cymusic.utils.Utils
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.AlbumArt
+import top.cyixlq.cymusic.ui.ArtworkPalette
+import top.cyixlq.cymusic.ui.LocalCapabilities
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.LocalPlayerPlatform
+import top.cyixlq.cymusic.ui.LocalSongActionHost
+import top.cyixlq.cymusic.ui.contrastingColor
+import top.cyixlq.cymusic.ui.darkenForWhiteContent
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.util.formatMusicTime
 
 private val COMPACT_BREAKPOINT = 600.dp
-
-private data class ArtworkPalette(
-    val backgroundColors: List<Color>,
-    val lyricColor: Color
-)
-
-private fun extractArtworkPalette(bitmap: Bitmap): ArtworkPalette {
-    val palette = Palette.from(bitmap).maximumColorCount(16).generate()
-    val dominantColor = palette.dominantSwatch?.rgb
-        ?: palette.mutedSwatch?.rgb
-        ?: bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
-    val secondaryColor = listOf(
-        palette.vibrantSwatch,
-        palette.lightVibrantSwatch,
-        palette.darkVibrantSwatch,
-        palette.mutedSwatch,
-        palette.lightMutedSwatch,
-        palette.darkMutedSwatch
-    ).filterNotNull().firstOrNull { it.rgb != dominantColor }?.rgb ?: dominantColor
-    val representativeColors = listOf(Color(dominantColor), Color(secondaryColor))
-
-    return ArtworkPalette(
-        backgroundColors = representativeColors.map(::darkenForWhiteContent),
-        lyricColor = representativeColors.last()
-    )
-}
-
-private fun darkenForWhiteContent(color: Color): Color {
-    val white = Color.White.toArgb()
-    val black = Color.Black.toArgb()
-    var candidate = color.toArgb()
-    var attempts = 0
-    while (ColorUtils.calculateContrast(white, candidate) < 4.5 && attempts < 20) {
-        candidate = ColorUtils.blendARGB(candidate, black, 0.12f)
-        attempts++
-    }
-    return Color(candidate)
-}
-
-private fun contrastingColor(color: Color, backgrounds: List<Color>): Color {
-    val colorArgb = color.toArgb()
-    fun minimumContrast(foreground: Int) = backgrounds.minOf {
-        ColorUtils.calculateContrast(foreground, it.toArgb())
-    }
-    if (minimumContrast(colorArgb) >= 4.5) return color
-
-    val white = Color.White.toArgb()
-    val black = Color.Black.toArgb()
-    val target = if (minimumContrast(white) >= minimumContrast(black)) white else black
-    for (step in 1..10) {
-        val adjustedColor = ColorUtils.blendARGB(colorArgb, target, step / 10f)
-        if (minimumContrast(adjustedColor) >= 4.5) return Color(adjustedColor)
-    }
-    return Color(target)
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen() {
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val view = LocalView.current
-    val window = (view.context as? Activity)?.window
-    DisposableEffect(window, isLandscape) {
-        val insetsController = window?.let { WindowCompat.getInsetsController(it, view) }
-        val previousSystemBarsBehavior = insetsController?.systemBarsBehavior
-        val previousLightStatusBars = insetsController?.isAppearanceLightStatusBars
-        val previousLightNavigationBars = insetsController?.isAppearanceLightNavigationBars
-        if (insetsController != null) {
-            insetsController.isAppearanceLightStatusBars = false
-            insetsController.isAppearanceLightNavigationBars = false
-            if (isLandscape) {
-                insetsController.systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                insetsController.hide(WindowInsetsCompat.Type.systemBars())
-            }
-        }
-        onDispose {
-            if (isLandscape && insetsController != null) {
-                insetsController.show(WindowInsetsCompat.Type.systemBars())
-                if (previousSystemBarsBehavior != null) {
-                    insetsController.systemBarsBehavior = previousSystemBarsBehavior
-                }
-            }
-            if (insetsController != null) {
-                if (previousLightStatusBars != null) {
-                    insetsController.isAppearanceLightStatusBars = previousLightStatusBars
-                }
-                if (previousLightNavigationBars != null) {
-                    insetsController.isAppearanceLightNavigationBars = previousLightNavigationBars
-                }
-            }
-        }
-    }
+    val playerPlatform = LocalPlayerPlatform.current
+    val songActionHost = LocalSongActionHost.current
+    val isLandscape = playerPlatform.isLandscape()
+    playerPlatform.ImmersiveEffect(isLandscape)
 
     var isDraggingSlider by remember { mutableStateOf(false) }
     var position by remember { mutableLongStateOf(0L) }
@@ -197,7 +105,8 @@ fun PlayerScreen() {
     var showCommentSheet by rememberSaveable { mutableStateOf(false) }
     var showDownloadSheet by rememberSaveable { mutableStateOf(false) }
     var areTopControlsVisible by rememberSaveable { mutableStateOf(false) }
-    val playbackState by PlaybackRepository.state.collectAsStateWithLifecycle()
+    val playbackUi = LocalPlaybackUi.current
+    val playbackState by playbackUi.state.collectAsStateWithLifecycle()
     val currentPlayInfo = playbackState.currentPlayInfo
     val currentLrc = playbackState.currentLrc
     val duration = playbackState.duration
@@ -221,12 +130,8 @@ fun PlayerScreen() {
     val lyric = remember(currentLrc) { LrcParser.parse(currentLrc) }
     var artworkPalette by remember { mutableStateOf<ArtworkPalette?>(null) }
     val artworkColorScope = rememberCoroutineScope()
-    val onArtworkBitmap: (Bitmap) -> Unit = { bitmap ->
-        artworkColorScope.launch {
-            artworkPalette = withContext(Dispatchers.Default) {
-                extractArtworkPalette(bitmap)
-            }
-        }
+    val onArtworkPalette: (ArtworkPalette) -> Unit = { palette ->
+        artworkColorScope.launch { artworkPalette = palette }
     }
     val fallbackBackground = MaterialTheme.colorScheme.background
     val fallbackSurfaceVariant = MaterialTheme.colorScheme.surfaceVariant
@@ -288,8 +193,8 @@ fun PlayerScreen() {
                         artist = artist,
                         lyric = lyric,
                         position = position,
-                        onSeekToTime = { PlaybackRepository.seekTo(it) },
-                        onArtworkBitmap = onArtworkBitmap,
+                        onSeekToTime = { playbackUi.seekTo(it) },
+                        onArtworkPalette = onArtworkPalette,
                         lyricHighlightColor = lyricHighlightColor
                     )
                     ExpandedPlaybackControls(
@@ -303,13 +208,13 @@ fun PlayerScreen() {
                         },
                         onSeekFinished = {
                             isDraggingSlider = false
-                            PlaybackRepository.seekTo(position)
+                            playbackUi.seekTo(position)
                         },
-                        onTogglePlay = { PlaybackRepository.togglePlayState() },
-                        onPrev = { PlaybackRepository.skipToPrevious() },
-                        onNext = { PlaybackRepository.skipToNext() },
+                        onTogglePlay = { playbackUi.togglePlayState() },
+                        onPrev = { playbackUi.skipToPrevious() },
+                        onNext = { playbackUi.skipToNext() },
                         onShowPlaylist = { isShowBottomSheet = true },
-                        onTogglePlayMode = { PlaybackRepository.togglePlaybackMode() },
+                        onTogglePlayMode = { playbackUi.togglePlaybackMode() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
@@ -351,12 +256,12 @@ fun PlayerScreen() {
                         title = {
                             Column {
                                 Text(
-                                    text = songName ?: stringResource(R.string.unknow_song_name),
+                                    text = songName ?: uiString("unknow_song_name"),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = artist ?: stringResource(R.string.unknow_song_artists),
+                                    text = artist ?: uiString("unknow_song_artists"),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     fontSize = 14.sp
@@ -366,17 +271,17 @@ fun PlayerScreen() {
                         navigationIcon = {
                             IconButton(onClick = { LocalNavController.get()?.removeLastOrNull() }) {
                                 Icon(
-                                    painter = painterResource(R.drawable.outline_arrow_back_24),
-                                    contentDescription = stringResource(R.string.back)
+                                    painter = uiIcon("outline_arrow_back_24"),
+                                    contentDescription = uiString("back")
                                 )
                             }
                         },
                         actions = {
-                            if (ChannelConfig.downloadsEnabled) {
+                            if (LocalCapabilities.current.downloadsEnabled) {
                                 IconButton(onClick = { if (currentSong != null) showDownloadSheet = true }) {
                                     Icon(
-                                        painter = painterResource(R.drawable.baseline_download_24),
-                                        contentDescription = stringResource(R.string.download)
+                                        painter = uiIcon("baseline_download_24"),
+                                        contentDescription = uiString("download")
                                     )
                                 }
                             }
@@ -402,8 +307,8 @@ fun PlayerScreen() {
                                     }
                                 ) {
                                     Icon(
-                                        painter = painterResource(R.drawable.baseline_add_circle_outline_24),
-                                        contentDescription = stringResource(R.string.batch_add_to_playlist),
+                                        painter = uiIcon("baseline_add_circle_outline_24"),
+                                        contentDescription = uiString("batch_add_to_playlist"),
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -413,8 +318,8 @@ fun PlayerScreen() {
                                     onClick = { if (currentSong != null) showCommentSheet = true }
                                 ) {
                                     Icon(
-                                        painter = painterResource(R.drawable.ic_comment_24),
-                                        contentDescription = stringResource(R.string.comments),
+                                        painter = uiIcon("ic_comment_24"),
+                                        contentDescription = uiString("comments"),
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -428,7 +333,7 @@ fun PlayerScreen() {
                                 valueRange = 0f..duration.toFloat(),
                                 onValueChangeFinished = {
                                     isDraggingSlider = false
-                                    PlaybackRepository.seekTo(position)
+                                    playbackUi.seekTo(position)
                                 },
                                 enabled = true,
                                 colors = SliderDefaults.colors(
@@ -438,9 +343,9 @@ fun PlayerScreen() {
                                 )
                             )
                             Row {
-                                Text(text = Utils.formatMusicTime(position), fontSize = 12.sp)
+                                Text(text = formatMusicTime(position), fontSize = 12.sp)
                                 Spacer(modifier = Modifier.weight(1f))
-                                Text(text = Utils.formatMusicTime(duration), fontSize = 12.sp)
+                                Text(text = formatMusicTime(duration), fontSize = 12.sp)
                             }
                             FlowRow(
                                 horizontalArrangement = Arrangement.SpaceAround,
@@ -450,35 +355,35 @@ fun PlayerScreen() {
                                 PlayModeToggleButton(
                                     modifier = Modifier.size(35.dp),
                                     mode = playMode,
-                                    onClick = { PlaybackRepository.togglePlaybackMode() }
+                                    onClick = { playbackUi.togglePlaybackMode() }
                                 )
                                 IconButton(
                                     modifier = Modifier.size(35.dp),
-                                    onClick = { PlaybackRepository.skipToPrevious() }
+                                    onClick = { playbackUi.skipToPrevious() }
                                 ) {
                                     Icon(
-                                        painter = painterResource(R.drawable.previous),
-                                        contentDescription = stringResource(R.string.previous),
+                                        painter = uiIcon("previous"),
+                                        contentDescription = uiString("previous"),
                                         modifier = Modifier.size(35.dp)
                                     )
                                 }
                                 IconButton(
                                     modifier = Modifier.size(50.dp),
-                                    onClick = { PlaybackRepository.togglePlayState() }
+                                    onClick = { playbackUi.togglePlayState() }
                                 ) {
                                     Icon(
-                                        painter = painterResource(if (isPlaying) R.drawable.ic_pause_circle_fill else R.drawable.ic_play_circle_fill),
-                                        contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
+                                        painter = uiIcon(if (isPlaying) "ic_pause_circle_fill" else "ic_play_circle_fill"),
+                                        contentDescription = uiString(if (isPlaying) "pause" else "play"),
                                         modifier = Modifier.size(50.dp)
                                     )
                                 }
                                 IconButton(
                                     modifier = Modifier.size(35.dp),
-                                    onClick = { PlaybackRepository.skipToNext() }
+                                    onClick = { playbackUi.skipToNext() }
                                 ) {
                                     Icon(
-                                        painter = painterResource(R.drawable.next),
-                                        contentDescription = stringResource(R.string.next),
+                                        painter = uiIcon("next"),
+                                        contentDescription = uiString("next"),
                                         modifier = Modifier.size(35.dp)
                                     )
                                 }
@@ -487,8 +392,8 @@ fun PlayerScreen() {
                                     onClick = { isShowBottomSheet = true }
                                 ) {
                                     Icon(
-                                        painter = painterResource(R.drawable.outline_queue_music_24),
-                                        contentDescription = stringResource(R.string.play_list),
+                                        painter = uiIcon("outline_queue_music_24"),
+                                        contentDescription = uiString("play_list"),
                                         modifier = Modifier.size(35.dp)
                                     )
                                 }
@@ -503,8 +408,8 @@ fun PlayerScreen() {
                     pic = pic,
                     lyric = lyric,
                     position = position,
-                    onSeekToTime = { PlaybackRepository.seekTo(it) },
-                    onArtworkBitmap = onArtworkBitmap,
+                    onSeekToTime = { playbackUi.seekTo(it) },
+                    onArtworkPalette = onArtworkPalette,
                     lyricHighlightColor = lyricHighlightColor
                 )
                 PlayListSheet(isShowBottomSheet) {
@@ -519,7 +424,7 @@ fun PlayerScreen() {
             }
         }
         if (showDownloadSheet && currentSong != null) {
-            top.cyixlq.cymusic.ui.download.DownloadQualitySheet(
+            songActionHost.DownloadSheet(
                 song = currentSong,
                 onDismiss = { showDownloadSheet = false },
             )
@@ -528,7 +433,7 @@ fun PlayerScreen() {
 }
 
 @Composable
-internal fun ExpandedPlaybackControls(
+fun ExpandedPlaybackControls(
     isPlaying: Boolean,
     position: Long,
     duration: Long,
@@ -560,7 +465,7 @@ internal fun ExpandedPlaybackControls(
             modifier = Modifier.weight(1f)
         )
         Text(
-            text = "${Utils.formatMusicTime(position)}/${Utils.formatMusicTime(duration)}",
+            text = "${formatMusicTime(position)}/${formatMusicTime(duration)}",
             modifier = Modifier.width(120.dp),
             color = Color.White.copy(alpha = 0.75f),
             fontSize = 16.sp,
@@ -576,32 +481,32 @@ internal fun ExpandedPlaybackControls(
         }
         IconButton(modifier = Modifier.size(42.dp), onClick = onPrev) {
             Icon(
-                painter = painterResource(R.drawable.previous),
-                contentDescription = stringResource(R.string.previous),
+                painter = uiIcon("previous"),
+                contentDescription = uiString("previous"),
                 tint = Color.White,
                 modifier = Modifier.size(30.dp)
             )
         }
         IconButton(modifier = Modifier.size(54.dp), onClick = onTogglePlay) {
             Icon(
-                painter = painterResource(if (isPlaying) R.drawable.ic_pause_circle_fill else R.drawable.ic_play_circle_fill),
-                contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
+                painter = uiIcon(if (isPlaying) "ic_pause_circle_fill" else "ic_play_circle_fill"),
+                contentDescription = uiString(if (isPlaying) "pause" else "play"),
                 tint = Color.White,
                 modifier = Modifier.size(48.dp)
             )
         }
         IconButton(modifier = Modifier.size(42.dp), onClick = onNext) {
             Icon(
-                painter = painterResource(R.drawable.next),
-                contentDescription = stringResource(R.string.next),
+                painter = uiIcon("next"),
+                contentDescription = uiString("next"),
                 tint = Color.White,
                 modifier = Modifier.size(30.dp)
             )
         }
         IconButton(modifier = Modifier.size(42.dp), onClick = onShowPlaylist) {
             Icon(
-                painter = painterResource(R.drawable.outline_queue_music_24),
-                contentDescription = stringResource(R.string.play_list),
+                painter = uiIcon("outline_queue_music_24"),
+                contentDescription = uiString("play_list"),
                 tint = Color.White,
                 modifier = Modifier.size(30.dp)
             )
@@ -614,7 +519,7 @@ private fun TransparentTopBar(
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
     onDownload: () -> Unit,
-    showDownload: Boolean = ChannelConfig.downloadsEnabled,
+    showDownload: Boolean? = null,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -623,14 +528,14 @@ private fun TransparentTopBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             CircleIconButton(
-                iconRes = R.drawable.outline_arrow_back_24,
-                contentDesc = stringResource(R.string.back),
+                iconRes = "outline_arrow_back_24",
+                contentDesc = uiString("back"),
                 onClick = onBack
             )
-            if (showDownload) {
+            if (showDownload ?: LocalCapabilities.current.downloadsEnabled) {
                 CircleIconButton(
-                    iconRes = R.drawable.baseline_download_24,
-                    contentDesc = stringResource(R.string.download),
+                    iconRes = "baseline_download_24",
+                    contentDesc = uiString("download"),
                     onClick = onDownload
                 )
             }
@@ -640,7 +545,7 @@ private fun TransparentTopBar(
 
 @Composable
 private fun CircleIconButton(
-    iconRes: Int,
+    iconRes: String,
     contentDesc: String,
     onClick: () -> Unit
 ) {
@@ -652,7 +557,7 @@ private fun CircleIconButton(
             .background(Color.Black.copy(alpha = 0.3f))
     ) {
         Icon(
-            painter = painterResource(iconRes),
+            painter = uiIcon(iconRes),
             contentDescription = contentDesc,
             tint = Color.White,
             modifier = Modifier.size(18.dp)
@@ -661,7 +566,7 @@ private fun CircleIconButton(
 }
 
 @Composable
-internal fun FloatingControlCard(
+fun FloatingControlCard(
     playMode: Int,
     isPlaying: Boolean,
     position: Long,
@@ -686,7 +591,7 @@ internal fun FloatingControlCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = Utils.formatMusicTime(position), fontSize = 12.sp)
+                Text(text = formatMusicTime(position), fontSize = 12.sp)
                 Slider(
                     value = position.toFloat(),
                     onValueChange = onSeek,
@@ -695,7 +600,7 @@ internal fun FloatingControlCard(
                     enabled = true,
                     modifier = Modifier.weight(1f)
                 )
-                Text(text = Utils.formatMusicTime(duration), fontSize = 12.sp)
+                Text(text = formatMusicTime(duration), fontSize = 12.sp)
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -715,8 +620,8 @@ internal fun FloatingControlCard(
                     onClick = onPrev
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.previous),
-                        contentDescription = stringResource(R.string.previous),
+                        painter = uiIcon("previous"),
+                        contentDescription = uiString("previous"),
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -725,8 +630,8 @@ internal fun FloatingControlCard(
                     onClick = onTogglePlay
                 ) {
                     Icon(
-                        painter = painterResource(if (isPlaying) R.drawable.ic_pause_circle_fill else R.drawable.ic_play_circle_fill),
-                        contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
+                        painter = uiIcon(if (isPlaying) "ic_pause_circle_fill" else "ic_play_circle_fill"),
+                        contentDescription = uiString(if (isPlaying) "pause" else "play"),
                         modifier = Modifier.size(50.dp)
                     )
                 }
@@ -735,8 +640,8 @@ internal fun FloatingControlCard(
                     onClick = onNext
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.next),
-                        contentDescription = stringResource(R.string.next),
+                        painter = uiIcon("next"),
+                        contentDescription = uiString("next"),
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -745,8 +650,8 @@ internal fun FloatingControlCard(
                     onClick = onShowPlaylist
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.outline_queue_music_24),
-                        contentDescription = stringResource(R.string.play_list),
+                        painter = uiIcon("outline_queue_music_24"),
+                        contentDescription = uiString("play_list"),
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -757,49 +662,19 @@ internal fun FloatingControlCard(
 }
 
 @Composable
-internal fun AlbumArt(
-    pic: String?,
-    modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 140.dp,
-    onImageLoaded: (Bitmap) -> Unit = {}
-) {
-    val context = LocalContext.current
-    val imageRequest = remember(pic, context) {
-        ImageRequest.Builder(context)
-            .data(pic)
-            .bitmapConfig(Bitmap.Config.ARGB_8888)
-            .memoryCacheKeyExtra("player_artwork_bitmap_config", Bitmap.Config.ARGB_8888.name)
-            .build()
-    }
-    AsyncImage(
-        model = imageRequest,
-        onSuccess = { state ->
-            onImageLoaded(
-                state.result.image.toBitmap(64, 64, Bitmap.Config.ARGB_8888)
-            )
-        },
-        placeholder = painterResource(R.drawable.ic_thumb_placeholder),
-        error = painterResource(R.drawable.ic_thumb_placeholder),
-        contentDescription = stringResource(R.string.song_cover),
-        contentScale = ContentScale.Crop,
-        modifier = modifier.size(size).clip(RoundedCornerShape(10.dp))
-    )
-}
-
-@Composable
 private fun CompactContent(
     modifier: Modifier,
     pic: String?,
     lyric: List<LyricItem>,
     position: Long,
     onSeekToTime: (Long) -> Unit,
-    onArtworkBitmap: (Bitmap) -> Unit,
+    onArtworkPalette: (ArtworkPalette) -> Unit,
     lyricHighlightColor: Color
 ) {
     Column(modifier = modifier) {
         Spacer(modifier = Modifier.size(10.dp))
         Box(modifier = Modifier.padding(start = 24.dp)) {
-            AlbumArt(pic = pic, size = 140.dp, onImageLoaded = onArtworkBitmap)
+            AlbumArt(pic = pic, size = 140.dp, onPalette = onArtworkPalette)
         }
         Spacer(modifier = Modifier.size(8.dp))
         LyricComponent(
@@ -826,7 +701,7 @@ private fun ExpandedContent(
     lyric: List<LyricItem>,
     position: Long,
     onSeekToTime: (Long) -> Unit,
-    onArtworkBitmap: (Bitmap) -> Unit,
+    onArtworkPalette: (ArtworkPalette) -> Unit,
     lyricHighlightColor: Color
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -836,7 +711,7 @@ private fun ExpandedContent(
         ) {
             val coverSize = minOf(maxHeight * 0.82f, maxWidth * 0.82f, 340.dp)
                 .coerceAtLeast(120.dp)
-            AlbumArt(pic = pic, size = coverSize, onImageLoaded = onArtworkBitmap)
+            AlbumArt(pic = pic, size = coverSize, onPalette = onArtworkPalette)
         }
         Column(
             modifier = Modifier
@@ -846,7 +721,7 @@ private fun ExpandedContent(
             verticalArrangement = Arrangement.Top
         ) {
             Text(
-                text = "${songName ?: stringResource(R.string.unknow_song_name)} — ${artist ?: stringResource(R.string.unknow_song_artists)}",
+                text = "${songName ?: uiString("unknow_song_name")} — ${artist ?: uiString("unknow_song_artists")}",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = Color.White,

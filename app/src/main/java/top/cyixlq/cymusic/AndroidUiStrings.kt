@@ -177,6 +177,12 @@ object AndroidStringTable : StringTable {
         "switch_source_searching" -> R.string.switch_source_searching
         "switch_source_subtitle" -> R.string.switch_source_subtitle
         "switch_source_target" -> R.string.switch_source_target
+        "previous" -> R.string.previous
+        "next" -> R.string.next
+        "pause" -> R.string.pause
+        "play_list" -> R.string.play_list
+        "unknow_song_artists" -> R.string.unknow_song_artists
+        "unknow_song_name" -> R.string.unknow_song_name
         else -> error("未映射的字符串: $name")
     }
 }
@@ -216,6 +222,11 @@ object AndroidIconTable : IconTable {
             "baseline_download_24" -> R.drawable.baseline_download_24
             "baseline_swap_horiz_24" -> R.drawable.baseline_swap_horiz_24
             "outline_circle_24" -> R.drawable.outline_circle_24
+            "previous" -> R.drawable.previous
+            "next" -> R.drawable.next
+            "baseline_add_circle_outline_24" -> R.drawable.baseline_add_circle_outline_24
+            "ic_comment_24" -> R.drawable.ic_comment_24
+            "ic_pause_circle_fill" -> R.drawable.ic_pause_circle_fill
             else -> error("未映射的图标: $name")
         }
     )
