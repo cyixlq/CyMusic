@@ -21,6 +21,15 @@ interface PlayerEngine {
         val playbackState: PlaybackStatus = PlaybackStatus.IDLE,
         val positionMs: Long = 0L,
         val durationMs: Long = 0L,
+        /**
+         * 当前播放模式；引擎不知道时返回 null（默认）。
+         *
+         * 必须随每次快照一起上报，而不是只在连接时读一次：模式也会**不经过编排层**而变
+         * （Android 13+ 系统媒体控件、Android Auto、AVRCP），那些变化只体现为一次
+         * `onEvents`。不跟着走的话播放页图标会停在旧值，用户点循环也会从错误起点推进，
+         * 落盘时还会把旧模式写回去。
+         */
+        val mode: Mode? = null,
     )
 
     /** 播放状态。替代 Media3 的 `Player.STATE_*` 常量。 */
@@ -124,6 +133,20 @@ interface PlayerEngine {
 
     /** 当前索引；无队列时为 -1。 */
     fun currentIndex(): Int
+
+    /** 读取指定索引的条目；越界返回 null。 */
+    fun itemAt(index: Int): Item?
+
+    /** 当前条目；队列为空时返回 null。 */
+    fun currentItem(): Item?
+
+    /**
+     * 是否处于「要播放」的意图状态。
+     *
+     * 与 [snapshot] 的 `isPlaying` 区别：暂停态下 `playWhenReady` 可能仍为 true
+     * （例如刚 setQueue 但尚未起播）。换源时需要据此决定是否恢复播放。
+     */
+    fun playWhenReady(): Boolean
 
     /** 释放资源。 */
     fun release()

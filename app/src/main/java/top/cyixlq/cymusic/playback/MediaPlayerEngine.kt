@@ -8,6 +8,24 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import top.cyixlq.cymusic.model.bean.PlayListItemInfo
+
+/**
+ * `MediaItem` → 业务条目。
+ *
+ * 与 `Media3PlayerEngine` 内部的 `toEngineItem()` 取的是同一份 extras，但走 shared 的
+ * 对称解码（[toPlayListItemInfo]）：失败降级要拿到「这首歌的哪一档音质」，
+ * 而引擎条目的 `extras` 是裸 map，业务字段的语义在 shared 那一对函数里。
+ *
+ * 缺平台/ID 时返回 null（与原实现一致），调用方据此跳过这条曲目。
+ */
+internal fun MediaItem.toPlaylistItemInfo(): PlayListItemInfo? {
+    val extras = mediaMetadata.extras ?: return null
+    val map = buildMap {
+        extras.keySet().forEach { key -> extras.getString(key)?.let { put(key, it) } }
+    }
+    return map.toPlayListItemInfo(mediaId)
+}
 
 /**
  * 把 Media3 的 [MediaController] 适配成跨平台的 [PlayerEngine]。
@@ -90,6 +108,12 @@ class Media3PlayerEngine(
     }
 
     override fun play() {
+        // 失败/播完后播放器停在 STATE_IDLE / STATE_ENDED，此时 play() 只置 playWhenReady，
+        // 不会重新加载曲目——不补 prepare 就是「点了播放没反应」。原 `PlaybackRepository.togglePlayState`
+        // 在调用侧做了这一步；正确的位置是引擎自己：调用方不该知道 Media3 的加载状态机。
+        if (controller.playbackState == Player.STATE_IDLE || controller.playbackState == Player.STATE_ENDED) {
+            controller.prepare()
+        }
         controller.play()
     }
 
@@ -141,11 +165,36 @@ class Media3PlayerEngine(
         }
     }
 
+    /**
+     * Media3 的 `repeatMode` + `shuffleModeEnabled` → 跨平台模式。
+     *
+     * 每次快照都重算，不缓存：系统媒体控件 / Android Auto / AVRCP 改的是 controller 上的
+     * 这两个属性，本类收不到 `setMode` 调用，只能靠每次读取反映出来。
+     */
+    private fun currentMode(): PlayerEngine.Mode = when {
+        controller.shuffleModeEnabled -> PlayerEngine.Mode.SHUFFLE
+        controller.repeatMode == Player.REPEAT_MODE_ONE -> PlayerEngine.Mode.REPEAT_ONE
+        controller.repeatMode == Player.REPEAT_MODE_ALL -> PlayerEngine.Mode.REPEAT_ALL
+        else -> PlayerEngine.Mode.SEQUENTIAL
+    }
+
     override fun snapshot(): PlayerEngine.Snapshot = controller.toSnapshot()
 
     override fun itemCount(): Int = controller.mediaItemCount
 
     override fun currentIndex(): Int = controller.currentMediaItemIndex
+
+    override fun itemAt(index: Int): PlayerEngine.Item? =
+        if (index in 0 until controller.mediaItemCount) {
+            controller.getMediaItemAt(index).toEngineItem()
+        } else {
+            null
+        }
+
+    override fun currentItem(): PlayerEngine.Item? =
+        controller.currentMediaItem?.toEngineItem()
+
+    override fun playWhenReady(): Boolean = controller.playWhenReady
 
     override fun release() {
         controller.removeListener(playerListener)
@@ -169,6 +218,9 @@ class Media3PlayerEngine(
             },
             positionMs = position.coerceAtLeast(0L),
             durationMs = duration,
+            // 每次快照都带上模式：系统媒体控件 / Android Auto 改 repeatMode 时
+            // 只有 onEvents 会来，不随快照上报就会被漏掉。
+            mode = currentMode(),
         )
     }
 
@@ -191,5 +243,27 @@ class Media3PlayerEngine(
             .setMimeType(MimeTypes.AUDIO_MPEG)
             .setMediaMetadata(metadata)
             .build()
+    }
+
+    /**
+     * `MediaItem` 反解为引擎条目。
+     *
+     * `MediaItem` 的 extras 里存着构造时的原始字段，这里逐项还原——
+     * 播放列表快照依赖它，缺一个字段会导致恢复播放后信息丢失。
+     */
+    private fun MediaItem.toEngineItem(): PlayerEngine.Item {
+        val extras = mediaMetadata.extras
+        val map = buildMap {
+            extras?.keySet()?.forEach { k -> extras.getString(k)?.let { put(k, it) } }
+        }
+        return PlayerEngine.Item(
+            key = mediaId,
+            uri = localConfiguration?.uri?.toString().orEmpty(),
+            title = mediaMetadata.title?.toString().orEmpty(),
+            artist = mediaMetadata.artist?.toString().orEmpty(),
+            album = mediaMetadata.albumTitle?.toString(),
+            cover = mediaMetadata.artworkUri?.toString(),
+            extras = map,
+        )
     }
 }

@@ -1,0 +1,1000 @@
+package top.cyixlq.cymusic.playback
+
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import top.cyixlq.cymusic.data.repository.shouldReplaceQueueEntry
+import top.cyixlq.cymusic.model.PlayMode
+import top.cyixlq.cymusic.model.bean.PlayListItemInfo
+import top.cyixlq.cymusic.model.bean.Platform
+import top.cyixlq.cymusic.model.bean.Quality
+import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.platform.PlatformRegistry
+import top.cyixlq.cymusic.source.PlayCacheKeys
+import top.cyixlq.cymusic.utils.CLog
+
+/**
+ * 播放编排层：引擎无关的播放业务规则。
+ *
+ * 存在的理由：Android 的 `PlaybackRepository` 里混着三件事——
+ * ① 业务编排（状态流、歌词、队列、快照）② Media3 `MediaController` 的连接与调度
+ * ③ Android 专有的文件读取。只有 ① 是两端共用的，所以按 ① 抽到这里，
+ * ② 留在 `AndroidPlaybackHost`，③ 走 [LocalLyricReader] 这类切口。
+ *
+ * 分期落地（见 `docs/superpowers/plans/2026-12-03-phase5-desktop-playback.md`）：
+ * - 第一期：状态流 + 歌词缓存 + 歌词加载
+ * - 第二期：队列操作（`playSong` / `playSongs` / …）+ 队列状态同步
+ * - 第三期：快照持久化与恢复（本文件现状，三期已全部落地）
+ *
+ * 线程模型：协程作用域与 IO 调度器都由构造方注入——shared 里没有 Main dispatcher
+ * 的保证（Android 是 `Dispatchers.Main.immediate`，桌面是 Swing/Default）。
+ * 引擎回调线程由各端 [PlayerEngine] 实现负责（两端都保证在主线程/回调线程上触发），
+ * 这里只在回调里更新 [StateFlow]，不假设自己跑在哪个线程。
+ */
+class PlaybackCoordinator(
+    private val engine: PlayerEngine,
+    private val localLyricReader: LocalLyricReader,
+    /**
+     * 快照的读写。
+     *
+     * 由平台入口注入（两端共用同一份持久化格式）：Android 用 `PreferenceStringStore`，
+     * 桌面用自己的偏好文件，测试用内存实现。做成必填而不是默认读全局 store——
+     * 单测之间不会互相污染快照，也不会在没注入平台实现时静默写进进程内存。
+     */
+    private val snapshots: PlaybackSnapshotStore,
+    private val scope: CoroutineScope,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /**
+     * 未显式指定音质时用的默认音质（读用户在设置里选的那一档）。
+     *
+     * 做成注入而不是直接读 `SettingsStore`：测试不该被全局偏好影响，
+     * 平台入口也能按自己的时机决定何时快照偏好值。
+     */
+    private val qualityProvider: () -> Quality = { Quality.K320 },
+    /**
+     * 歌曲 → 引擎条目的播放地址。
+     *
+     * Android 传默认实现（`cymusic://平台/ID?q=音质`，由 `ResolvingDataSource` 在播放时解析）；
+     * 桌面端没有这套协议，[top.cyixlq.cymusic.playback.PlayerEngine] 需要真实 URL，
+     * 由平台入口注入自己的解析结果。本地文件两端都直接用 `localUri`。
+     */
+    private val playUri: (Song, Quality) -> String = ::defaultPlayUri,
+    /**
+     * 单调时钟（毫秒），只用于快照写盘的防抖判断。
+     *
+     * 注入而不是直接读 `System.nanoTime`：防抖窗口是 5 秒，测试要么真等 5 秒
+     * （拖慢整套用例）要么断言不了「窗口内不写盘」。注入后测试可以把时间拨过去。
+     */
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
+) {
+
+    /** 已解析到的歌词，按 `平台:ID` 缓存；命中后不再请求。 */
+    private val lyricsBySongKey = ConcurrentHashMap<String, String>()
+
+    /** 正在加载中的歌词键，用于去重（切歌来回切时不重复请求）。 */
+    private val lyricLoadsInFlight = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * 歌曲元数据缓存，按 `平台:ID` 索引。
+     *
+     * 播放服务收到 `cymusic://` 地址时要反查歌曲（音源插件解析需要 `extra` 字段），
+     * 但那个回调里拿不到 UI 侧的对象，只能从这里取。
+     */
+    private val songMetadataByKey = ConcurrentHashMap<String, Song>()
+
+    // ---- 快照持久化状态（第三期） ----
+
+    /**
+     * 快照版本号。异步写盘时用来判断「写盘期间有没有更新的快照」。
+     *
+     * 没有它的话：位置更新触发的一次 IO 写盘可能晚于切歌触发的那次写完，
+     * 把旧队列覆盖回去——用户重启后看到的是上一首的队列。每次 [persistSnapshot]
+     * 都自增，写盘闭包里比对自己那一份，过期就丢弃。不是可省的性能优化，是正确性保证。
+     */
+    private val snapshotVersion = AtomicLong()
+
+    /** 串行化真实的落盘动作；`snapshots.write` 可能被多个 IO 协程同时调用。 */
+    private val snapshotPersistenceLock = Any()
+
+    /**
+     * 上次构建快照时从引擎读出的歌曲列表。
+     *
+     * 播放位置每秒都在变，但队列结构没变——重建这个列表要做「条目反解 + 字段映射」，
+     * 只是写一个位置没必要重算。队列变化（[refreshSongs]）与恢复后才重建。
+     */
+    private var cachedPersistedSongs: List<PersistedSong>? = null
+
+    /**
+     * 上一次**真正写盘**的时间戳；`null` 表示还没写过。
+     *
+     * 用可空而不是 `0L`：注入的时钟在测试里从 0 起步，`0 - 0 < 5000` 会让首次调用
+     * 就被防抖吃掉——首帧快照反而存不下来。
+     */
+    private var lastSnapshotSavedAt: Long? = null
+
+    /** 上一次回调里的播放状态；null 表示还没收到过回调。用于识别「播放/暂停」的转折点。 */
+    private var lastIsPlaying: Boolean? = null
+
+    private val _state = MutableStateFlow(PlaybackState())
+
+    /** 播放页读的完整状态。 */
+    val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    private val _queueState = MutableStateFlow(PlaybackQueueState())
+
+    /** 队列页读的状态。 */
+    val queueState: StateFlow<PlaybackQueueState> = _queueState.asStateFlow()
+
+    /**
+     * 引擎回调。
+     *
+     * - [PlayerEngine.Listener.onSnapshot] → 播放/暂停、进度、时长
+     * - [PlayerEngine.Listener.onTrackChanged] → 切歌后换歌词、刷新当前曲目
+     * - [PlayerEngine.Listener.onQueueChanged] → 队列结构变化后刷新队列状态
+     *
+     * 队列状态的填充不能只依赖自己的方法体：队列也会**不经过本类**而变
+     * （系统通知栏切歌、一首放完自动前进），所以引擎回调是必要的同步源。
+     */
+    private val engineListener = object : PlayerEngine.Listener {
+        override fun onSnapshot(snapshot: PlayerEngine.Snapshot) {
+            applySnapshot(snapshot)
+        }
+        override fun onTrackChanged(index: Int) {
+            // 换歌先清空/重对齐歌词：当前曲目往往还没有歌词（异步加载），
+            // 此时必须清空而不是留着上一首的——继续显示会与音频对不上。
+            //
+            // 这里**不**直接发起 `ensureLyricLoaded`：引擎回调可能在任何切歌路径上触发
+            // （包括一首放完自动前进），编排层不该假定平台愿意在回调里做额外工作。
+            // 平台需要的后续动作（Android 的歌词预取 + 缓存保护）通过
+            // [addTrackChangeObserver] 注册，在这里以**非阻塞**方式回调——
+            // 观察者内部只做「缓存查表 + 启动协程」，不会拖住引擎回调。
+            refreshCurrentLrc()
+            syncQueueState()
+            notifyTrackChanged()
+            // 切歌是关键节点：用户此时关掉应用，重启后该恢复的就是这一首。原实现在
+            // `EVENT_MEDIA_ITEM_TRANSITION` 上立即落盘，不等防抖。
+            persistSnapshot(commitImmediately = true)
+        }
+
+        override fun onQueueChanged() {
+            syncQueueState()
+            // 队列结构变了，缓存的歌曲列表必须重建，否则会写出「旧队列 + 新下标」；
+            // 与切歌同理，这类变化也不能等防抖。
+            persistSnapshot(refreshSongs = true, commitImmediately = true)
+        }
+
+        override fun onError(message: String, errorCode: Int) {
+            // 只记文案，不改播放状态：出错后降级/跳下一首是平台入口的决策
+            // （要读 Media3 的错误码与异常链），编排层不替它做主。
+            _state.update { it.copy(errorMessage = message) }
+        }
+    }
+
+    /** 切歌观察者；见 [addTrackChangeObserver]。 */
+    private val trackChangeObservers = CopyOnWriteArrayList<(PlayListItemInfo?) -> Unit>()
+
+    /**
+     * 注册「切歌时」的回调，供平台入口做引擎回调里允许的轻量工作。
+     *
+     * Android 用它保留两条**不能丢**的端到端行为：
+     * - `ensureLyricLoaded(current.song)`：切歌后自动出歌词（单测覆盖不到这条路径）；
+     * - `MediaCache.protectCurrentSong(current.cacheKey)`：缓存淘汰时跳过当前播放的歌曲。
+     *
+     * 为什么是观察者而不是直接写进 [engineListener]：`PlayerEngine.setListener` 是单一槽位，
+     * 已被本类占用；平台入口无法再挂自己的 listener。观察者在编排层的回调里同步触发，
+     * 但实现必须是**非阻塞**的——回调发生在引擎线程上，里面做网络请求会拖住播放。
+     *
+     * 与引擎 listener 不同，这里允许多个观察者：将来桌面也能挂自己的切歌动作。
+     */
+    fun addTrackChangeObserver(observer: (PlayListItemInfo?) -> Unit) {
+        trackChangeObservers += observer
+    }
+
+    /** 把当前曲目广播给观察者。反解不出业务条目时传 null（与原实现的 `currentItem?.song` 一致）。 */
+    private fun notifyTrackChanged() {
+        val current = engine.currentItem()?.toPlayListItemInfo()
+        trackChangeObservers.forEach { observer ->
+            // 单个观察者抛异常不能连累其它观察者，更不能让引擎回调炸掉。
+            runCatching { observer(current) }
+        }
+    }
+
+    /**
+     * 把一份引擎快照并进 [state]，并按「播放/暂停转折点」决定写盘时机。
+     *
+     * 两条来源共用它：引擎主动回调（[engineListener.onSnapshot]）与平台入口的进度心跳
+     * （[refreshProgress]）。两条都走同一个入口，否则位置更新与暂停落盘会各写一份逻辑。
+     */
+    private fun applySnapshot(snapshot: PlayerEngine.Snapshot) {
+        _state.update {
+            it.copy(
+                isPlaying = snapshot.isPlaying,
+                position = snapshot.positionMs,
+                duration = snapshot.durationMs,
+                playbackState = snapshot.playbackState,
+                // 模式跟着每次快照走：系统媒体控件 / Android Auto / AVRCP 改 repeatMode
+                // 与 shuffle 时只有 `onEvents` 会来，不同步就会一直停在旧值。
+                // 引擎报 null（不知道）时保留自己记忆的值，不猜。
+                playMode = snapshot.mode?.let(::playModeOrderOf) ?: it.playMode,
+            )
+        }
+        // 进度回调是这里最高频的来源（一次播放中每秒数十次），所以必须走 [persistSnapshot]
+        // 内部的防抖；暂停/恢复是播放意图的转折点，原实现会在暂停瞬间立即落盘。
+        val wasPlaying = lastIsPlaying
+        lastIsPlaying = snapshot.isPlaying
+        if (wasPlaying != null && wasPlaying != snapshot.isPlaying) {
+            persistSnapshot(commitImmediately = !snapshot.isPlaying)
+        } else {
+            persistSnapshot()
+        }
+    }
+
+    /**
+     * 读一次引擎当前快照并并进状态。由平台入口的进度心跳调用。
+     *
+     * 为什么需要它：Media3 的 `onEvents` 只在**事件**发生时回调（切歌、状态切换、
+     * 拖进度），不会每 500ms 报一次位置。没有这条心跳，播放页的进度条会在两次事件
+     * 之间冻住。桌面端由 VLCJ 的定时器主动回调，不需要外部驱动。
+     */
+    fun refreshProgress() {
+        applySnapshot(engine.snapshot())
+    }
+
+    /**
+     * 从当前引擎状态全量重建 [state] / [queueState]。
+     *
+     * 用于「引擎里已经有内容、但本类还没见过」的时刻——最典型的是重连到一个仍在播放的
+     * 后台服务：那时队列、当前曲目、播放模式都已在引擎里，却不会有任何事件把它们报过来
+     * （事件只在**变化**时产生）。原实现在连接成功回调里同样是主动 `syncState` 一次。
+     *
+     * 与 [refreshProgress] 的区别：这里连队列与模式一起重算，代价更高，只在连接/恢复后调。
+     */
+    fun syncFromEngine() {
+        // applySnapshot 已经把快照里的 mode 一并写进 state（引擎报 null 时保留旧值）。
+        applySnapshot(engine.snapshot())
+        syncQueueState()
+        refreshCurrentLrc()
+    }
+
+    init {
+        // 引擎只保留一个业务监听者；`PlaybackRepository` 瘦身后这里就是唯一入口。
+        engine.setListener(engineListener)
+    }
+
+    /** 当前引擎条目的业务标识（`平台:ID`）；队列为空时为 null。 */
+    private fun currentSongKey(): String? =
+        engine.currentItem()?.key?.let(::songKeyOf)?.takeIf { it.isNotBlank() }
+
+    /**
+     * `Item.key` → 歌词缓存键。
+     *
+     * `Item.key` 的约定是 `平台:ID:音质`（[PlayCacheKeys.format]），歌词按 `平台:ID`
+     * 缓存，所以要把音质段去掉。数据不够三段时（如测试里的裸 key）原样返回：
+     * 宁可匹配不上，也不要把 key 截错。
+     */
+    private fun songKeyOf(itemKey: String): String =
+        PlayCacheKeys.parse(itemKey)?.let { (platform, songId, _) -> "$platform:$songId" } ?: itemKey
+
+    /**
+     * 引擎条目 → 业务条目。extras 里缺平台/ID 时返回 null。
+     *
+     * [entryKey] 是写进 [PlayListItemInfo.key] 的 UI 键（见 [entryKeyOf]）；省略时用引擎键，
+     * 给「换源匹配」这类只关心 `song` 的调用方用。
+     */
+    private fun PlayerEngine.Item.toPlayListItemInfo(
+        entryKey: String = key,
+    ): PlayListItemInfo? = extras.toPlayListItemInfo(entryKey)
+
+    /**
+     * 把 [currentLrc] 重新对齐到当前曲目。
+     *
+     * 切歌时当前曲目往往还没有歌词（歌词是异步加载的），此时要**清空**而不是
+     * 保留上一首的歌词——继续显示会与音频对不上。
+     */
+    private fun refreshCurrentLrc() {
+        val lrc = currentSongKey()?.let { lyricsBySongKey[it] }.orEmpty()
+        _state.update { it.copy(currentLrc = lrc) }
+    }
+
+    /**
+     * 按需加载 [song] 的歌词。
+     *
+     * 两种来源：
+     * - 本地文件（带 `localUri`）：读文件内嵌歌词，走 [LocalLyricReader] 切口；
+     * - 平台歌曲：走 `PlatformRegistry` 的歌词接口。
+     *
+     * 放在播放层按需加载而不是扫描时预置：重启后从队列恢复、或从歌单直接播放
+     * 本地歌时同样生效。读不到是常态（多数在线歌曲没有），静默即可。
+     */
+    fun ensureLyricLoaded(song: Song) {
+        val songKey = "${song.platform.id}:${song.id}"
+        if (lyricsBySongKey.containsKey(songKey)) return
+        // 同一首歌正在加载时不重复发起；加载完成后由 finally 移除。
+        if (!lyricLoadsInFlight.add(songKey)) return
+
+        val localUri = song.localUri?.takeIf { it.isNotBlank() }
+        if (localUri != null) {
+            scope.launch(ioDispatcher) {
+                try {
+                    // 读文件是阻塞 IO，必须在 IO 调度器上；切口实现自身不抛异常，这里再兜一层。
+                    localLyricReader.read(localUri)?.let { addLrc(songKey, it) }
+                } catch (_: Exception) {
+                    // 内嵌歌词缺失是常态，不影响播放。
+                } finally {
+                    lyricLoadsInFlight.remove(songKey)
+                }
+            }
+            return
+        }
+
+        // 本地歌必然带 localUri，走到这里说明是平台歌曲。
+        scope.launch(ioDispatcher) {
+            try {
+                val api = PlatformRegistry.find(song.platform) ?: return@launch
+                api.lyric(song)?.let { lrc -> addLrc(songKey, lrc) }
+            } catch (_: Exception) {
+                // 歌词缺失不影响播放，下次切回该歌曲时会重试。
+            } finally {
+                lyricLoadsInFlight.remove(songKey)
+            }
+        }
+    }
+
+    /**
+     * 写入歌词（外部来源，如平台接口预先拿到、或用户手动导入）。
+     *
+     * 只更新 [PlaybackState.currentLrc] 当这首歌就是当前播放曲目；
+     * 否则仅进缓存，等切到它时由 [refreshCurrentLrc] 取出来。
+     */
+    fun addLrc(songKey: String, lrc: String) {
+        lyricsBySongKey[songKey] = lrc
+        scope.launch {
+            if (currentSongKey() == songKey) {
+                _state.update { it.copy(currentLrc = lrc) }
+            }
+        }
+    }
+
+    /** 记录歌曲元数据，供播放服务按 `平台:ID` 反查。同一首歌以最后一次为准。 */
+    fun rememberSong(song: Song) {
+        songMetadataByKey["${song.platform.id}:${song.id}"] = song
+    }
+
+    /** 按 `平台:ID` 查歌曲元数据；未记录过时返回 null。 */
+    fun songMetadata(platform: String, songId: String): Song? =
+        songMetadataByKey["$platform:$songId"]
+
+    // ---- 队列操作 ----
+
+    /**
+     * 点歌播放。
+     *
+     * 语义是「**插到当前曲目之后并立刻播放**」，不是「替换整个队列」：
+     * 用户从歌单点一首歌时，已排好的队列要保留，新歌只挤到下一首的位置。
+     * 队列为空时直接成为第一项。搬错这一条会变成「点一首就清空队列」。
+     *
+     * 已经在放同一首歌时直接返回（在下方判断），避免重复插入。
+     */
+    fun playSong(song: Song, quality: Quality = qualityProvider()) {
+        // 与状态的填充时机无关：问引擎要当前条目，不依赖 `currentPlayInfo` 是否已同步。
+        if (currentSongKey() == "${song.platform.id}:${song.id}") return
+        val item = buildItem(song, quality)
+        if (engine.itemCount() == 0) {
+            engine.setQueue(listOf(item), 0, playWhenReady = true)
+        } else {
+            // 与原作者算式一致：`currentIndex + 1` 即「当前项之后」，无当前项（-1）时落回 0。
+            val insertIndex = (engine.currentIndex() + 1).coerceAtLeast(0)
+            engine.insertAfter(insertIndex - 1, item)
+            engine.skipToIndex(insertIndex)
+            // 原实现是 seekTo + prepare + play：点歌必须出声，即使当时处于暂停态。
+            engine.play()
+        }
+        syncQueueState()
+        persistSnapshot(refreshSongs = true, commitImmediately = true)
+    }
+
+    /** 用 [songs] 整体替换队列并从第一首开始播；空列表等价于清空队列。 */
+    fun playSongs(songs: List<Song>, quality: Quality = qualityProvider()) {
+        val items = songs.map { buildItem(it, quality) }
+        if (items.isEmpty()) {
+            engine.clear()
+            syncQueueState()
+            // 空列表是「用户主动清空」：必须写入空快照，否则下次启动会把旧队列恢复回来。
+            persistSnapshot(refreshSongs = true, commitImmediately = true, allowEmptySnapshot = true)
+            return
+        }
+        engine.setQueue(items, 0, playWhenReady = true)
+        syncQueueState()
+        persistSnapshot(refreshSongs = true, commitImmediately = true)
+    }
+
+    /** 队尾追加，不改动当前播放项。 */
+    fun addSongs(songs: List<Song>, quality: Quality = qualityProvider()) {
+        if (songs.isEmpty()) return
+        engine.append(songs.map { buildItem(it, quality) })
+        syncQueueState()
+        persistSnapshot(refreshSongs = true, commitImmediately = true)
+    }
+
+    /**
+     * 下一首播放：插到当前曲目之后，但**不切过去**。
+     *
+     * 与 [playSong] 的区别只在最后一步——用户想排队而不是现在听。
+     * 队列为空时这一项就是第一首，此时要起播（否则「下一首播放」会静默什么都不做）。
+     */
+    fun playNext(song: Song, quality: Quality = qualityProvider()) {
+        val item = buildItem(song, quality)
+        if (engine.itemCount() == 0) {
+            engine.setQueue(listOf(item), 0, playWhenReady = true)
+        } else {
+            engine.insertAfter(engine.currentIndex().coerceAtLeast(0), item)
+        }
+        syncQueueState()
+        // 注：非空队列时**不**切过去也不 play——这正是 [playNext] 与 [playSong] 的唯一差别。
+        persistSnapshot(refreshSongs = true, commitImmediately = true)
+    }
+
+    /** 直接跳到队列第 [index] 项（从头开始放）。越界忽略。 */
+    fun replaceSong(index: Int) {
+        if (index !in 0 until engine.itemCount()) return
+        engine.skipToIndex(index)
+        syncQueueState()
+        // 只换了当前下标，队列结构未变——不必重建歌曲列表，但这个下标要立刻落盘。
+        persistSnapshot(commitImmediately = true)
+    }
+
+    /**
+     * 播放失败降级：把**当前**条目换成同一首歌的 [quality] 档，并从 0 重新起播。
+     *
+     * 与 [switchSource] 的区别在语义而不是实现：换的是音质不是音源，位置也不保留——
+     * 原音质已经放不出声，接着上一档的位置续播没有意义。
+     * 「该降到哪一档」「是否值得降」由调用方（平台入口）判断：那是 Media3 错误码
+     * 与平台音质声明的事，编排层不参与。
+     *
+     * @return true 表示已发起重试；队列为空或下标无效时返回 false。
+     */
+    fun retryCurrentAtLowerQuality(quality: Quality): Boolean {
+        val index = engine.currentIndex()
+        if (index !in 0 until engine.itemCount()) return false
+        // 从当前条目反解歌曲：换的是同一首歌，不能靠外部再传一份 Song 进来对不上。
+        val current = engine.currentItem()?.toPlayListItemInfo() ?: return false
+        CLog.i(TAG, "retry ${current.songKey} at ${quality.id}")
+        engine.replaceItem(index, buildItem(current.song, quality))
+        // 失败后播放器通常停在 IDLE，引擎的 play() 会自己补 prepare。
+        engine.play()
+        persistSnapshot(refreshSongs = true, commitImmediately = true)
+        return true
+    }
+
+    /**
+     * 记录一条播放错误信息供 UI 展示。
+     *
+     * 只改 [PlaybackState.errorMessage]，不碰播放状态：错误文案本身就带着「已跳下一首 /
+     * 已暂停」的含义，编排层不该替调用方决定后续动作。
+     */
+    fun reportError(message: String) {
+        _state.update { it.copy(errorMessage = message) }
+    }
+
+    /**
+     * 换源：把队列中与 [origin] 相同的条目替换成 [target]。
+     *
+     * 只替换当前正在播放的那一条。队列里其它位置即使也是同一首歌也不动——
+     * 用户可能故意排了两份，全换会改变他排好的顺序。
+     * 替换后保持播放状态：原本在放的继续放，原本暂停的保持暂停。
+     *
+     * 两条分支的差别是本方法最易搬错的地方：
+     * - **当前曲目**：`replaceItem` 会把播放位置重置为 0，必须 `seekTo` 回到原位置，
+     *   并按换源前的播放意图恢复 play/pause；
+     * - **非当前曲目**：只换条目，绝不能 seek——否则会把正在播的那首歌跳走。
+     *
+     * @return true 表示确实替换了条目（调用方据此决定是否还要做歌单层的替换）。
+     */
+    fun switchSource(origin: Song, target: Song, quality: Quality = qualityProvider()): Boolean {
+        if (engine.itemCount() == 0) return false
+        // 优先替换当前正在放的那一条；否则在队列里找同一首歌（用户可能从歌单点了菜单，
+        // 而那首歌排在队列后面）。两者都找不到说明这首歌还没入队，由调用方处理。
+        val currentIndex = engine.currentIndex()
+        val currentMatches = engine.currentItem()?.toPlayListItemInfo()?.let { entry ->
+            shouldReplaceQueueEntry(entry.song, origin)
+        } == true
+        val index = if (currentMatches) {
+            currentIndex
+        } else {
+            (0 until engine.itemCount()).firstOrNull { candidateIndex ->
+                engine.itemAt(candidateIndex)?.toPlayListItemInfo()
+                    ?.let { shouldReplaceQueueEntry(it.song, origin) } == true
+            } ?: return false
+        }
+
+        if (index !in 0 until engine.itemCount()) return false
+
+        val isCurrent = index == currentIndex
+        val position = if (isCurrent) engine.snapshot().positionMs.coerceAtLeast(0L) else 0L
+        val wasPlaying = engine.snapshot().isPlaying || engine.playWhenReady()
+        engine.replaceItem(index, buildItem(target, quality))
+        if (!isCurrent) {
+            // 非当前曲目：只换条目，不能动播放位置。
+            CLog.i(TAG, "source switched (queued): ${origin.platform.id}:${origin.id} -> ${target.platform.id}:${target.id}")
+            syncQueueState()
+            // 队列内容变了（换成了另一个平台的同一首歌），缓存列表必须重建。
+            persistSnapshot(refreshSongs = true, commitImmediately = true)
+            return true
+        }
+        // 换源后从原来的位置接着放；播放意图也要恢复，否则暂停换源会变成自动播放（反之亦然）。
+        engine.skipToIndex(index)
+        engine.seekTo(position)
+        if (wasPlaying) engine.play() else engine.pause()
+
+        // 换源后歌词也要跟着换：旧歌词属于旧平台，继续显示会与音频对不上。
+        ensureLyricLoaded(target)
+        CLog.i(TAG, "source switched: ${origin.platform.id}:${origin.id} -> ${target.platform.id}:${target.id}")
+        syncQueueState()
+        persistSnapshot(refreshSongs = true, commitImmediately = true)
+        return true
+    }
+
+    /** 移除第 [index] 项。越界忽略。移除当前项时由引擎负责接着播下一首。 */
+    fun removeSong(index: Int) {
+        if (index !in 0 until engine.itemCount()) return
+        val removesLastItem = engine.itemCount() == 1
+        engine.remove(index)
+        syncQueueState()
+        // 删掉最后一首 = 用户主动清空，必须写入空快照（否则下次启动复活旧队列）；
+        // 其余情况只是队列变短，写正常快照即可。
+        persistSnapshot(refreshSongs = true, commitImmediately = true, allowEmptySnapshot = removesLastItem)
+    }
+
+    /** 暂停并清空队列。 */
+    fun clearPlaylist() {
+        engine.pause()
+        engine.clear()
+        syncQueueState()
+        // 主动清空：存空快照，下次启动不该恢复出旧队列。
+        persistSnapshot(refreshSongs = true, commitImmediately = true, allowEmptySnapshot = true)
+    }
+
+    /**
+     * 播放/暂停切换。
+     *
+     * 判据是 `playWhenReady` 而不是 `isPlaying`：刚 `setQueue` 尚未起播、
+     * 或播放失败后停在 IDLE 时，`isPlaying` 为假但用户意图是「在放」，
+     * 按 `isPlaying` 判断会在这些瞬间把「暂停」的动作做反。
+     */
+    fun togglePlayState() {
+        if (engine.playWhenReady()) {
+            engine.pause()
+        } else {
+            // 停在 IDLE/ENDED 时直接 play() 不一定起播，Media3 侧由引擎实现自己补 prepare。
+            engine.play()
+        }
+        // 暂停瞬间立即落盘：用户按下暂停后往往就退出应用，攒到防抖窗口再写大概率写不上。
+        persistSnapshot(commitImmediately = !engine.playWhenReady())
+    }
+
+    /** 跳转到指定位置（毫秒）。负数夹到 0。 */
+    fun seekTo(position: Long) {
+        val target = position.coerceAtLeast(0L)
+        CLog.d(TAG, "seekTo requested: songKey=${state.value.currentPlayInfo?.songKey ?: "unknown"}, positionMs=$target")
+        engine.seekTo(target)
+        // 拖动进度条也会连发多次：这里**不**立即落盘，交给防抖消化。
+        persistSnapshot()
+    }
+
+    fun skipToPrevious() {
+        engine.skipToPrevious()
+        syncQueueState()
+        persistSnapshot(commitImmediately = true)
+    }
+
+    fun skipToNext() {
+        engine.skipToNext()
+        syncQueueState()
+        persistSnapshot(commitImmediately = true)
+    }
+
+    /**
+     * 循环切换播放模式：顺序 → 列表循环 → 单曲循环 → 随机 → 顺序。
+     *
+     * 映射**按名字**而不是 ordinal：`PlayMode.*_ORDER` 与 [PlayerEngine.Mode] 的声明顺序
+     * 目前恰好都是 SEQUENTIAL / REPEAT_ONE / REPEAT_ALL / SHUFFLE（数值 0/1/2/3），
+     * 但那是两份独立定义的隐式耦合，任一侧调整顺序就会静默错位（用户点两下变成随机）。
+     */
+    fun togglePlaybackMode() {
+        val next = when (engineModeOf(state.value.playMode)) {
+            PlayerEngine.Mode.SEQUENTIAL -> PlayerEngine.Mode.REPEAT_ALL
+            PlayerEngine.Mode.REPEAT_ALL -> PlayerEngine.Mode.REPEAT_ONE
+            PlayerEngine.Mode.REPEAT_ONE -> PlayerEngine.Mode.SHUFFLE
+            PlayerEngine.Mode.SHUFFLE -> PlayerEngine.Mode.SEQUENTIAL
+        }
+        engine.setMode(next)
+        _state.update { it.copy(playMode = playModeOrderOf(next)) }
+        // 播放模式是用户偏好，重启后必须保持；立即落盘，不等防抖。
+        persistSnapshot(commitImmediately = true)
+    }
+
+    // ---- 快照持久化与恢复（第三期） ----
+
+    /**
+     * 恢复上次的播放队列、进度与播放模式。由平台入口在引擎就绪后调用一次。
+     *
+     * **只在引擎队列为空时恢复**：这个方法是二段式启动的最后一步，调用时机可能晚于
+     * 用户已经点了歌（例如连接慢时用户先点了播放）。此时再 setQueue 会把刚排好的队列
+     * 顶掉——宁可放弃一次恢复，也不能吃掉用户的操作。
+     *
+     * 恢复后保持**暂停**：启动即出声是惊吓，不是功能。只 `prepare` 以便拿到时长、
+     * 让播放页有正确的总长度。
+     *
+     * @return true 表示确实恢复了队列；没有快照 / 快照损坏 / 全部条目在当前版本不可用
+     * （或只有模式变更）时返回 false。调用方可据此决定是否走「空队列」的初始 UI。
+     */
+    fun restoreFromSnapshot(): Boolean {
+        if (engine.itemCount() > 0) {
+            CLog.w(TAG, "restoreFromSnapshot: engine queue is not empty, skip restore")
+            return false
+        }
+        val snapshot = snapshots.read()
+        if (snapshot == null) {
+            CLog.w(TAG, "restoreFromSnapshot: no usable playback snapshot")
+            return false
+        }
+
+        // 播放模式与队列无关，先算出来：即使用户上次的队列一首都不可用，
+        // 他选的「列表循环 / 单曲循环」也该保留下来。
+        val mode = engineModeOfSnapshot(snapshot)
+
+        if (snapshot.songs.isEmpty()) {
+            CLog.d(TAG, "restoreFromSnapshot: saved playlist is empty")
+            // 空队列也要落模式：用户可能清空了队列但换了循环方式。
+            applyMode(mode)
+            return false
+        }
+
+        // 老版本快照里可能出现**当前版本已下线**的平台/音质（平台插件被移除、
+        // 音质档位改名）。这类条目无法构造播放地址，跳过它们并把其余条目的下标
+        // 重新映射——不跳过就会在启动时拿一个不存在的音质去解析地址，表现为
+        // 整个队列恢复失败或播放器直接报错。原实现同样在此处过滤。
+        val restorable = snapshot.songs.mapIndexedNotNull { index, persisted ->
+            val platform = Platform.entries.firstOrNull { it.id == persisted.platform } ?: return@mapIndexedNotNull null
+            val quality = Quality.entries.firstOrNull { it.id == persisted.quality } ?: return@mapIndexedNotNull null
+            index to buildItem(
+                Song(
+                    platform = platform,
+                    id = persisted.id,
+                    name = persisted.name,
+                    artist = persisted.artist,
+                    album = null,
+                    duration = 0L,
+                    cover = persisted.cover.takeIf { it.isNotBlank() },
+                    availableQualities = persisted.availableQualities.mapNotNull { id ->
+                        Quality.entries.firstOrNull { it.id == id }
+                    },
+                    extra = persisted.extra,
+                    localUri = persisted.localUri.takeIf { it.isNotBlank() },
+                ),
+                quality,
+            )
+        }
+        if (restorable.isEmpty()) {
+            CLog.w(TAG, "restoreFromSnapshot: no restorable songs after validation")
+            applyMode(mode)
+            return false
+        }
+        applyMode(mode)
+
+        // 当前下标要落到「原下标 >= 保存下标」的第一条上：被跳过的是它前面的条目时，
+        // 保持原来的下标会跳到别的歌；找不到就落到末项。
+        val savedIndex = snapshot.currentIndex.coerceIn(0, snapshot.songs.lastIndex)
+        val restoredIndex = restorable.indexOfFirst { (originalIndex, _) -> originalIndex >= savedIndex }
+            .takeIf { it >= 0 } ?: restorable.lastIndex
+        CLog.d(
+            TAG,
+            "restoreFromSnapshot: restored=${restorable.size}/${snapshot.songs.size}, " +
+                "currentIndex=$restoredIndex, positionMs=${snapshot.position}, playWhenReady=false",
+        )
+        engine.setQueue(restorable.map { it.second }, restoredIndex, playWhenReady = false)
+        // `setQueue` 统一从 0 起播（引擎接口不带起始位置参数），进度要单独跳。
+        engine.seekTo(snapshot.position.coerceAtLeast(0L))
+        syncQueueState()
+        // 立即落盘：恢复过程会因过滤而改变队列，写回的快照要反映「当前真实可播的队列」，
+        // 否则下次启动还要再过滤一遍。原实现在这里也做了同样的 refresh + commit。
+        persistSnapshot(refreshSongs = true, commitImmediately = true)
+        return true
+    }
+
+    /**
+     * 立即把当前队列/进度/模式写到盘上，忽略防抖。
+     *
+     * 给平台入口在「进程即将消失」的时刻调用：Android 是 `MusicPlayerService`
+     * 的 `onTaskRemoved` / `onDestroy`（原 `persistBeforeServiceStops`），桌面是窗口关闭。
+     * 这类时刻之后没有下一次回调，防抖窗口里攒着的那次位置更新会直接丢掉。
+     */
+    fun persistNow() {
+        persistSnapshot(refreshSongs = true, commitImmediately = true)
+    }
+
+    /** 把模式下发给引擎并同步到状态；恢复路径上不单独落盘，由调用方统一写。 */
+    private fun applyMode(mode: PlayerEngine.Mode) {
+        engine.setMode(mode)
+        _state.update { it.copy(playMode = playModeOrderOf(mode)) }
+    }
+
+    /**
+     * 把当前队列写进快照。
+     *
+     * 三个参数各有不可替代的作用，改签名/语义前先读这里：
+     * - [refreshSongs]：忽略 [cachedPersistedSongs] 重建歌曲列表。队列结构变化后必须为 true，
+     *   否则写出的是「新下标 + 旧列表」。
+     * - [commitImmediately]：同步落盘并**跳过防抖**。切歌、暂停、清空这些关键节点用它——
+     *   这些时刻用户最可能直接杀进程，攒着不写等于丢进度。
+     * - [allowEmptySnapshot]：允许写入空队列。用户主动清空时要存一个空快照，
+     *   否则下次启动会把「他刚删掉的队列」恢复回来。
+     *
+     * 非关键路径（播放位置回调）走防抖：[SNAPSHOT_SAVE_INTERVAL_MS] 内只更新版本号不落盘。
+     * 版本号同时用于作废「写盘期间已被新快照取代」的异步写，避免旧位置覆盖新队列。
+     */
+    private fun persistSnapshot(
+        refreshSongs: Boolean = false,
+        commitImmediately: Boolean = false,
+        allowEmptySnapshot: Boolean = false,
+    ) {
+        val itemCount = engine.itemCount()
+        if (itemCount == 0 && !allowEmptySnapshot && hasSavedSongs()) {
+            CLog.w(TAG, "persistSnapshot: ignored empty queue; preserving saved playlist")
+            return
+        }
+
+        // 版本号先自增，再判断是否落盘：窗口内的这次调用虽然没有写盘，但它代表「更新的快照」，
+        // 必须把仍在排队的那次旧异步写作废掉，否则旧位置会在稍后覆盖新数据。
+        val version = snapshotVersion.incrementAndGet()
+        if (!commitImmediately && isWithinSaveInterval()) {
+            CLog.v(TAG, "persistSnapshot: debounced (version=$version)")
+            return
+        }
+
+        val cachedSongs = cachedPersistedSongs
+        val songs = if (!refreshSongs && cachedSongs != null) {
+            cachedSongs
+        } else {
+            val refreshed = (0 until itemCount).mapNotNull { index ->
+                engine.itemAt(index)?.toSnapshotSong()
+            }
+            // 有条目反解失败（extras 缺平台/ID）：宁可不写，也不要把残缺队列写进快照——
+            // 写下去就是把「一首歌凭空消失」固化到下次启动。
+            if (itemCount > 0 && refreshed.size != itemCount) {
+                CLog.e(TAG, "persistSnapshot: skipped, metadata missing for $itemCount queue items")
+                return
+            }
+            refreshed.also { cachedPersistedSongs = it }
+        }
+        if (itemCount > 0 && songs.size != itemCount) {
+            CLog.e(TAG, "persistSnapshot: skipped, cached songs=${songs.size}, queue=$itemCount")
+            return
+        }
+
+        val snapshot = PlaybackSnapshot(
+            songs = songs,
+            currentIndex = if (itemCount == 0) 0 else engine.currentIndex().coerceIn(0, itemCount - 1),
+            position = if (itemCount == 0) 0L else engine.snapshot().positionMs.coerceAtLeast(0L),
+            mode = persistedModeOf(state.value.playMode),
+            shuffleEnabled = state.value.playMode == PlayMode.SHUFFLE_ORDER,
+        )
+        lastSnapshotSavedAt = clock()
+
+        val write = {
+            synchronized(snapshotPersistenceLock) {
+                // 写盘期间若已有更新的快照（版本号变了），这次写的就是过期数据，直接丢弃。
+                if (snapshotVersion.get() == version) {
+                    snapshots.write(snapshot)
+                    if (commitImmediately) {
+                        CLog.d(
+                            TAG,
+                            "persistSnapshot: committed songs=${songs.size}, " +
+                                "currentIndex=${snapshot.currentIndex}, positionMs=${snapshot.position}",
+                        )
+                    }
+                }
+            }
+        }
+        if (commitImmediately) {
+            // 关键节点同步写：调用方（切歌回调、服务销毁）返回后快照必须已经在盘上。
+            write()
+        } else {
+            scope.launch(ioDispatcher) { write() }
+        }
+    }
+
+    /** 是否仍在防抖窗口内（距上次真正落盘不足 [SNAPSHOT_SAVE_INTERVAL_MS]）。 */
+    private fun isWithinSaveInterval(): Boolean {
+        val last = lastSnapshotSavedAt ?: return false
+        return clock() - last < SNAPSHOT_SAVE_INTERVAL_MS
+    }
+
+    /**
+     * 快照里是否存着非空队列。
+     *
+     * 只用来回答「空队列的这次 persist 会不会覆盖掉有用的旧快照」，因此空快照
+     * （用户主动清空留下的）按「没有歌曲」处理——那本就该被后续的真实快照覆盖。
+     */
+    private fun hasSavedSongs(): Boolean {
+        if (!cachedPersistedSongs.isNullOrEmpty()) return true
+        return snapshots.read()?.songs?.isNotEmpty() == true
+    }
+
+    /** 引擎条目 → 快照条目；extras 缺平台/ID 时返回 null（条目不可恢复，不能落盘）。 */
+    private fun PlayerEngine.Item.toSnapshotSong(): PersistedSong? =
+        toPlayListItemInfo()?.let { item ->
+            val song = item.song
+            PersistedSong(
+                platform = song.platform.id,
+                id = song.id,
+                quality = item.quality.orEmpty(),
+                name = song.name,
+                artist = song.artist,
+                cover = song.cover.orEmpty(),
+                availableQualities = song.availableQualities.map { it.id },
+                extra = song.extra,
+                localUri = song.localUri.orEmpty(),
+            )
+        }
+
+    // ---- 内部 ----
+
+    /**
+     * 构造引擎条目。
+     *
+     * `key` 用 `平台:ID:音质`（[PlayCacheKeys.format]）：它是播放缓存键（[top.cyixlq.cymusic.source.PlayCacheKeys]）
+     * 的业务标识，也是错误定位的依据。UI 用的队列键另加索引前缀，见 [entryKeyOf]。
+     * extras 的 9 个业务字段由 [toExtras] 统一填写——缺一个，快照恢复就丢信息。
+     */
+    private fun buildItem(song: Song, quality: Quality): PlayerEngine.Item {
+        rememberSong(song)
+        return PlayerEngine.Item(
+            key = PlayCacheKeys.format(song.platform.id, song.id, quality.id),
+            uri = song.localUri?.takeIf { it.isNotBlank() } ?: playUri(song, quality),
+            title = song.name,
+            artist = song.artist,
+            album = song.album,
+            cover = song.cover,
+            extras = song.toExtras(quality),
+        )
+    }
+
+    /**
+     * 把引擎队列同步到 [state] / [queueState]（[PlaybackQueueState]）。
+     *
+     * 引擎回调的 `onQueueChanged` 也会走到这里：用户从系统通知栏切歌、
+     * 队列自然播完自动前进时，UI 都要跟着变。
+     *
+     * 反解失败（extras 缺平台或 ID）的条目在 [PlaybackState.playlist] 里被跳过，
+     * 但索引仍是引擎索引——所以这里不做索引重映射，保持两边下标一致。
+     */
+    private fun syncQueueState() {
+        val count = engine.itemCount()
+        val playlist = (0 until count).mapNotNull { index ->
+            engine.itemAt(index)?.let { item -> item.toPlayListItemInfo(entryKeyOf(index, item)) }
+        }
+        val currentIndex = engine.currentIndex()
+        val current = engine.currentItem()?.let { item ->
+            item.toPlayListItemInfo(entryKeyOf(currentIndex, item))
+        }
+        _queueState.value = PlaybackQueueState(currentPlayInfo = current, playlist = playlist)
+        _state.update { it.copy(currentPlayInfo = current, playlist = playlist) }
+        // 歌词在这里不重算：它由 [refreshCurrentLrc] 按 `平台:ID` 单独维护，
+        // 那条路径不依赖 extras 能否反解（缺字段时仍能按 key 对上已缓存的歌词）。
+    }
+
+    /**
+     * 队列项在 UI 里的唯一键。
+     *
+     * 不能直接用引擎键：`平台:ID:音质` 只标识「哪首歌的哪档音质」，同一首歌可以在队列里
+     * 排两份（原实现的 `mediaId` 是每条随机 UUID，正是为此）。而这个键会被
+     * `LazyColumn(key = …)` 直接使用，重复即崩溃。加索引前缀后与队列条目一一对应。
+     */
+    private fun entryKeyOf(index: Int, item: PlayerEngine.Item): String = "$index:${item.key}"
+}
+
+/**
+ * `PlayMode.*_ORDER` → 引擎模式。
+ *
+ * **按名字显式对应，不用 ordinal / valueOf**：两侧目前数值恰好一致
+ * （0/1/2/3 且声明顺序相同），但那是两份独立定义的隐式耦合——
+ * 任一侧将来插入一个模式或调整顺序，按数值转换会静默错位。
+ * 无法识别的数值回退到顺序播放（等同 Media3 的 REPEAT_MODE_OFF）。
+ */
+private fun engineModeOf(playMode: Int): PlayerEngine.Mode = when (playMode) {
+    PlayMode.SEQUENTIAL_ORDER -> PlayerEngine.Mode.SEQUENTIAL
+    PlayMode.REPEAT_ONE_ORDER -> PlayerEngine.Mode.REPEAT_ONE
+    PlayMode.REPEAT_ALL_ORDER -> PlayerEngine.Mode.REPEAT_ALL
+    PlayMode.SHUFFLE_ORDER -> PlayerEngine.Mode.SHUFFLE
+    else -> PlayerEngine.Mode.SEQUENTIAL
+}
+
+/** [PlayerEngine.Mode] → `PlayMode.*_ORDER`（写进 [PlaybackState.playMode] 的数值）。 */
+private fun playModeOrderOf(mode: PlayerEngine.Mode): Int = when (mode) {
+    PlayerEngine.Mode.SEQUENTIAL -> PlayMode.SEQUENTIAL_ORDER
+    PlayerEngine.Mode.REPEAT_ONE -> PlayMode.REPEAT_ONE_ORDER
+    PlayerEngine.Mode.REPEAT_ALL -> PlayMode.REPEAT_ALL_ORDER
+    PlayerEngine.Mode.SHUFFLE -> PlayMode.SHUFFLE_ORDER
+}
+
+/**
+ * [PlaybackState.playMode] → 快照里的 `mode` 字段（磁盘键名仍是 `repeatMode`）。
+ *
+ * SHUFFLE 落成 `REPEAT_ALL_ORDER` 而不是 3：旧实现存的是 Media3 的
+ * `Player.repeatMode`（只有 0/1/2），随机播放在那份数据里是「repeat=ALL + shuffle=true」。
+ * 写成 3 会让回退到旧版本的用户读到不认识的重复模式；保持 0/1/2 + 独立的 shuffle 位，
+ * 新旧格式就能互认。
+ */
+private fun persistedModeOf(playMode: Int): Int = when (playMode) {
+    PlayMode.REPEAT_ONE_ORDER -> PlayMode.REPEAT_ONE_ORDER
+    PlayMode.REPEAT_ALL_ORDER, PlayMode.SHUFFLE_ORDER -> PlayMode.REPEAT_ALL_ORDER
+    else -> PlayMode.SEQUENTIAL_ORDER
+}
+
+/**
+ * 快照 → 引擎模式。
+ *
+ * 先看 `shuffleEnabled`：旧格式里随机 = `repeatMode=ALL` + `shuffleEnabled=true`，
+ * 单看 repeat 值会把它恢复成「列表循环」——用户的随机模式就丢了。
+ * 也接受 `mode=3`（[PlayMode.SHUFFLE_ORDER]，共享格式自己写出的形态）。
+ */
+private fun engineModeOfSnapshot(snapshot: PlaybackSnapshot): PlayerEngine.Mode = when {
+    snapshot.shuffleEnabled -> PlayerEngine.Mode.SHUFFLE
+    snapshot.mode == PlayMode.SHUFFLE_ORDER -> PlayerEngine.Mode.SHUFFLE
+    else -> engineModeOf(snapshot.mode)
+}
+
+/**
+ * 默认播放地址：`cymusic://平台/ID?q=音质`。
+ *
+ * Android 侧由 `MusicPlayerService` 的 `ResolvingDataSource` 在真正加载时换成 CDN 直链
+ * （解析要联网，放不进入队路径）。桌面端没有这层，必须自己注入真实地址。
+ */
+internal fun defaultPlayUri(song: Song, quality: Quality): String =
+    "cymusic://${song.platform.id}/${song.id}?q=${quality.id}"
+
+private const val TAG = "PlaybackCoordinator"
+
+/**
+ * 快照写盘的最小间隔（毫秒）。
+ *
+ * 播放位置每秒都在变，每次回调都写盘会让 SharedPreferences / 属性文件成为播放热路径上的
+ * 同步 IO，表现为拖动进度条或切歌时卡顿。窗口内的调用只更新版本号，不落盘；
+ * 切歌、暂停、清空这类关键节点走 `commitImmediately` 绕过它。
+ *
+ * **这不是可省的优化**：去掉后桌面端每 500ms 一次的进度回调都会整份重写偏好文件。
+ */
+private const val SNAPSHOT_SAVE_INTERVAL_MS = 5_000L
+
+/**
+ * 播放页读的完整状态。
+ *
+ * 字段名/类型从 `PlaybackRepository` 原样搬来（阶段 3 已把 `playbackState` 换成
+ * [PlayerEngine.PlaybackStatus]），不要在这里引入 Media3 / VLCJ 类型。
+ */
+data class PlaybackState(
+    val currentPlayInfo: PlayListItemInfo? = null,
+    val currentLrc: String = "",
+    val playlist: List<PlayListItemInfo> = emptyList(),
+    val isPlaying: Boolean = false,
+    val position: Long = 0L,
+    val duration: Long = 0L,
+    val playbackState: PlayerEngine.PlaybackStatus = PlayerEngine.PlaybackStatus.IDLE,
+    val playMode: Int = PlayMode.SEQUENTIAL_ORDER,
+    val errorMessage: String? = null
+)
+
+/** 队列页读的状态。字段名/类型从 `PlaybackRepository` 原样搬来。 */
+data class PlaybackQueueState(
+    val currentPlayInfo: PlayListItemInfo? = null,
+    val playlist: List<PlayListItemInfo> = emptyList()
+)
