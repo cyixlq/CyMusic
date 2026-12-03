@@ -449,6 +449,26 @@ implementation(libs.adaptive.layout)       // org.jetbrains.compose.material3.ad
 - 桌面歌词：独立置顶窗口
 - 下载：文件系统直写（替代 MediaStore）
 
+**完成情况（2026-12-03）**
+
+| 项 | 状态 | 落点 |
+|---|---|---|
+| 窗口记忆（尺寸/位置/最大化）+ 最小尺寸 | 完成 | `ui/WindowStateStore.kt` |
+| 系统托盘（播放/切歌/显示/退出） | 完成 | `ui/DesktopTray.kt` |
+| 全局媒体键（Windows） | 完成 | `ui/MediaKeyHandler.kt` |
+| 桌面歌词（置顶透明窗口） | 完成 | `ui/DesktopLyricWindow.kt` + 共享 `LyricLineLocator` |
+| 下载直写文件系统 | 完成 | `download/DesktopDownloader.kt` + 共享 `DownloadCore` |
+| 任务栏进度 | 未做 | 需要 AWT `Taskbar` + 平台差异处理 |
+| 全屏 | 未做 | 未在需求验收项里 |
+
+**踩坑记录**
+
+- 媒体键第一版自己声明 `user32.GetMessage`，运行期 `UnsatisfiedLinkError`。
+  改用 `jna-platform` 现成的 `User32` 后正常，实机输出「已注册媒体键 3/3」。
+  这类错误编译期发现不了，必须实机启动验证。
+- `application { }` 与 `Window { }` 的 lambda 都是 `@Composable` 作用域，
+  但 `minimumSize` 不是 `Window` 的参数，要从 `FrameWindowScope.window` 上设。
+
 ## 6. 测试策略
 
 | 层级 | 手段 | 覆盖 |
