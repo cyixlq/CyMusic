@@ -15,7 +15,7 @@ class EngineProbeActivity : Activity() {
     }
 
     private fun runProbe() {
-        val engine = SourceEngine(applicationContext)
+        val engine = SourceEngine(AndroidSourcePlatform(applicationContext))
         try {
             val started = engine.start()
             CLog.i(TAG, "PROBE start=$started sources=${engine.sources?.length() ?: -1}")

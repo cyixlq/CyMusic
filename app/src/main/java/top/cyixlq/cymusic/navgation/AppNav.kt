@@ -43,12 +43,21 @@ import top.cyixlq.cymusic.ui.theme.CyMusicTheme
 import top.cyixlq.cymusic.update.UpdateCheckDialog
 import top.cyixlq.cymusic.update.UpdateCheckResult
 import top.cyixlq.cymusic.update.UpdateChecker
+import androidx.compose.runtime.CompositionLocalProvider
+import top.cyixlq.cymusic.AndroidIconTable
+import top.cyixlq.cymusic.AndroidStringTable
+import top.cyixlq.cymusic.ui.res.LocalIconTable
+import top.cyixlq.cymusic.ui.res.LocalStringTable
 
 @Composable
 fun AppNav() {
     val backStack = rememberNavBackStack(Route.Home)
     LocalNavController.set(backStack)
     CyMusicTheme {
+        CompositionLocalProvider(
+            LocalStringTable provides AndroidStringTable,
+            LocalIconTable provides AndroidIconTable,
+        ) {
         // 启动时检查更新：有更新或请求失败时弹框（见 UpdateCheckDialog）。
         val context = LocalContext.current
         var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
@@ -171,6 +180,7 @@ fun AppNav() {
                 }
             }
         )
+    }
     }
 }
 

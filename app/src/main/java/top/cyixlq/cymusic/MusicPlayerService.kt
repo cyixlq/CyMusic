@@ -41,6 +41,7 @@ import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.source.PlayCacheKeys
 import top.cyixlq.cymusic.source.PlayUrlResult
+import top.cyixlq.cymusic.source.AndroidSourcePlatform
 import top.cyixlq.cymusic.source.SourceEngine
 import top.cyixlq.cymusic.source.buildMusicInfo
 import top.cyixlq.cymusic.utils.CLog
@@ -72,7 +73,7 @@ class MusicPlayerService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
-        val engine = SourceEngine(applicationContext)
+        val engine = SourceEngine(AndroidSourcePlatform(applicationContext))
         sourceEngine = engine
         Thread({ engine.start() }, "SourceEngineBoot").start()
         val httpDataSource = DefaultHttpDataSource.Factory()

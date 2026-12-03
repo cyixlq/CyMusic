@@ -1,0 +1,61 @@
+{
+  "abstime": 1509090475,
+  "ctime": 1508985569,
+  "id": 927216081,
+  "info": "听民谣是种态度，无关心情，没事瞎溜达时候听",
+  "ispub": true,
+  "musiclist": [
+    {
+      "id": "2134876",
+      "name": "南方姑娘",
+      "artist": "赵雷",
+      "album": "赵小雷",
+      "albumid": "191420",
+      "albumpic": "http://img2.kuwo.cn/star/albumcover/120/s3s61/55/1972534317.jpg",
+      "artistPic": "http://img4.kuwo.cn/star/starheads/120/5/40/40754138.jpg",
+      "duration": "332",
+      "N_MINFO": "level:bcms,bitrate:22000,format:mgg,size:28.49Mb;level:zply,bitrate:20900,format:mflac,size:200.6Mb;level:ff,bitrate:2000,format:flac,size:31.92Mb;level:p,bitrate:300,format:ogg,size:12.32Mb;level:ac4,bitrate:11000,format:mp4,size:10.19Mb;level:dd4,bitrate:11500,format:mp4,size:17.78Mb;level:dd6,bitrate:11600,format:mp4,size:25.39Mb;level:dd7,bitrate:11700,format:mp4,size:30.5Mb;level:p,bitrate:320,format:mp3,size:12.69Mb;level:h,bitrate:128,format:mp3,size:5.08Mb;level:s,bitrate:48,format:aac,size:1.92Mb;level:zp,bitrate:20000,format:zp,size:zpMb",
+      "MINFO": "level:ff,bitrate:2000,format:flac,size:31.92Mb;level:p,bitrate:300,format:ogg,size:12.32Mb;level:p,bitrate:320,format:mp3,size:12.69Mb;level:s,bitrate:48,format:aac,size:1.92Mb;level:h,bitrate:128,format:mp3,size:5.08Mb"
+    },
+    {
+      "id": "22868708",
+      "name": "遥不可及的你",
+      "artist": "花粥",
+      "album": "",
+      "albumid": "0",
+      "albumpic": "",
+      "artistPic": "http://img4.kuwo.cn/star/starheads/120/s4s9/18/2048241941.jpg",
+      "duration": "150",
+      "N_MINFO": "level:ff,bitrate:2000,format:flac,size:11.39Mb;level:p,bitrate:320,format:mp3,size:5.76Mb;level:h,bitrate:128,format:mp3,size:2.3Mb;level:s,bitrate:48,format:aac,size:899.65Kb;level:zp,bitrate:20000,format:zp,size:zpMb",
+      "MINFO": "level:ff,bitrate:2000,format:flac,size:11.39Mb;level:p,bitrate:320,format:mp3,size:5.76Mb;level:s,bitrate:48,format:aac,size:899.65Kb;level:h,bitrate:128,format:mp3,size:2.3Mb"
+    },
+    {
+      "id": "8209828",
+      "name": "儿时",
+      "artist": "刘昊霖",
+      "album": "儿时",
+      "albumid": "850817",
+      "albumpic": "http://img4.kuwo.cn/star/albumcover/120/s4s1/65/2734200862.jpg",
+      "artistPic": "http://img4.kuwo.cn/star/starheads/120/s4s27/10/236849299.jpg",
+      "duration": "261",
+      "N_MINFO": "level:dtsx,bitrate:25000,format:mmp4,size:7.02Mb;level:bcms,bitrate:22000,format:mgg,size:17.82Mb;level:zpga501,bitrate:20501,format:mflac,size:63.69Mb;level:zpga201,bitrate:20201,format:mflac,size:24.98Mb;level:zpga714,bitrate:24000,format:mgg,size:31.18Mb;level:ff,bitrate:2000,format:flac,size:25.21Mb;level:p,bitrate:192,format:ogg,size:5.63Mb;level:p,bitrate:300,format:ogg,size:8.92Mb;level:h,bitrate:100,format:ogg,size:2.88Mb;level:p,bitrate:320,format:mp3,size:9.96Mb;level:h,bitrate:128,format:mp3,size:3.99Mb;level:s,bitrate:48,format:aac,size:1.52Mb;level:zp,bitrate:20000,format:zp,size:zpMb",
+      "MINFO": "level:ff,bitrate:2000,format:flac,size:25.21Mb;level:p,bitrate:192,format:ogg,size:5.63Mb;level:p,bitrate:300,format:ogg,size:8.92Mb;level:h,bitrate:100,format:ogg,size:2.88Mb;level:p,bitrate:320,format:mp3,size:9.96Mb;level:s,bitrate:48,format:aac,size:1.52Mb;level:h,bitrate:128,format:mp3,size:3.99Mb"
+    }
+  ],
+  "pic": "http://star.kuwo.cn/star/userpl2015/58/12/1508987764293_412924458_150.jpg",
+  "playnum": 120979,
+  "pn": 0,
+  "result": "ok",
+  "rn": 1000,
+  "sharenum": 34,
+  "songtime": 1591946937,
+  "state": 0,
+  "tag": "",
+  "tagid": "",
+  "title": "散步听民谣请使劲矫情",
+  "total": 16,
+  "type": "",
+  "uid": 412924458,
+  "uname": "散步听民谣请使劲矫情",
+  "validtotal": 0
+}

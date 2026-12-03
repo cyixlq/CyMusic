@@ -21,4 +21,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "CyMusic"
 include(":app")
+include(":shared")
+include(":desktop")
  

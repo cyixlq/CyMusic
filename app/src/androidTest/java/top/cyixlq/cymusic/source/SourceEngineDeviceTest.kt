@@ -15,7 +15,7 @@ class SourceEngineDeviceTest {
     @Test
     fun engineBootsAndReportsSources() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val engine = SourceEngine(context)
+        val engine = SourceEngine(AndroidSourcePlatform(context))
         try {
             assertTrue("engine failed to initialize", engine.start())
             val sources = engine.sources
@@ -28,7 +28,7 @@ class SourceEngineDeviceTest {
     @Test
     fun musicUrlReturnsHttpUrlForSupportedQuality() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val engine = SourceEngine(context)
+        val engine = SourceEngine(AndroidSourcePlatform(context))
         try {
             assertTrue("engine failed to initialize", engine.start())
             val latch = CountDownLatch(1)
@@ -40,8 +40,10 @@ class SourceEngineDeviceTest {
                 .put("source", "kw")
                 .put("interval", "04:29")
                 .put("songmid", "228908")
-            engine.musicUrl("kw", "320k", sample) {
-                url = it
+            // Task 3 起回调签名是 `(PlayUrlResult) -> Unit`（此前是 String），
+            // 这个测试自 d24bcec 后就与实现脱节，编译验收时暴露出来。
+            engine.musicUrl("kw", "320k", sample) { result ->
+                if (result is PlayUrlResult.Success) url = result.url
                 latch.countDown()
             }
             assertTrue("musicUrl timed out", latch.await(20, TimeUnit.SECONDS))

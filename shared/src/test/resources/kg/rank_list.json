@@ -1,0 +1,1037 @@
+{
+  "errcode": 0,
+  "data": {
+    "info": [
+      {
+        "children": [],
+        "base_img": "",
+        "rankname": "TOP500",
+        "new_cycle": 1800,
+        "banner_9": "http://imge.kugou.com/mcommon/{size}/20220112/20220112175202472916.png",
+        "album_img_9": "http://imge.kugou.com/stdmusic/{size}/20260924/20260924154603458622.jpg",
+        "table_plaque": "http://imge.kugou.com/mcommon/{size}/20240311/20240311161214589894.png",
+        "update_frequency_type": 1,
+        "play_times": 9758322,
+        "img_9": "http://imge.kugou.com/mcommon/{size}/20241219/20241219164221229666.png",
+        "is_city_rank": 0,
+        "classify": 1,
+        "haschildren": 0,
+        "songinfo": [
+          {
+            "album_audio_id": 967249675,
+            "trans_param": {
+              "ogg_128_hash": "03313E60BFC3A0FE2B0ED1B197B613B8",
+              "classmap": {
+                "attr0": 234881032
+              },
+              "language": "国语",
+              "cpy_attr0": 58720256,
+              "musicpack_advance": 0,
+              "display": 0,
+              "display_rate": 0,
+              "ogg_320_filesize": 9240075,
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20260924/20260924154603458622.jpg",
+              "cpy_map": "2",
+              "provider": 5,
+              "flags": [],
+              "qualitymap": {
+                "bits": "8fffc0db411fefebd00e474",
+                "attr0": 1023468660,
+                "attr1": 1747189245
+              },
+              "is_original": 1,
+              "ogg_320_hash": "949762B2C8E6DA2D3F6EDABC8C39E915",
+              "cid": 667309705,
+              "ogg_128_filesize": 2713812,
+              "cpy_grade": 5,
+              "ipmap": {
+                "attr0": 33554432,
+                "bits": "10000002000000"
+              },
+              "hash_offset": {
+                "clip_hash": "7B83F777DAADAEA8769B9C04E244F003",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960121,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "90B7F80BC14F2C56CDC3E757E2F86CD3"
+              },
+              "hash_multitrack": "4CE55A2ADBCECBF00EA2CC615A4E3F5F",
+              "pay_block_tpl": 1,
+              "cpy_level": 1
+            },
+            "name": "时过境迁",
+            "author": "苏艺馨Chency",
+            "songname": "苏艺馨Chency - 时过境迁"
+          },
+          {
+            "album_audio_id": 981116540,
+            "trans_param": {
+              "cpy_grade": 6,
+              "classmap": {
+                "attr0": 234881032
+              },
+              "provider": 1,
+              "free_limited": 1,
+              "cpy_attr0": 50339840,
+              "ogg_320_filesize": 8374734,
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20261102/20261102010041791724.jpg",
+              "musicpack_advance": 0,
+              "ogg_128_filesize": 2507431,
+              "display_rate": 0,
+              "language": "英语",
+              "hash_offset": {
+                "clip_hash": "B06F9C4D13C366753E494D649CE1A137",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960211,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "E406B50445CF990DBF5B0AB74EC8F8B6"
+              },
+              "cpy_map": "2",
+              "ogg_320_hash": "3FEAAB83E13D9F2A8C8FD038C0778EC0",
+              "ogg_128_hash": "0FF8BF0E4E3D81CC88325D1CCFA9A8CF",
+              "qualitymap": {
+                "bits": "800000db41000003500c034",
+                "attr0": 889241652,
+                "attr1": 1746927616
+              },
+              "is_original": 6,
+              "cid": 681673760,
+              "flags": [],
+              "songname_suffix": "(feat. 王菲季候风)",
+              "pay_block_tpl": 1,
+              "ipmap": {
+                "attr0": 9680457728,
+                "bits": "10000241001000"
+              },
+              "appid_block": "2906,3124",
+              "display": 0,
+              "hash_multitrack": "536D83117B40FEDA19EA92420303CE8B",
+              "cpy_level": 1
+            },
+            "name": "Hong Kong (feat. 王菲季候风)",
+            "author": "The Weeknd",
+            "songname": "The Weeknd - Hong Kong (feat. 王菲季候风)"
+          },
+          {
+            "album_audio_id": 39960424,
+            "trans_param": {
+              "cpy_grade": 5,
+              "classmap": {
+                "attr0": 234881032
+              },
+              "language": "国语",
+              "cpy_attr0": 58735744,
+              "musicpack_advance": 1,
+              "display": 0,
+              "display_rate": 0,
+              "ogg_320_filesize": 10715298,
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20250125/20250125121806952929.jpg",
+              "cpy_map": "2",
+              "flags": [],
+              "hash_offset": {
+                "clip_hash": "755F5DC81AB056A370D772FD3B3A7F4B",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960131,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "21083491AE28FB6DC13F40228CE50D7E"
+              },
+              "qualitymap": {
+                "bits": "8fffc0db411ffffff3fc075",
+                "attr0": 2134884469,
+                "attr1": 1747189759
+              },
+              "is_original": 1,
+              "ogg_320_hash": "F6491491F26E39FDC66EF500E3D32BF8",
+              "cid": 18674022,
+              "ogg_128_hash": "85DDB8C9A5F5FD3DCFA6090F297906BC",
+              "pay_block_tpl": 1,
+              "ipmap": {
+                "attr0": 2200197664772,
+                "bits": "20046001004"
+              },
+              "appid_block": "3124",
+              "hash_multitrack": "5A55EBBBDB639A2013824D17664F5F48",
+              "ogg_128_filesize": 3051979,
+              "cpy_level": 1
+            },
+            "name": "天龙八部之宿敌",
+            "author": "许嵩",
+            "songname": "许嵩 - 天龙八部之宿敌"
+          }
+        ],
+        "rank_cid": 154439,
+        "share_bg": "http://imge.kugou.com/mcommon/{size}/20240505/20240505213952649412.png",
+        "id": 2,
+        "jump_url": "",
+        "album_cover_color": "#64643d",
+        "share_logo": "http://imge.kugou.com/mcommon/{size}/20240311/20240311161212168226.png",
+        "bannerurl": "http://imge.kugou.com/mcommonbanner/{size}/20181019/20181019122517263545.jpg",
+        "zone": "tx6_gz_kmr",
+        "show_play_count": 1,
+        "isvol": 1,
+        "rank_id_publish_date": "2026-11-03 08:30:00",
+        "issue": 307,
+        "img_cover": "http://imge.kugou.com/mcommon/{size}/20241219/20241219164226731176.png",
+        "custom_type": 0,
+        "intro": "数据来源：全曲库歌曲\r\n排序方式：按照歌曲产生的完整播放，收藏和分享数据综合进行排名\r\n更新频率：每天",
+        "rankid": 8888,
+        "update_frequency": "每天",
+        "banner7url": "http://imge.kugou.com/mcommon/{size}/20241219/20241219164215715999.png",
+        "show_play_button": 0,
+        "video_ending": "http://imge.kugou.com/mcommon/{size}/20240313/20240313142811662716.jpg",
+        "jump_title": "",
+        "is_timing": 1,
+        "count_down": 1800,
+        "extra": {
+          "resp": {
+            "scheduled_release_conf": {
+              "scheduled_release_time": "10:00:00",
+              "latest_rank_cid": 154439,
+              "latest_rank_cid_publish_date": "2026-11-03 08:30:00"
+            },
+            "five_year_total": 195,
+            "new_total": 9,
+            "enjoy_total": 0,
+            "recent_year_total": 154,
+            "follow_total": 0,
+            "all_total": 500,
+            "vip_total": 0,
+            "rank_tag": [
+              {
+                "desc": "有9首上新",
+                "type": 3
+              }
+            ]
+          }
+        },
+        "ranktype": 2,
+        "imgurl": "http://imge.kugou.com/mcommon/{size}/20241219/20241219164209670219.png"
+      },
+      {
+        "children": [],
+        "base_img": "",
+        "rankname": "国潮音乐榜",
+        "new_cycle": 0,
+        "banner_9": "http://imge.kugou.com/mcommon/{size}/20241120/20241120202656406136.png",
+        "album_img_9": "http://imge.kugou.com/stdmusic/{size}/20260328/20260328134050311250.jpg",
+        "table_plaque": "",
+        "update_frequency_type": 0,
+        "play_times": 16257,
+        "img_9": "http://imge.kugou.com/mcommon/{size}/20241120/20241120202652582516.jpg",
+        "is_city_rank": 0,
+        "classify": 5,
+        "haschildren": 0,
+        "songinfo": [
+          {
+            "album_audio_id": 859349668,
+            "trans_param": {
+              "pay_block_tpl": 1,
+              "classmap": {
+                "attr0": 234881032
+              },
+              "language": "国语",
+              "cpy_attr0": 41958528,
+              "ogg_320_filesize": 14296952,
+              "musicpack_advance": 1,
+              "display": 0,
+              "display_rate": 0,
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20260328/20260328134050311250.jpg",
+              "provider": 5,
+              "cpy_map": "2",
+              "hash_offset": {
+                "clip_hash": "52312D3DA0E547DAB046B0A9C92DB5BB",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960115,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "EBF963275D37BFAC0CCCCEEA8991A732"
+              },
+              "ogg_320_hash": "B5E5FBA5EBFCAC7E54C13956AEB2B599",
+              "qualitymap": {
+                "bits": "8fffc0db411fefebf3bc074",
+                "attr0": 1060880500,
+                "attr1": 1747189245
+              },
+              "is_original": 1,
+              "cid": 582900856,
+              "flags": [],
+              "ogg_128_hash": "3BBC7047E8C1BD8D6F26D874AB53E373",
+              "ogg_128_filesize": 4153362,
+              "ipmap": {
+                "attr0": 138613362688,
+                "bits": "10002046001000"
+              },
+              "appid_block": "3124",
+              "hash_multitrack": "4B6D1E0113BF3EB95F45412ECD45A78E",
+              "cpy_grade": 5,
+              "cpy_level": 1
+            },
+            "name": "大江南",
+            "author": "刀郎、奚晓天",
+            "songname": "刀郎、奚晓天 - 大江南"
+          },
+          {
+            "album_audio_id": 947444683,
+            "trans_param": {
+              "ogg_128_hash": "E8E38512124175CB61DA9677814AB0E6",
+              "classmap": {
+                "attr0": 234881032
+              },
+              "language": "国语",
+              "cpy_attr0": 58720256,
+              "musicpack_advance": 0,
+              "display": 0,
+              "display_rate": 0,
+              "ogg_320_filesize": 6865995,
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20260812/20260812143453266688.jpg",
+              "cpy_map": "2",
+              "provider": 5,
+              "flags": [],
+              "qualitymap": {
+                "bits": "8fffc0db411fefebf3bc074",
+                "attr0": 1060880500,
+                "attr1": 1747189245
+              },
+              "is_original": 1,
+              "ogg_320_hash": "1557911311939EADDCBBD4C715CF5CAF",
+              "cid": 652922934,
+              "ogg_128_filesize": 2098129,
+              "cpy_grade": 5,
+              "ipmap": {
+                "attr0": 154719490048,
+                "bits": "10002406001000"
+              },
+              "hash_offset": {
+                "clip_hash": "A116A42AF139EF841CF9DB5700C585C5",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960117,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "A5094CE1D1BFCA1E34CBA15FE4CA9330"
+              },
+              "hash_multitrack": "5F25D712516482C2DE23BA936B963677",
+              "pay_block_tpl": 1,
+              "cpy_level": 1
+            },
+            "name": "牡丹亭",
+            "author": "浅影阿",
+            "songname": "浅影阿 - 牡丹亭"
+          },
+          {
+            "album_audio_id": 802322475,
+            "trans_param": {
+              "ogg_128_hash": "7923F14481667E489274F435E4C12DF2",
+              "classmap": {
+                "attr0": 234881032
+              },
+              "language": "国语",
+              "cpy_attr0": 8404096,
+              "musicpack_advance": 1,
+              "display": 0,
+              "display_rate": 0,
+              "ogg_320_filesize": 9656760,
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20251016/20251016173541719112.jpg",
+              "cpy_map": "2",
+              "provider": 5,
+              "flags": [],
+              "qualitymap": {
+                "bits": "8fffc0db411fefeff14e474",
+                "attr0": 2132075636,
+                "attr1": 1747189245
+              },
+              "is_original": 1,
+              "ogg_320_hash": "F3663DFB75502084464CE5920BB9C577",
+              "cid": 540717967,
+              "ogg_128_filesize": 2908687,
+              "cpy_grade": 5,
+              "ipmap": {
+                "attr0": 138546253824,
+                "bits": "10002042001000"
+              },
+              "hash_offset": {
+                "clip_hash": "31D7D51E2E2D948D041EAD514763DFB5",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960115,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "4876BE6636931D272D2E5D8757ADF751"
+              },
+              "hash_multitrack": "94D1A0815851EF54B2B28CEF742D92B5",
+              "pay_block_tpl": 1,
+              "cpy_level": 1
+            },
+            "name": "月半满",
+            "author": "云朵",
+            "songname": "云朵 - 月半满"
+          }
+        ],
+        "rank_cid": 147778,
+        "share_bg": "",
+        "id": 381,
+        "jump_url": "https://h5.kugou.com/rank/v-25ff3dc2/index.html?no_header=1&isHideTitleBar=1",
+        "album_cover_color": "#644f3d",
+        "share_logo": "http://imge.kugou.com/mcommon/{size}/20241120/20241120202714284821.png",
+        "bannerurl": "",
+        "zone": "tx6_gz_kmr",
+        "show_play_count": 1,
+        "isvol": 1,
+        "rank_id_publish_date": "2026-10-30 03:00:02",
+        "issue": 45,
+        "img_cover": "http://imge.kugou.com/mcommon/{size}/20241120/20241120202704171523.jpg",
+        "custom_type": 0,
+        "intro": "酷狗音乐结合平台特色，通过播放、传播、互动等维度，结合歌曲自身播放热度等综合评估推出的全新音乐榜单",
+        "rankid": 85897,
+        "update_frequency": "周五凌晨更新周榜",
+        "banner7url": "http://imge.kugou.com/mcommon/{size}/20241120/20241120202648670370.jpg",
+        "show_play_button": 0,
+        "video_ending": "http://imge.kugou.com/mcommon/{size}/20240313/20240313142811662716.jpg",
+        "jump_title": "国潮音乐榜",
+        "is_timing": 0,
+        "count_down": 0,
+        "extra": {
+          "resp": {
+            "scheduled_release_conf": {
+              "scheduled_release_time": "00:00:00",
+              "latest_rank_cid": 147778,
+              "latest_rank_cid_publish_date": "2026-10-30 03:00:02"
+            },
+            "five_year_total": 99,
+            "new_total": 2,
+            "enjoy_total": 0,
+            "recent_year_total": 35,
+            "follow_total": 0,
+            "all_total": 100,
+            "vip_total": 0,
+            "rank_tag": [
+              {
+                "desc": "有2首上新",
+                "type": 3
+              }
+            ]
+          }
+        },
+        "ranktype": 1,
+        "imgurl": "http://imge.kugou.com/mcommon/{size}/20241120/20241120202644296668.jpg"
+      },
+      {
+        "children": [],
+        "base_img": "",
+        "rankname": "视频号热歌酷狗榜",
+        "new_cycle": 0,
+        "banner_9": "http://imge.kugou.com/mcommon/{size}/20251125/20251125164849670633.jpg",
+        "album_img_9": "http://imge.kugou.com/stdmusic/{size}/20261002/20261002105627776078.jpg",
+        "table_plaque": "",
+        "update_frequency_type": 1,
+        "play_times": 769714,
+        "img_9": "http://imge.kugou.com/mcommon/{size}/20251125/20251125164846303137.jpg",
+        "is_city_rank": 0,
+        "classify": 1,
+        "haschildren": 0,
+        "songinfo": [
+          {
+            "album_audio_id": 968481428,
+            "trans_param": {
+              "pay_block_tpl": 1,
+              "classmap": {
+                "attr0": 234881032
+              },
+              "language": "国语",
+              "cpy_attr0": 58727552,
+              "ogg_320_filesize": 8395818,
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20261002/20261002105627776078.jpg",
+              "musicpack_advance": 1,
+              "display": 0,
+              "display_rate": 0,
+              "provider": 5,
+              "hash_offset": {
+                "clip_hash": "C34D9FE4625433B2A6F711E79E176AB5",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960131,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "EE73F84EA521973585DA27A319C2E68C"
+              },
+              "cpy_map": "2",
+              "ogg_320_hash": "0322CE85736FEE8CFA355E87A798A06A",
+              "ogg_128_hash": "226C4D6EC5EA4B1812C9B811F107CDE5",
+              "qualitymap": {
+                "bits": "8fffc0db4107efeb500e434",
+                "attr0": 889250868,
+                "attr1": 1746992637
+              },
+              "is_original": 2,
+              "cid": 668260189,
+              "flags": [],
+              "songname_suffix": "(合唱版)",
+              "cpy_grade": 5,
+              "ipmap": {
+                "attr0": 281629629091840,
+                "bits": "11002402001000"
+              },
+              "appid_block": "3124",
+              "ogg_128_filesize": 2424078,
+              "hash_multitrack": "954E18366E578DB283321D30DE7E3831",
+              "cpy_level": 1
+            },
+            "name": "祝福祖国 (合唱版)",
+            "author": "晴婉、赵若海",
+            "songname": "晴婉、赵若海 - 祝福祖国 (合唱版)"
+          },
+          {
+            "album_audio_id": 965944919,
+            "trans_param": {
+              "pay_block_tpl": 1,
+              "classmap": {
+                "attr0": 234881032
+              },
+              "language": "国语",
+              "cpy_attr0": 58735744,
+              "ogg_320_filesize": 6526267,
+              "musicpack_advance": 1,
+              "display": 0,
+              "display_rate": 0,
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20261012/20261012102801547404.jpg",
+              "provider": 5,
+              "cpy_map": "2",
+              "hash_offset": {
+                "clip_hash": "72FB739E3A06CC631EABBCFCB7AC8DE6",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960151,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "C1C304F4800CB510D8B58D3ED025B8B9"
+              },
+              "ogg_320_hash": "29745722D19FC842272C4138DF44FB5F",
+              "qualitymap": {
+                "bits": "8fffc0db411fefebd00e474",
+                "attr0": 1023468660,
+                "attr1": 1747189245
+              },
+              "is_original": 2,
+              "cid": 666292490,
+              "flags": [],
+              "ogg_128_hash": "319A35FBAE72EBC30F6EC0E6CBA6E53F",
+              "ogg_128_filesize": 2055867,
+              "ipmap": {
+                "attr0": 17213427712,
+                "bits": "10000402001000"
+              },
+              "appid_block": "3124",
+              "hash_multitrack": "7A99ACA878BF47E5F9BE192EB1EB57C7",
+              "cpy_grade": 5,
+              "cpy_level": 1
+            },
+            "name": "无奈的思绪",
+            "author": "嘉慧",
+            "songname": "嘉慧 - 无奈的思绪"
+          },
+          {
+            "album_audio_id": 879490214,
+            "trans_param": {
+              "pay_block_tpl": 1,
+              "classmap": {
+                "attr0": 234881032
+              },
+              "language": "国语",
+              "cpy_attr0": 58735744,
+              "ogg_320_filesize": 9460902,
+              "musicpack_advance": 1,
+              "display": 0,
+              "display_rate": 0,
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20260604/20260604164021847508.jpg",
+              "provider": 5,
+              "cpy_map": "2",
+              "hash_offset": {
+                "clip_hash": "11588236770AEC2A2FC449F28B6447EF",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960143,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "F4CEA74FD41857D8227BB4EEB02BA6BA"
+              },
+              "ogg_320_hash": "5B663FCD882D5A913BBE6ACA478A7FBF",
+              "qualitymap": {
+                "bits": "8fffe0db411fefebf3be474",
+                "attr0": 1060889716,
+                "attr1": 1747189245
+              },
+              "is_original": 2,
+              "cid": 596195117,
+              "flags": [],
+              "ogg_128_hash": "23D32B626052A74430229EE7DB6FC719",
+              "ogg_128_filesize": 2869682,
+              "ipmap": {
+                "attr0": 17213427712,
+                "bits": "10000402001000"
+              },
+              "appid_block": "3124",
+              "hash_multitrack": "D078EF8B1D887B7245BFD73F25119DBB",
+              "cpy_grade": 5,
+              "cpy_level": 1
+            },
+            "name": "你有没有真的爱过我",
+            "author": "阿图表妹",
+            "songname": "阿图表妹 - 你有没有真的爱过我"
+          }
+        ],
+        "rank_cid": 154513,
+        "share_bg": "",
+        "id": 451,
+        "jump_url": "",
+        "album_cover_color": "#64473d",
+        "share_logo": "http://imge.kugou.com/mcommon/{size}/20251223/20251223151349439653.png",
+        "bannerurl": "",
+        "zone": "tx6_gz_kmr",
+        "show_play_count": 1,
+        "isvol": 1,
+        "rank_id_publish_date": "2026-11-03 09:00:01",
+        "issue": 307,
+        "img_cover": "http://imge.kugou.com/mcommon/{size}/20251125/20251125164851345134.jpg",
+        "custom_type": 0,
+        "intro": "数据来源：全曲库歌曲\r\n排序方式：按酷狗、视频号双平台热度排序\r\n更新频率：每天",
+        "rankid": 100530,
+        "update_frequency": "每天",
+        "banner7url": "http://imge.kugou.com/mcommon/{size}/20260701/20260701213146452750.jpg",
+        "show_play_button": 0,
+        "video_ending": "http://imge.kugou.com/mcommon/{size}/20240313/20240313142811662716.jpg",
+        "jump_title": "",
+        "is_timing": 0,
+        "count_down": 0,
+        "extra": {
+          "resp": {
+            "scheduled_release_conf": {
+              "scheduled_release_time": "00:00:00",
+              "latest_rank_cid": 154513,
+              "latest_rank_cid_publish_date": "2026-11-03 09:00:01"
+            },
+            "five_year_total": 73,
+            "new_total": 4,
+            "enjoy_total": 0,
+            "recent_year_total": 61,
+            "follow_total": 0,
+            "all_total": 100,
+            "vip_total": 0,
+            "rank_tag": [
+              {
+                "desc": "有4首上新",
+                "type": 3
+              }
+            ]
+          }
+        },
+        "ranktype": 1,
+        "imgurl": "http://imge.kugou.com/mcommon/{size}/20260701/20260701213145443732.jpg"
+      },
+      {
+        "children": [],
+        "base_img": "",
+        "rankname": "民谣榜",
+        "new_cycle": 0,
+        "banner_9": "http://imge.kugou.com/mcommon/{size}/20220112/20220112185421213960.png",
+        "album_img_9": "http://imge.kugou.com/stdmusic/{size}/20260722/20260722173857248522.jpg",
+        "table_plaque": "",
+        "update_frequency_type": 0,
+        "play_times": 65096,
+        "img_9": "http://imge.kugou.com/mcommon/{size}/20241211/20241211184723841271.jpg",
+        "is_city_rank": 0,
+        "classify": 5,
+        "haschildren": 0,
+        "songinfo": [
+          {
+            "album_audio_id": 936965356,
+            "trans_param": {
+              "pay_block_tpl": 1,
+              "classmap": {
+                "attr0": 234881032
+              },
+              "provider": 5,
+              "cpy_attr0": 41951232,
+              "musicpack_advance": 0,
+              "ogg_128_filesize": 3066122,
+              "display_rate": 0,
+              "ogg_320_filesize": 9548111,
+              "language": "国语",
+              "cpy_map": "2",
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20260722/20260722173857248522.jpg",
+              "hash_offset": {
+                "clip_hash": "3BB0552B2CDBE7B018D1FD5CCF76AFC3",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960125,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "631C7C32E42CD000EEE39132B1903211"
+              },
+              "qualitymap": {
+                "bits": "8fffc0db411fefebf10e474",
+                "attr0": 1058071668,
+                "attr1": 1747189245
+              },
+              "ogg_320_hash": "8040A93B0E07700EBF31FE196AFF6B42",
+              "display": 0,
+              "cid": 646189976,
+              "ogg_128_hash": "C504D4187F8C604C2EA7A344A2C34937",
+              "cpy_grade": 5,
+              "ipmap": {
+                "attr0": 41947264,
+                "bits": "10000002801080"
+              },
+              "appid_block": "3124",
+              "hash_multitrack": "FB059A415B279F307F4F1F97688370DD",
+              "flags": [],
+              "cpy_level": 1
+            },
+            "name": "从没后悔过",
+            "author": "范贵宾",
+            "songname": "范贵宾 - 从没后悔过"
+          },
+          {
+            "album_audio_id": 926514030,
+            "trans_param": {
+              "pay_block_tpl": 1,
+              "classmap": {
+                "attr0": 234881032
+              },
+              "provider": 5,
+              "cpy_attr0": 41951232,
+              "musicpack_advance": 0,
+              "ogg_128_filesize": 2235597,
+              "display_rate": 0,
+              "ogg_320_filesize": 7136888,
+              "language": "国语",
+              "cpy_map": "2",
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20260703/20260703164302923096.jpg",
+              "hash_offset": {
+                "clip_hash": "CCC8916E559CD2ABAF294340F4346222",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960137,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "39902581F095132AF726902EDEB4AE41"
+              },
+              "qualitymap": {
+                "bits": "8fffc0db411fefebf10e474",
+                "attr0": 1058071668,
+                "attr1": 1747189245
+              },
+              "ogg_320_hash": "4DEC82C719A8D3372269CA5C1B8D395C",
+              "display": 0,
+              "cid": 637356016,
+              "ogg_128_hash": "64C3B165DBFC2F95824FFC74B80CC8A5",
+              "cpy_grade": 5,
+              "ipmap": {
+                "attr0": 41947264,
+                "bits": "10000002801080"
+              },
+              "appid_block": "3124",
+              "hash_multitrack": "CBF885DB3DE3F8CD79215544193955B7",
+              "flags": [],
+              "cpy_level": 1
+            },
+            "name": "风知道我有多想你",
+            "author": "阿木图",
+            "songname": "阿木图 - 风知道我有多想你"
+          },
+          {
+            "album_audio_id": 944181120,
+            "trans_param": {
+              "pay_block_tpl": 1,
+              "classmap": {
+                "attr0": 234881032
+              },
+              "provider": 5,
+              "cpy_attr0": 33562624,
+              "ogg_320_filesize": 10048367,
+              "musicpack_advance": 0,
+              "ogg_128_filesize": 2967552,
+              "display_rate": 0,
+              "cpy_grade": 5,
+              "language": "国语",
+              "cpy_map": "2",
+              "hash_offset": {
+                "clip_hash": "23279C82297E8C20B94FDBE93DEEC2D6",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960571,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "AA01E6154A2549B6A6BC01F18CA49948"
+              },
+              "ogg_320_hash": "0AB76ABC0B196F32BBE5DA391C5923D4",
+              "qualitymap": {
+                "bits": "800000db41180003f3be474",
+                "attr0": 1060889716,
+                "attr1": 1747124224
+              },
+              "display": 0,
+              "cid": 650647502,
+              "flags": [],
+              "ogg_128_hash": "C9DFF91DA408302444456FDDD221DF8F",
+              "hash_multitrack": "6628EBB6A457E4EB93117B828A08715B",
+              "songname_suffix": "(女声好听版)",
+              "appid_block": "3124",
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20260805/20260805213720860728.jpg",
+              "ipmap": {
+                "attr0": 41947264,
+                "bits": "10000002801080"
+              },
+              "cpy_level": 1
+            },
+            "name": "这辈子欠的我来生偿 (女声好听版)",
+            "author": "凌奈",
+            "songname": "凌奈 - 这辈子欠的我来生偿 (女声好听版)"
+          }
+        ],
+        "rank_cid": 146466,
+        "share_bg": "",
+        "id": 297,
+        "jump_url": "",
+        "album_cover_color": "#64583d",
+        "share_logo": "http://imge.kugou.com/mcommon/{size}/20240201/20240201182112930264.png",
+        "bannerurl": "http://imge.kugou.com/mcommonbanner/{size}/20210618/20210618141310314738.jpg",
+        "zone": "tx6_gz_kmr",
+        "show_play_count": 1,
+        "isvol": 1,
+        "rank_id_publish_date": "2026-10-29 10:10:00",
+        "issue": 44,
+        "img_cover": "",
+        "custom_type": 0,
+        "intro": "数据来源：民谣歌曲\r\n排序方式：民谣歌曲偏好用户中，按歌曲日均喜爱用户数排序\r\n更新频率：每周四",
+        "rankid": 51341,
+        "update_frequency": "周四",
+        "banner7url": "http://imge.kugou.com/mcommon/{size}/20210726/20210726153251881781.jpg",
+        "show_play_button": 1,
+        "video_ending": "http://imge.kugou.com/mcommon/{size}/20240313/20240313142811662716.jpg",
+        "jump_title": "",
+        "is_timing": 0,
+        "count_down": 0,
+        "extra": {
+          "resp": {
+            "scheduled_release_conf": {
+              "scheduled_release_time": "00:00:00",
+              "latest_rank_cid": 146466,
+              "latest_rank_cid_publish_date": "2026-10-29 10:10:00"
+            },
+            "five_year_total": 30,
+            "new_total": 2,
+            "enjoy_total": 0,
+            "recent_year_total": 19,
+            "follow_total": 0,
+            "all_total": 100,
+            "vip_total": 0,
+            "rank_tag": [
+              {
+                "desc": "有2首上新",
+                "type": 3
+              }
+            ]
+          }
+        },
+        "ranktype": 1,
+        "imgurl": "http://imge.kugou.com/mcommon/{size}/20241211/20241211184719475668.jpg"
+      },
+      {
+        "children": [],
+        "base_img": "",
+        "rankname": "纯音乐榜",
+        "new_cycle": 0,
+        "banner_9": "http://imge.kugou.com/mcommon/{size}/20220526/20220526183526162247.png",
+        "album_img_9": "http://imge.kugou.com/stdmusic/{size}/20261017/20261017173601221164.jpg",
+        "table_plaque": "",
+        "update_frequency_type": 0,
+        "play_times": 38805,
+        "img_9": "http://imge.kugou.com/mcommon/{size}/20241211/20241211185328497476.jpg",
+        "is_city_rank": 0,
+        "classify": 5,
+        "haschildren": 0,
+        "songinfo": [
+          {
+            "album_audio_id": 975601937,
+            "trans_param": {
+              "ogg_128_hash": "152AA5B8987936A9075E924C070596D3",
+              "classmap": {
+                "attr0": 234881032
+              },
+              "provider": 5,
+              "cpy_attr0": 8192,
+              "musicpack_advance": 0,
+              "ogg_128_filesize": 2547212,
+              "display_rate": 0,
+              "ogg_320_filesize": 8169020,
+              "cpy_map": "2",
+              "language": "纯音乐",
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20261017/20261017173601221164.jpg",
+              "qualitymap": {
+                "bits": "800000c340080001100c074",
+                "attr0": 285261940,
+                "attr1": 1744896000
+              },
+              "flags": [],
+              "ogg_320_hash": "2ABECF797644C7F3EB8531E6B61CBA5C",
+              "cid": 673667957,
+              "display": 0,
+              "songname_suffix": "(纯音乐)",
+              "ipmap": {
+                "attr0": 137975840768,
+                "bits": "10002020004000"
+              },
+              "hash_multitrack": "41DE3D8A38182F452C52612524E9993A",
+              "cpy_grade": 5,
+              "pay_block_tpl": 1,
+              "cpy_level": 1
+            },
+            "name": "治愈无奈心情 (纯音乐)",
+            "author": "耳朵驿站",
+            "songname": "耳朵驿站 - 治愈无奈心情 (纯音乐)"
+          },
+          {
+            "album_audio_id": 957991699,
+            "trans_param": {
+              "cpy_grade": 5,
+              "classmap": {
+                "attr0": 234881032
+              },
+              "provider": 5,
+              "cpy_attr0": 8192,
+              "musicpack_advance": 0,
+              "display": 0,
+              "display_rate": 0,
+              "cpy_map": "2",
+              "ogg_320_filesize": 8091606,
+              "ogg_128_hash": "FA6F620FBA85E523304123E9FDBD4338",
+              "qualitymap": {
+                "bits": "3400800011000074",
+                "attr0": 285212788,
+                "attr1": 1744896000
+              },
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20260903/20260903181029636456.jpg",
+              "language": "纯音乐",
+              "flags": [],
+              "ogg_320_hash": "74276D22925C4F6C46F5B62D2B2EF918",
+              "ogg_128_filesize": 2527961,
+              "songname_suffix": "(纯音乐)",
+              "cid": 659975986,
+              "ipmap": {
+                "attr0": 137975840768,
+                "bits": "10002020004000"
+              },
+              "pay_block_tpl": 1,
+              "cpy_level": 1
+            },
+            "name": "情罪 (纯音乐)",
+            "author": "听心阁",
+            "songname": "听心阁 - 情罪 (纯音乐)"
+          },
+          {
+            "album_audio_id": 965641946,
+            "trans_param": {
+              "cpy_grade": 22,
+              "union_cover": "http://imge.kugou.com/stdmusic/{size}/20260921/20260921174112444098.jpg",
+              "free_for_ad": 32,
+              "language": "纯音乐",
+              "cpy_attr0": 15488,
+              "musicpack_advance": 1,
+              "display": 0,
+              "display_rate": 0,
+              "ogg_320_filesize": 9547438,
+              "cpy_map": "2",
+              "classmap": {
+                "attr0": 234881032
+              },
+              "flags": [],
+              "qualitymap": {
+                "bits": "800000c340000001100c034",
+                "attr0": 285261876,
+                "attr1": 1744830464
+              },
+              "ogg_128_filesize": 2875083,
+              "ogg_320_hash": "A353410FFEC3CE17E04EE7149A126BBA",
+              "cid": 666104711,
+              "ogg_128_hash": "79D124AC00F95A61DB1E5F1D271D1BD8",
+              "songname_suffix": "(鸟语版)",
+              "ipmap": {
+                "attr0": 137975840768,
+                "bits": "10002020004000"
+              },
+              "hash_offset": {
+                "clip_hash": "3D04A775A7CC69F240F482D57FF72272",
+                "start_byte": 0,
+                "end_ms": 60000,
+                "end_byte": 960153,
+                "file_type": 0,
+                "start_ms": 0,
+                "offset_hash": "A083FAB9522DDE37C9A4B18B1ABFFA5A"
+              },
+              "pay_block_tpl": 1,
+              "hash_multitrack": "AAC54E25DF5FB15055FA074A8DC7AA86",
+              "cpy_level": 1
+            },
+            "name": "dj摇头山歌 (鸟语版)",
+            "author": "罗先生",
+            "songname": "罗先生 - dj摇头山歌 (鸟语版)"
+          }
+        ],
+        "rank_cid": 146479,
+        "share_bg": "",
+        "id": 335,
+        "jump_url": "",
+        "album_cover_color": "#644a3d",
+        "share_logo": "http://imge.kugou.com/mcommon/{size}/20240201/20240201182552282816.png",
+        "bannerurl": "",
+        "zone": "tx6_gz_kmr",
+        "show_play_count": 1,
+        "isvol": 1,
+        "rank_id_publish_date": "2026-10-29 10:10:01",
+        "issue": 44,
+        "img_cover": "",
+        "custom_type": 0,
+        "intro": "数据来源：纯音乐歌曲\r\n排序方式：纯音乐歌曲偏好用户中，按歌曲日均喜爱用户数排序\r\n更新频率：每周四",
+        "rankid": 59900,
+        "update_frequency": "周四",
+        "banner7url": "http://imge.kugou.com/mcommon/{size}/20220526/20220526183522710866.png",
+        "show_play_button": 0,
+        "video_ending": "http://imge.kugou.com/mcommon/{size}/20240313/20240313142811662716.jpg",
+        "jump_title": "",
+        "is_timing": 0,
+        "count_down": 0,
+        "extra": {
+          "resp": {
+            "scheduled_release_conf": {
+              "scheduled_release_time": "00:00:00",
+              "latest_rank_cid": 146479,
+              "latest_rank_cid_publish_date": "2026-10-29 10:10:01"
+            },
+            "five_year_total": 84,
+            "new_total": 20,
+            "enjoy_total": 0,
+            "recent_year_total": 66,
+            "follow_total": 0,
+            "all_total": 100,
+            "vip_total": 0,
+            "rank_tag": [
+              {
+                "desc": "有20首上新",
+                "type": 3
+              }
+            ]
+          }
+        },
+        "ranktype": 1,
+        "imgurl": "http://imge.kugou.com/mcommon/{size}/20241211/20241211185324343605.jpg"
+      }
+    ]
+  }
+}

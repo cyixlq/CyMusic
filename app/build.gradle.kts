@@ -14,13 +14,15 @@ plugins {
 android {
     namespace = "top.cyixlq.cymusic"
     compileSdk {
-        version = release(36)
+        // Compose 1.13 的 AAR 元数据要求 minCompileSdk=37.1。
+        // 37.2 同时是 AGP 9.5 的 MAX_RECOMMENDED_COMPILE_SDK_VERSION，取它可避免升级警告。
+        version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
         applicationId = "top.cyixlq.cymusic"
-        minSdk = 24
-        targetSdk = 36
+        minSdk = 26
+        targetSdk = 37
         versionCode = 20000
         versionName = "2.0.0.0"
 
@@ -115,6 +117,7 @@ extensions.configure<AppExtension>("android") {
 }
 
 dependencies {
+    implementation(project(":shared"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
@@ -127,21 +130,17 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.kotlinx.serialization.core)
-    implementation(libs.androidx.media)
-    implementation(libs.retrofit2)
-    implementation(libs.retrofit2.converter.gson)
-    implementation(libs.okhttp.logging.interceptor)
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
+    // DownloadWorker 直接用 OkHttp；此前靠 coil-network-okhttp 传递提供，属隐式依赖，显式声明。
+    implementation(libs.okhttp)
     implementation(libs.androidx.palette)
     implementation(libs.backdrop)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.datasource)
     implementation(libs.androidx.media3.database)
-    implementation(libs.quickjs.wrapper.android)
     implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.work.runtime.ktx)
     testImplementation(libs.junit)
@@ -154,7 +153,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(libs.quickjs.wrapper.android)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

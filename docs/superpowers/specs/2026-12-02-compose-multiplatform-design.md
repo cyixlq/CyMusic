@@ -1,0 +1,432 @@
+# CyMusic 三端化改造设计（Compose Multiplatform）
+
+- 日期：2026-12-02
+- 状态：待评审
+- 分支：`feature/compose-multiplatform`
+- 基线提交：`d24bcec`
+
+## 1. 目标与非目标
+
+### 目标
+
+让现有 Android 音乐应用同时支持 **Android、Windows、macOS** 三端，追求**最大化代码复用**：
+
+- 数据层（五平台接口逆向、实体、Repository）一套代码
+- UI 一套代码，按窗口宽度自适应手机/平板/桌面
+- 音源插件（lx 用户 API 脚本）一套运行时语义
+- 播放能力三端各自可用
+
+### 非目标
+
+- **不做 iOS**（无 Kotlin/Native 需求，全部目标都是 JVM）
+- **不照搬 lx-music-desktop 的 Electron 架构**（Chromium 是它的底座，我们没有）
+- 不重写平台接口协议（`platform/` 的 4320 行是已验证资产，原样复用）
+
+### 成功标准
+
+1. 三端都能：浏览五平台歌单/榜单/搜索、解析播放地址、播放音频
+2. Android 现有 399 个测试全部保持通过
+3. UI 组件复用率 ≥ 70%（当前 7/14 个 widget 已共享）
+4. 单一命令可产出三端安装包
+
+## 2. 已完成的基础（基线 d24bcec）
+
+### 2.1 模块结构
+
+```
+:shared    9975 行  KMP（android + desktop JVM 双目标）
+:app      16516 行  Android 应用（Media3 / Room / QuickJS-android）
+:desktop    925 行  桌面宿主
+```
+
+### 2.2 版本基线（三者必须同时满足）
+
+| 组件 | 版本 | 约束来源 |
+|---|---|---|
+| AGP | 9.5.3 | ≥9.5（9.0 上限 compileSdk 36） |
+| Gradle | 9.6.0 | AGP 9.5 最低要求 |
+| compileSdk | 37.2 | Compose 1.13 要求 37.1；37.2 是 AGP 9.5 推荐上限 |
+| Compose (AndroidX) | 1.13.0 | 由 CMP 1.13.0 自然解析 |
+| Kotlin | 2.3.10 | — |
+
+### 2.3 已完成的平台切口
+
+| 切口 | 机制 | 文件 |
+|---|---|---|
+| 日志 | `CLog.Sink` 注入 | `shared/utils/CLog.kt` |
+| 偏好存储 | `PreferenceStringStore.install()` | `shared/data/repository/` |
+| UI 文案/图标 | `UiStringsProvider` + `CompositionLocal` | `shared/ui/res/UiStrings.kt` |
+| 主题动态取色 | `expect/actual platformColorScheme` | `shared/ui/theme/` |
+| 播放内核 | `PlayerEngine` 接口 | `shared/playback/PlayerEngine.kt` |
+| 插件运行时 | `SourcePlatform` 接口 | `shared/source/SourcePlatform.kt` |
+
+### 2.4 已知缺口
+
+1. **UI 复用仅 7/14**：剩余 widget 依赖 `PlaybackRepository`、`ChannelConfig`、`coil3`、`LocalConfiguration`
+2. **桌面播放未接通**：`VlcPlayerEngine` 已实现并验证能加载 libVLC，但 `PlaybackRepository` 仍直接操作 `MediaController`
+3. **桌面插件运行时未接通**：`DesktopSourcePlatform` 已实现，但 `wrapper-java` 缺原生库
+
+## 3. 关键技术决策
+
+### 3.1 JS 引擎：统一用 `quickjs-kt`
+
+**决策**：三端统一 `io.github.dokar3:quickjs-kt:1.0.0-alpha13`，替换 Android 现有的 `wang.harlon.quickjs:wrapper-android`。
+
+**依据（实测）**：
+
+```
+jvm 制品 2.2MB，自带原生库：
+  jni/windows_x64/libquickjs.dll      828 KB
+  jni/macos_aarch64/libquickjs.dylib  817 KB
+  jni/macos_x64/libquickjs.dylib      771 KB
+  jni/linux_x64/libquickjs.so         968 KB
+
+android 制品 1.6MB：
+  jni/{arm64-v8a,armeabi-v7a,x86,x86_64}/libquickjs.so
+
+实测（3 用例全过）：
+  eval 1+1 = 2
+  现代 JS: map:1|spread:3|tmpl:v=42|json:{"a":1}|regex:abcX
+  preload 长度: 21265 → 执行成功（返回 JsObject）
+```
+
+**为什么优于备选**：
+
+| 方案 | 原生库 | 引擎一致性 | 体积 |
+|---|---|---|---|
+| **quickjs-kt（选定）** | 自带 | 与 Android 同源（QuickJS） | 2.2MB |
+| GraalJS | 不需要 | 不同引擎 | ~40MB |
+| 自编 JNI + quickjs-ng | 要自己编 | 同源 | 取决于构建 |
+
+**风险与缓解**：
+
+- 版本是 `alpha13`，API 可能破坏性变更 → **锁定版本**，升级前跑全量测试
+- 个人项目（Apache-2.0）→ 记录到 `NOTICE`；必要时 fork 自行维护
+
+### 3.2 音频播放：三端各自最优
+
+| 平台 | 引擎 | 理由 |
+|---|---|---|
+| Android | Media3 / ExoPlayer | 系统集成（MediaSession、通知、蓝牙控制），不可替代 |
+| Windows/macOS | VLCJ 4.12.1 + 随包 libVLC | 纯 Java 无可靠解码器；libVLC 格式覆盖最全 |
+
+统一经 `PlayerEngine` 接口。桌面 libVLC 随包分发（51MB 精简版，`.gitignore` 排除，`scripts/fetch-vlc.ps1` 重建）。
+
+### 3.3 UI：基于 Navigation 3 SceneStrategy 的自适应
+
+**不采用手写宽度断点**。改用 Material3 Adaptive 的官方方案，理由：断点判断散落在各屏幕里会形成隐式耦合，而 `SceneStrategy` 把「什么宽度显示几个窗格」收敛到导航层一处。
+
+**依赖**（均已确认有多平台制品，含 `-desktop` / `macosarm64` / `macosx64`）：
+
+```kotlin
+org.jetbrains.compose.material3.adaptive:adaptive-navigation3:1.3.0
+org.jetbrains.compose.material3.adaptive:adaptive-layout:1.3.0
+```
+
+**三类布局映射到本应用**
+
+| 屏幕关系 | SceneStrategy | 本应用场景 |
+|---|---|---|
+| 列表 → 详情 | `ListDetailSceneStrategy` | 歌单列表 → 歌单详情；搜索结果 → 歌曲详情 |
+| 主内容 + 辅助 | `SupportingPaneSceneStrategy` | 播放页 + 队列面板；歌词 + 评论 |
+| 单栏 | 默认（无策略） | 设置、关于、桌面歌词设置 |
+
+**关键实现约束**（来自 skill）：
+
+1. **必须走 SceneStrategy，不用 `ListDetailPaneScaffold`/`SupportingPaneScaffold`** —— 后者是旧 API
+2. 详情页在 list-detail 布局下**不显示返回箭头**
+3. 详情页全屏必须是可选的，在 list-detail 下要关闭全屏
+4. 列表项用 metadata 标记：`ListDetailSceneStrategy.listPane(detailPlaceholder = {...})`
+5. 详情项用 `ListDetailSceneStrategy.detailPane()`
+
+**导航区自适应**
+
+用 `NavigationSuiteScaffold`（来自 `adaptive-layout`）替代现有 `Scaffold` + `NavigationBar`：
+
+- 手机竖屏 → 底部导航栏
+- 平板/折叠屏展开 → 侧边导航栏（`NavigationRail`）
+- 桌面宽屏 → 常驻导航栏
+
+现有 `HomeScreen` 底部的 `NavigationBar` + `PlayerCard` 需要重构为 `NavigationSuiteScaffold(navigationItems = ...)`。
+
+**列表自适应**
+
+`LazyColumn` → `LazyVerticalGrid(columns = GridCells.Adaptive(<最小宽度>.dp))`：
+
+| 列表 | 最小列宽建议 |
+|---|---|
+| 歌单网格 | 160dp |
+| 歌曲列表 | 不改为网格（行信息密度高，单列更合适） |
+| 榜单 | 200dp |
+
+**播放页的特殊性**
+
+`PlayerScreen` 已有 `COMPACT_BREAKPOINT = 600.dp` 的横竖布局切换（实际是横屏/竖屏判断，不是窗口宽度）。这部分**保留**——它是单个屏幕内部的布局变化，不是窗格关系，不属于 SceneStrategy 的职责。但要把 `LocalConfiguration` 的判断改为 `BoxWithConstraints`，因为桌面端没有"屏幕方向"概念，只有窗口尺寸。
+
+**截图为证**
+
+skill 要求为各形态建立截图基线。现有 Roborazzi 已在跑，需扩展为四个 `Devices` 预设：
+
+```kotlin
+@Preview(name = "Phone", device = Devices.PHONE)
+@Preview(name = "Foldable", device = Devices.FOLDABLE)
+@Preview(name = "Tablet", device = Devices.TABLET)
+@Preview(name = "Desktop", device = Devices.DESKTOP)
+annotation class FormFactorPreviews
+```
+
+注意：Roborazzi 是 JVM 测试，`Devices.DESKTOP` 的预览需要通过 `@Config(qualifiers = ...)` 指定尺寸；桌面端的真实渲染验证仍需跑 `:desktop:run`。
+
+## 4. 目标架构
+
+```
+┌─────────────────────────────────────────────────────────┐
+│ :shared (KMP: android + desktop)                        │
+│                                                          │
+│  data/         五平台接口、实体、Repository（已完成）      │
+│  platform/     kw/kg/tx/wy/mg 逆向实现（已完成）          │
+│  source/       SourceEngine（QuickJS 统一）              │
+│  playback/     PlayerEngine 接口、队列逻辑（待迁入）      │
+│  ui/           主题、7 个 widget（已完成）→ 目标 14 个    │
+└─────────────────────────────────────────────────────────┘
+        ↑                                      ↑
+   ┌────┴─────┐                        ┌───────┴──────┐
+   │  :app    │                        │  :desktop    │
+   │ Android  │                        │ Win / macOS  │
+   │          │                        │              │
+   │ Media3   │                        │ VLCJ         │
+   │ Room     │                        │ SQLite KMP   │
+   │ MediaStore│                       │ 文件系统      │
+   │ 悬浮窗    │                        │ 独立窗口      │
+   └──────────┘                        └──────────────┘
+```
+
+## 5. 实施计划
+
+按「每阶段结束 Android 可构建可运行」推进。
+
+### 已完成（阶段 1–3，基线 d24bcec）
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| 1 | 建 `:shared`（KMP 双目标），数据层 63 文件下沉 | ✅ |
+| 2 | 版本基线上调至 CMP 可用，7 个 widget 共享，主题 expect/actual | ✅ |
+| 3 | `PlayerEngine` 接口 + 两端适配，`SourcePlatform` 切口，libVLC 随包 | ✅ |
+
+### 待执行
+
+### 阶段 4：统一 JS 引擎（替换 QuickJS wrapper）
+
+**范围**
+- 用 `quickjs-kt` 重写 `SourceEngine` 的桥接层
+- Android 弃用 `wang.harlon.quickjs:wrapper-android`
+- 删除 `SourcePlatform` 的 base64/线程切口（quickjs-kt 自带协程调度）
+
+**改动文件**
+```
+shared/build.gradle.kts                  换成 quickjs-kt 依赖
+shared/source/SourceEngine.kt            桥接改 QuickJs API
+shared/source/SourcePlatform.kt          精简为「资源读取」单一职责
+app/source/AndroidSourcePlatform.kt      简化
+desktop/.../DesktopSourcePlatform.kt     简化
+shared/.../UserApiPreload.js 相关        native 函数注册方式改写
+```
+
+**验收**
+- `DesktopPlayUrlTest` 从 SKIP 变为真正解析出 URL
+- Android 插件仍能播放（真机验证）
+
+**风险**：`quickjs-kt` 的 native 函数注册 API 与 `wrapper-android` 不同，六个必需原生函数（`utils_str2b64` 等）需要按新 API 重注册。
+
+### 阶段 5：桌面播放接通
+
+**范围**
+- `PlaybackRepository` 改为完全依赖 `PlayerEngine`（当前 20+ 处直接操作 `MediaController`）
+- 抽出 `PlaybackQueue` 纯逻辑到 shared
+- 桌面注入 `VlcPlayerEngine`
+
+**改动文件**
+```
+app/utils/PlaybackRepository.kt     941 行，主力改造
+  → 拆为 shared/playback/PlaybackQueue.kt（纯逻辑）
+  + app/playback/AndroidPlaybackController.kt（Media3 适配）
+  + desktop/playback/DesktopPlaybackController.kt（VLCJ 适配）
+```
+
+**验收**
+- 桌面点歌能出声（真实 CDN 流）
+- Android 播放行为零回归（399 测试 + 真机）
+
+**风险**：`PlaybackRepository` 有快照持久化、音质降级、歌词加载等业务逻辑，需逐段剥离并测试。
+
+### 阶段 6：UI 全面共享
+
+**范围**
+- 剩余 7 个 widget 迁入 shared
+- 建立三档自适应布局
+
+**阻碍与对策**
+
+| widget | 阻碍 | 对策 |
+|---|---|---|
+| `SongListItem` 336 行 | 依赖 `PlaybackRepository`（阶段 5 后可用接口） | 阶段 5 之后迁移 |
+| `LyricUI` 786 行 | `Utils.kt` 的动画扩展 | 动画工具函数迁入 shared |
+| `CollapsingCoverHeader` | `coil3` AsyncImage + `LocalConfiguration` | coil3 有 KMP 版；配置改 `BoxWithConstraints` |
+| `PlayerCard` / `PlayerScaffold` | `PlaybackRepository` | 同 SongListItem |
+| `RefreshSongList` / `PlayListSheet` | 同上 | 同上 |
+
+**验收**
+- 桌面端完整可用：浏览 → 搜索 → 播放 → 歌词 → 队列
+- Android UI 零回归（Roborazzi 基线通过）
+
+### 阶段 6.5：导航层自适应（SceneStrategy 改造）
+
+这个阶段独立于 widget 迁移，因为改动集中在导航层，且必须先于布局调整。
+
+**依赖引入**
+
+```kotlin
+implementation(libs.adaptive.navigation3)  // org.jetbrains.compose.material3.adaptive:adaptive-navigation3:1.3.0
+implementation(libs.adaptive.layout)       // org.jetbrains.compose.material3.adaptive:adaptive-layout:1.3.0
+```
+
+两者都需加入 `:shared` 的 `commonMain`（Android 目标会自动切 AndroidX 实现）。
+
+**改造步骤**（按 skill 的顺序）
+
+1. **建立截图基线**：新增 `@FormFactorPreviews`（Phone/Foldable/Tablet/Desktop 四预设），覆盖主要屏幕
+2. **导航区自适应**：`HomeScreen` 的 `NavigationBar` → `NavigationSuiteScaffold`
+3. **列表-详情窗格**：
+   - `AppNav` 的 `NavDisplay` 加 `sceneStrategies = listOf(rememberListDetailSceneStrategy())`
+   - `Route.Playlists` 条目加 `ListDetailSceneStrategy.listPane(detailPlaceholder = ...)`
+   - `Route.PlaylistDetail` 条目加 `ListDetailSceneStrategy.detailPane()`
+   - 同理处理 `Boards` → `BoardDetail`、`Search` → 歌曲详情
+4. **辅助窗格**：播放页的队列面板用 `SupportingPaneSceneStrategy`
+5. **列表网格化**：歌单列表改 `LazyVerticalGrid(GridCells.Adaptive(160.dp))`
+
+**关键约束**
+
+- 详情页在双窗格模式下**不显示返回箭头**
+- `PlayerScreen` 的 `COMPACT_BREAKPOINT` 保留（屏幕内部布局），但 `LocalConfiguration` 改 `BoxWithConstraints`
+- 不要在 list-detail 模式下让详情页全屏
+
+**验收**
+- 手机：单栏 + 底部导航，行为与现在一致
+- 平板/折叠屏：左列表右详情，无返回箭头
+- 桌面宽窗：三栏，导航常驻
+- Roborazzi 四形态基线通过
+
+**依赖兼容性（已验证）**：
+
+- `adaptive-navigation3:1.3.0` 声明依赖 `navigation3-ui:1.1.0`
+- 项目现用 `navigation3-multiplatform:1.2.0`，Gradle 取高版本 → **解析为 1.2.0，无降级**
+- `:shared:compileKotlinDesktop` 与 `:app:checkProDebugAarMetadata` 均通过
+
+### 阶段 6.8：依赖清理（持续进行）
+
+保持项目干净，避免历史包袱随三端化扩散。
+
+**已清理（本次完成）**
+
+| 依赖 | 依据 | 结果 |
+|---|---|---|
+| `retrofit2` | 0 个文件引用 | 已删（声明 + toml 条目 + 版本号） |
+| `retrofit2-converter-gson` | 0 个文件引用 | 已删 |
+| `okhttp-logging-interceptor` | 0 个文件引用 | 已删 |
+| `androidx.media`（旧版） | 0 个引用，已被 media3 完全替代 | 已删 + 版本号 |
+| `androidx.room-ktx` | 0 个引用，`room-runtime` 已足够 | 已删 |
+| desktop `quickjs-kt` 重复声明 | `desktopTest` 继承 `desktopMain` | 已删冗余项 |
+
+**验证**：`cleanTest` + `:app:testProDebugUnitTest` → **399 测试全过，0 失败**；三端编译通过。
+
+**踩坑记录（2 处）**
+
+1. `backdrop` 被误判未使用：grep 模式写成 `kyant0`，实际 import 是 `com.kyant.backdrop`，删除后编译失败，已恢复。
+2. `coil-network-okhttp` **不能删**：它通过 SPI 注册 `NetworkFetcher`，删除后编译仍通过，但运行期 `AsyncImage` 加载网络封面会失败——**编译验证发现不了**。
+
+**教训**
+
+- 判定「未使用」不能只靠字符串匹配，必须编译验证
+- **但编译通过也不等于可删**：SPI/反射注册的依赖（如 Coil 的网络后端）编译期无引用、运行期必需
+- 这类依赖应保留，且**被其他库传递提供的直接依赖应当显式声明**
+
+**顺带修正**：`app` 的 `DownloadWorker` 直接使用 OkHttp，此前完全依赖 `coil-network-okhttp` 传递提供，属隐式依赖；已补上显式 `implementation(libs.okhttp)`。
+
+**保留的依赖及理由**
+
+| 依赖 | 使用情况 |
+|---|---|
+| `gson` | 34 个文件（实体序列化、快照持久化） |
+| `coil3` | 11 个文件（封面加载） |
+| `okhttp` | 5 个文件（平台接口） |
+| `backdrop` (`com.kyant`) | HomeScreen / SearchScreen 的模糊背景 |
+| `palette` | PlayerScreen 封面取色 |
+| `work-runtime` | DownloadScheduler / DownloadWorker |
+| `kotlinx-serialization` | Route 的 `@Serializable` |
+
+**待阶段 4 完成后清理**
+
+- `wang.harlon.quickjs:wrapper-android`（shared/androidMain + app/androidTest 在用）
+- `wang.harlon.quickjs:wrapper-java`（shared/desktopMain 在用）
+- `:app` 的 `implementation(libs.quickjs.wrapper.android)`（AndroidSourcePlatform 替换后）
+
+**持续规则**
+
+1. 新增依赖前先检查是否已由传递依赖提供
+2. 删除依赖前必须跑 `cleanTest` + 三端编译，不能只看 grep
+3. 每个阶段结束时复核一次依赖清单
+
+### 阶段 7：Room → KMP
+
+**范围**
+- `androidx.room:2.8.5` 已是 KMP 版，配合 `BundledSQLiteDriver`
+- 9 个 Migration 改用 `SQLiteConnection` API
+- 桌面数据落 `~/.cymusic/cymusic.db`
+
+**验收**
+- 三端自建歌单、收藏、下载记录可读写
+- Android 升级路径不丢数据（Migration 全通过）
+
+**风险**：Migration 的 `SupportSQLiteDatabase` → `SQLiteConnection` 签名变化，9 个文件都要改；需确保 Android 老用户升级不丢数据。
+
+### 阶段 8：桌面 UX 打磨
+
+**范围**
+- 窗口：最小尺寸、记忆位置、全屏
+- 系统集成：托盘、媒体键、任务栏进度
+- 桌面歌词：独立置顶窗口
+- 下载：文件系统直写（替代 MediaStore）
+
+## 6. 测试策略
+
+| 层级 | 手段 | 覆盖 |
+|---|---|---|
+| 共享层单测 | `:shared` commonTest（120 个已有） | 平台接口、Repository、队列逻辑 |
+| Android 回归 | `:app` Robolectric（399 个） | UI 行为、截图基线 |
+| 桌面单测 | `:desktop` desktopTest | VLC 引擎、插件运行时 |
+| 端到端 | 实网冒烟（`KW_LIVE_SMOKE=1`） | 五平台真实接口 |
+
+**每个阶段的完成定义（DoD）**：
+1. 三端编译通过
+2. Android 399 测试全绿
+3. `:shared` 测试全绿
+4. Release APK 打包成功
+5. 桌面窗口能启动
+
+## 7. 风险登记
+
+| 风险 | 影响 | 缓解 |
+|---|---|---|
+| `quickjs-kt` alpha API 变更 | 中 | 锁版本，升级前全量测试 |
+| `quickjs-kt` 作者停止维护 | 高 | fork 自维；原生库已随包，可控 |
+| VLCJ 51MB 体积 | 低 | 精简插件集；`.gitignore` + 重建脚本 |
+| `PlaybackRepository` 改造引入回归 | **高** | 分段改造，每段跑全量测试 |
+| Migration 改动丢用户数据 | **高** | 桌面用新库；Android 保持原 schema + 逐版本验证 |
+| macOS 未实测（本机仅 Windows） | 中 | 依赖 quickjs-kt 与 VLCJ 的官方 macOS 二进制；CI 或借机验证 |
+| SceneStrategy 改造影响导航行为 | 中 | 分步改造：先导航区 → 再列表详情；每步跑 Roborazzi 四形态基线 |
+
+## 8. 待确认事项
+
+1. **macOS 验证方式**：本机是 Windows，macOS 只能靠 CI 或用户实机验证
+2. **`quickjs-kt` 是否接受 alpha 依赖**：若不可接受，回退 GraalJS（已验证可用，体积 40MB）
+3. **UI 三档断点的具体数值**：600/1000dp 是初值，需真机/真窗口调优

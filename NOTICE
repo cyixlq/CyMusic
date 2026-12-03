@@ -67,8 +67,13 @@ Apache License 2.0 全文见：https://www.apache.org/licenses/LICENSE-2.0
 2. 其他第三方组件
 ================================================================================
 
-  QuickJS for Android（wang.harlon.quickjs:wrapper-android）
-      MIT License — https://github.com/HarlonWang/quickjs-android
+  QuickJS（quickjs-kt）
+      Copyright 2024 dokar3
+      Apache License 2.0 — https://github.com/dokar3/quickjs-kt
+      内含 QuickJS 引擎本体：
+      Copyright (c) 2017-2021 Fabrice Bellard
+      Copyright (c) 2017-2021 Charlie Gordon
+      MIT License — https://bellard.org/quickjs
 
   AndroidX / Jetpack Compose / Media3 / Room / WorkManager
       Apache License 2.0 — https://developer.android.com/jetpack
