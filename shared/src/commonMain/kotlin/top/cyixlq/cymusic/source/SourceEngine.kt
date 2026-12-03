@@ -380,7 +380,7 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
             }
             "request" -> http.execute(JSONObject(data))
             "response" -> deliverMusicUrl(JSONObject(data))
-            "cancelRequest" -> http.cancel(data)
+            "cancelRequest" -> http.cancel(unquoteJsonString(data))
             "log" -> CLog.d(TAG, "plugin log: ${data.take(200)}")
             else -> CLog.w(TAG, "unhandled native action: $action")
         }
@@ -423,6 +423,20 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
                 )
             }
         }
+    }
+
+    /**
+     * 去掉 preload `nativeCall` 给字符串参数加的那层 JSON 引号。
+     *
+     * `nativeCall(action, data)` 会先 `JSON.stringify(data)`，所以 `requestKey` 这类
+     * 纯字符串到 Java 侧时是 `"0.123..."`（带双引号）。`http.cancel` 要的是裸 key，
+     * 不还原就永远匹配不上，插件的 `requestInfo.abort()` 会静默失效。
+     */
+    internal fun unquoteJsonString(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.length < 2 || trimmed.first() != '"' || trimmed.last() != '"') return raw
+        return runCatching { JSONObject("""{"k":$trimmed}""").optString("k") }
+            .getOrElse { raw }
     }
 
     companion object {

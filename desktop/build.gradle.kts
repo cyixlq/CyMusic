@@ -6,11 +6,35 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+
+/**
+ * 插件脚本从 Android 源同步，不再维护手工副本。
+ *
+ * `user-api-preload.js` 与 `lx_music_source_fish.js` 的规范位置在 `:app`
+ * （Android 运行时要读 assets/R.raw）。桌面端需要同一份字节，
+ * 之前是手工复制到 `desktop/src/desktopMain/resources/`，两份副本会漂移。
+ * 这里在打包资源时从源目录复制，源文件只有一处。
+ */
+val syncPluginAssets by tasks.registering(Copy::class) {
+    from(rootProject.layout.projectDirectory.file("app/src/main/assets/script/user-api-preload.js")) {
+        into("script")
+    }
+    from(rootProject.layout.projectDirectory.file("app/src/main/res/raw/lx_music_source_fish.js"))
+    into(layout.buildDirectory.dir("generated/pluginAssets"))
+}
+
+// 用 matching + configureEach 延迟绑定：KMP 的 processResources 任务在配置后期才创建
+tasks.matching { it.name == "desktopProcessResources" }.configureEach {
+    dependsOn(syncPluginAssets)
+}
+
 kotlin {
     jvm("desktop")
 
     sourceSets {
         val desktopMain by getting {
+            // 把同步产物并入桌面资源，替代手工副本
+            resources.srcDir(layout.buildDirectory.dir("generated/pluginAssets"))
             dependencies {
                 implementation(project(":shared"))
                 implementation(compose.desktop.currentOs)

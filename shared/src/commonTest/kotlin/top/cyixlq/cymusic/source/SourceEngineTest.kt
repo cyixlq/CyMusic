@@ -247,4 +247,24 @@ class SourceEngineTest {
             engine.shutdown()
         }
     }
+    @Test
+    fun cancelRequestKeyIsUnquoted() {
+        // preload 的 nativeCall 会 JSON.stringify 字符串，requestKey 到 Java 侧是带引号的
+        // （"0.123"）。不还原的话 http.cancel 永远匹配不上，插件的 abort() 静默失效。
+        val host = FakePlatform(MINIMAL_PRELOAD, MINIMAL_PLUGIN)
+        val engine = SourceEngine(host)
+        try {
+            assertEquals("0.123", engine.unquoteJsonString("\"0.123\""))
+            assertEquals("abc", engine.unquoteJsonString("\"abc\""))
+            // 非字符串（对象/数字/已裸的字符串）原样返回
+            assertEquals("{\"a\":1}", engine.unquoteJsonString("{\"a\":1}"))
+            assertEquals("123", engine.unquoteJsonString("123"))
+            assertEquals("plain", engine.unquoteJsonString("plain"))
+            // 含转义字符的要能正确还原
+            assertEquals("a\"b", engine.unquoteJsonString("\"a\\\"b\""))
+        } finally {
+            engine.shutdown()
+        }
+    }
+
 }
