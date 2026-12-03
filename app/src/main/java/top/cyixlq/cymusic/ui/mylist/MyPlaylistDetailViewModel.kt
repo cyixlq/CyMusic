@@ -45,13 +45,12 @@ class MyPlaylistDetailViewModel(private val playlistId: Long) : ViewModel() {
     init {
         viewModelScope.launch {
             // 读一次歌单元信息，确定它是手动新建还是从在线歌单导入的。
-            runCatching { library.findPlaylist(playlistId) }.getOrNull()?.let { entity ->
-                val platform = entity.sourcePlatform?.let { id ->
-                    Platform.entries.firstOrNull { it.id == id }
-                }
-                sourcePlatform = platform
-                sourcePlaylistId = entity.sourcePlaylistId
-                isImported = platform != null && !entity.sourcePlaylistId.isNullOrBlank()
+            // `findPlaylist` 返回共享的 LocalPlaylist（阶段 6 起不再暴露 Room 实体），
+            // 来源平台已经解析成枚举，`isImported` 的判定也随类型一起搬进了共享层。
+            runCatching { library.findPlaylist(playlistId) }.getOrNull()?.let { playlist ->
+                sourcePlatform = playlist.sourcePlatform
+                sourcePlaylistId = playlist.sourcePlaylistId
+                isImported = playlist.isImported
             }
         }
         viewModelScope.launch {

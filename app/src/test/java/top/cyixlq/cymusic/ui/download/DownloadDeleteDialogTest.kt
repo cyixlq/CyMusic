@@ -19,7 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import top.cyixlq.cymusic.data.local.DownloadStatus
-import top.cyixlq.cymusic.data.local.DownloadTaskEntity
+import top.cyixlq.cymusic.data.DownloadTask
 import top.cyixlq.cymusic.ui.widget.DeleteConfirmDialog
 
 /**
@@ -36,7 +36,7 @@ class DownloadDeleteDialogTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private val doneTask = DownloadTaskEntity(
+    private val doneTask = DownloadTask(
         platform = "kw",
         songId = "1",
         quality = "320k",
@@ -49,7 +49,7 @@ class DownloadDeleteDialogTest {
         createdAt = 1L,
     )
 
-    private fun setList(onDelete: (DownloadTaskEntity, Boolean) -> Unit) {
+    private fun setList(onDelete: (DownloadTask, Boolean) -> Unit) {
         composeTestRule.setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {

@@ -3,20 +3,16 @@ package top.cyixlq.cymusic.data.local
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 
-/** 下载任务状态。 */
-object DownloadStatus {
-    const val QUEUED = "queued"
-    const val RUNNING = "running"
-    const val DONE = "done"
-    const val FAILED = "failed"
-}
-
 /**
  * 下载任务（v3 起唯一来源，替代 v2 的 `download_record` 只存已完成项）。
  *
  * 主键与旧表一致（平台 + 歌曲 + 音质），因此迁移可以直接沿用。
  * 歌曲元数据（名称/歌手/封面/时长）随任务一起落库，
  * 使下载列表无需重新请求即可渲染，也便于播放时构造 [top.cyixlq.cymusic.model.bean.Song]。
+ *
+ * 对外（界面与仓储接口）用共享 DTO [top.cyixlq.cymusic.data.DownloadTask]，
+ * 本实体只在 Room 边界出现。`DownloadStatus` 阶段 6 起已搬到共享层，
+ * 包名不变（仍是 `data.local`），因此这里的引用不需要改。
  */
 @Entity(
     tableName = "download_task",

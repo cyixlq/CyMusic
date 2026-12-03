@@ -20,10 +20,10 @@ import kotlinx.coroutines.withContext
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.data.local.DownloadStatus
-import top.cyixlq.cymusic.data.local.DownloadTaskEntity
+import top.cyixlq.cymusic.data.DownloadTask
+import top.cyixlq.cymusic.data.toSong
 import top.cyixlq.cymusic.data.repository.LocalMusicRepository
-import top.cyixlq.cymusic.data.repository.LocalMusicStore
-import top.cyixlq.cymusic.data.repository.toSong
+import top.cyixlq.cymusic.data.LocalMusicStoreApi
 import top.cyixlq.cymusic.download.DownloadFileRemover
 import top.cyixlq.cymusic.download.DownloadScheduler
 import top.cyixlq.cymusic.model.bean.Quality
@@ -41,13 +41,13 @@ import top.cyixlq.cymusic.model.bean.Song
 class LocalMusicViewModel(
     private val app: Context,
     private val localMusic: LocalMusicRepository = LocalMusicRepository(app),
-    private val localStore: LocalMusicStore = AppContainer.localMusic(),
+    private val localStore: LocalMusicStoreApi = AppContainer.localMusic(),
 ) : ViewModel() {
 
     private val store = AppContainer.download()
 
     /** 下载任务（含排队/下载中/已完成/失败），与下载页签同源。 */
-    val tasks: StateFlow<List<DownloadTaskEntity>?> = store.observeAll()
+    val tasks: StateFlow<List<DownloadTask>?> = store.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** 本地扫描结果；来自数据库，null 表示数据库还没返回。 */
@@ -133,7 +133,7 @@ class LocalMusicViewModel(
         }
     }
 
-    fun retry(task: DownloadTaskEntity) {
+    fun retry(task: DownloadTask) {
         viewModelScope.launch { runCatching { DownloadScheduler.retry(app, task) } }
     }
 
@@ -142,7 +142,7 @@ class LocalMusicViewModel(
      *
      * 合并了原先的「删除记录」与「从设备删除」两个入口——是否删文件由确认框里的勾选项决定。
      */
-    fun deleteDownload(task: DownloadTaskEntity, deleteFile: Boolean, onDone: (Boolean) -> Unit = {}) {
+    fun deleteDownload(task: DownloadTask, deleteFile: Boolean, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             val quality = Quality.entries.firstOrNull { it.id == task.quality }
             val fileRemoved = if (deleteFile) {

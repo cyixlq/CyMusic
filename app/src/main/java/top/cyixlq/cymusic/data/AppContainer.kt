@@ -5,60 +5,57 @@ import android.content.Context
 import top.cyixlq.cymusic.data.local.CyMusicDatabase
 import top.cyixlq.cymusic.data.repository.DownloadStore
 import top.cyixlq.cymusic.data.repository.LibraryRepository
+import top.cyixlq.cymusic.data.repository.ListCache
 import top.cyixlq.cymusic.data.repository.LocalMusicStore
-import top.cyixlq.cymusic.data.repository.PlaylistImporter
 import top.cyixlq.cymusic.data.repository.PlatformRepository
+import top.cyixlq.cymusic.data.repository.PlaylistImporter
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.repository.SongSourceSwitcher
-import top.cyixlq.cymusic.data.repository.ListCache
 
+/**
+ * Android 侧的应用级依赖容器。
+ *
+ * 阶段 6 起它不再是「什么都自己 new 的全局单例」，而只是 [AppDependencies] 的
+ * Android 组装点：Room 的创建、平台仓库的缓存后端都在这里接上，容器本身在 `:shared`。
+ *
+ * **旧的访问器（[library] / [platform] / …）仍然保留**，作为过渡：
+ * 12 个 ViewModel 现在还直接读它们，Task 2 改成构造注入后这些访问器才能删。
+ * 它们一律转发到 [dependencies]，保证过渡期内「旧入口」与「新容器」拿到的是同一批实例
+ * ——如果哪天两者各建一份，播放快照和列表缓存会各写各的。
+ */
 object AppContainer {
 
     @Volatile
-    private var library: LibraryRepository? = null
-
-    @Volatile
-    private var platform: PlatformRepository? = null
-
-    @Volatile
-    private var download: DownloadStore? = null
-
-    @Volatile
-    private var localMusic: LocalMusicStore? = null
-
-    @Volatile
-    private var playlistImporter: PlaylistImporter? = null
-
-    @Volatile
-    private var sourceSwitcher: SongSourceSwitcher? = null
+    private var deps: AppDependencies? = null
 
     fun initialize(context: Context) {
         val database = CyMusicDatabase.get(context)
-        library = LibraryRepository(database.playlistDao())
-        download = DownloadStore(database.downloadTaskDao())
-        localMusic = LocalMusicStore(database.localSongDao())
-        platform = PlatformRepository(cache = ListCache(PreferenceStringStore))
-        playlistImporter = PlaylistImporter(platform!!)
-        sourceSwitcher = SongSourceSwitcher(platform!!)
+        val platform = PlatformRepository(cache = ListCache(PreferenceStringStore))
+        deps = AppDependencies(
+            platform = platform,
+            playlistImporter = PlaylistImporter(platform),
+            sourceSwitcher = SongSourceSwitcher(platform),
+            library = LibraryRepository(database.playlistDao()),
+            download = DownloadStore(database.downloadTaskDao()),
+            localMusic = LocalMusicStore(database.localSongDao()),
+        )
     }
 
-    fun library(): LibraryRepository =
-        library ?: error("AppContainer not initialized")
+    fun dependencies(): AppDependencies = deps ?: error("AppContainer not initialized")
 
-    fun platform(): PlatformRepository =
-        platform ?: error("AppContainer not initialized")
+    // ---- 过渡期访问器：Task 2 把 ViewModel 改成构造注入后删除 ----
 
-    fun download(): DownloadStore =
-        download ?: error("AppContainer not initialized")
+    fun library(): LibraryStore = dependencies().library
 
-    fun localMusic(): LocalMusicStore =
-        localMusic ?: error("AppContainer not initialized")
+    fun platform(): PlatformRepository = dependencies().platform
 
-    fun playlistImporter(): PlaylistImporter =
-        playlistImporter ?: error("AppContainer not initialized")
+    fun download(): DownloadStoreApi = dependencies().download
 
-    fun sourceSwitcher(): SongSourceSwitcher =
-        sourceSwitcher ?: error("AppContainer not initialized")
+    fun localMusic(): LocalMusicStoreApi = dependencies().localMusic
+
+    fun playlistImporter(): PlaylistImporter = dependencies().playlistImporter
+
+    fun sourceSwitcher(): SongSourceSwitcher = dependencies().sourceSwitcher
 
     @SuppressLint("StaticFieldLeak")
     @Volatile

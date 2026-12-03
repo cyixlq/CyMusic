@@ -30,8 +30,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.local.DownloadStatus
-import top.cyixlq.cymusic.data.local.DownloadTaskEntity
-import top.cyixlq.cymusic.data.repository.toSong
+import top.cyixlq.cymusic.data.DownloadTask
+import top.cyixlq.cymusic.data.toSong
 import top.cyixlq.cymusic.ui.widget.DeleteConfirmDialog
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.utils.PlaybackRepository
@@ -49,14 +49,14 @@ import top.cyixlq.cymusic.utils.toastShort
  */
 @Composable
 internal fun DownloadTaskList(
-    tasks: List<DownloadTaskEntity>,
-    onRetry: (DownloadTaskEntity) -> Unit,
-    onDelete: (DownloadTaskEntity, deleteFile: Boolean) -> Unit,
+    tasks: List<DownloadTask>,
+    onRetry: (DownloadTask) -> Unit,
+    onDelete: (DownloadTask, deleteFile: Boolean) -> Unit,
     contentPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier,
 ) {
     // 待确认删除的任务；非空时弹确认框。
-    var pendingDelete by remember { mutableStateOf<DownloadTaskEntity?>(null) }
+    var pendingDelete by remember { mutableStateOf<DownloadTask?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -93,7 +93,7 @@ internal fun DownloadTaskList(
 
 @Composable
 private fun DownloadTaskRow(
-    task: DownloadTaskEntity,
+    task: DownloadTask,
     index: Int,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
@@ -166,7 +166,7 @@ private fun DownloadTaskRow(
 }
 
 /** 状态文案（非 Composable，点击回调与行内展示共用）。 */
-private fun statusTextOf(task: DownloadTaskEntity): String = when (task.status) {
+private fun statusTextOf(task: DownloadTask): String = when (task.status) {
     DownloadStatus.QUEUED -> R.string.download_status_queued.getString()
     DownloadStatus.RUNNING -> R.string.download_status_running.getString(task.progress)
     DownloadStatus.DONE -> R.string.download_status_done.getString()

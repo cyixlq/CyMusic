@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import top.cyixlq.cymusic.data.local.CyMusicDatabase
 import top.cyixlq.cymusic.data.local.DownloadStatus
+import top.cyixlq.cymusic.data.toSong
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
@@ -21,7 +22,7 @@ import top.cyixlq.cymusic.model.bean.Song
 /**
  * 下载记录的实体映射与状态流转。
  *
- * 重点覆盖两处回归：下载完成后 [DownloadTaskEntity.toSong] 必须带上 `localUri`（否则
+ * 重点覆盖两处回归：下载完成后 [DownloadTask.toSong] 必须带上 `localUri`（否则
  * 下载列表点击无法播放）；失败时必须把可读原因写进 `error`（否则界面只有“下载失败”）。
  */
 @RunWith(RobolectricTestRunner::class)

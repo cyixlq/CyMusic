@@ -11,7 +11,8 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.data.local.DownloadStatus
-import top.cyixlq.cymusic.data.repository.toSong
+import top.cyixlq.cymusic.data.DownloadTask
+import top.cyixlq.cymusic.data.toSong
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.utils.GsonUtil
@@ -40,7 +41,7 @@ object DownloadScheduler {
     }
 
     /** 重试一个失败任务：按存档记录重建 [Song] 后重新入队。 */
-    suspend fun retry(context: Context, task: top.cyixlq.cymusic.data.local.DownloadTaskEntity) {
+    suspend fun retry(context: Context, task: DownloadTask) {
         val quality = Quality.entries.firstOrNull { it.id == task.quality } ?: return
         enqueue(context, task.toSong(), quality, allowDowngrade = false)
     }
@@ -77,7 +78,7 @@ object DownloadScheduler {
      * 进程被杀、任务被系统丢弃后查不到任何 WorkInfo，此时数据库里的 `queued/running`
      * 记录再也不会被推进，需要由界面侧标记为超时失败。
      */
-    suspend fun isWorkAlive(context: Context, task: top.cyixlq.cymusic.data.local.DownloadTaskEntity): Boolean {
+    suspend fun isWorkAlive(context: Context, task: DownloadTask): Boolean {
         val name = workName(task.platform, task.songId, task.quality)
         return runCatching {
             val infos = WorkManager.getInstance(context).getWorkInfosForUniqueWork(name).get()

@@ -2,6 +2,7 @@ package top.cyixlq.cymusic.data.repository
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import top.cyixlq.cymusic.data.LibraryStore
 import top.cyixlq.cymusic.data.local.PlaylistDao
 import top.cyixlq.cymusic.data.local.PlaylistEntity
 import top.cyixlq.cymusic.data.local.PlaylistSongEntity
@@ -14,41 +15,33 @@ import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.utils.CLog
 import top.cyixlq.cymusic.utils.GsonUtil
 
-data class LocalPlaylist(
-    val id: Long,
-    val name: String,
-    val songCount: Int,
-    val cover: String?,
-    /** 导入歌单的来源平台；手动新建为 null。 */
-    val sourcePlatform: Platform? = null,
-    /** 来源平台上的歌单 ID，同步时用它重新拉列表。 */
-    val sourcePlaylistId: String? = null,
-) {
-    /** 是否为导入的在线歌单副本（详情页菜单与列表标识据此区分）。 */
-    val isImported: Boolean get() = sourcePlatform != null && !sourcePlaylistId.isNullOrBlank()
-}
-
+/**
+ * Android 侧的 [LibraryStore] 实现：背后是 Room 的 `playlist`/`playlist_song` 表。
+ *
+ * 阶段 6 起 `LocalPlaylist` 与接口本身都在 `:shared`，这里只负责在 Room 实体与
+ * 共享类型之间转换，界面层不再看得到 `PlaylistEntity`。
+ */
 class LibraryRepository(
     private val dao: PlaylistDao,
     private val now: () -> Long = { System.currentTimeMillis() },
-) {
+) : LibraryStore {
 
-    fun observePlaylists(): Flow<List<LocalPlaylist>> =
+    override fun observePlaylists(): Flow<List<LocalPlaylist>> =
         dao.observePlaylists().map { rows -> rows.map { it.toLocalPlaylist() } }
 
-    fun observePlaylistName(playlistId: Long): Flow<String?> =
+    override fun observePlaylistName(playlistId: Long): Flow<String?> =
         dao.observePlaylist(playlistId).map { it?.name }
 
-    fun observePlaylistCover(playlistId: Long): Flow<String?> =
+    override fun observePlaylistCover(playlistId: Long): Flow<String?> =
         dao.observePlaylist(playlistId).map { it?.coverUrl }
 
-    fun observeSongs(playlistId: Long): Flow<List<Song>> =
+    override fun observeSongs(playlistId: Long): Flow<List<Song>> =
         dao.observeSongs(playlistId).map { rows -> rows.mapNotNull { it.toSong() } }
 
-    fun observeMembership(song: Song): Flow<Set<Long>> =
+    override fun observeMembership(song: Song): Flow<Set<Long>> =
         dao.observeMembership(song.platform.id, song.id).map { it.toSet() }
 
-    suspend fun createPlaylist(name: String): Long {
+    override suspend fun createPlaylist(name: String): Long {
         val timestamp = now()
         return dao.insertPlaylist(
             PlaylistEntity(name = name, coverUrl = null, createdAt = timestamp, updatedAt = timestamp),
@@ -56,7 +49,7 @@ class LibraryRepository(
     }
 
     /** @return true 表示新增，false 表示该歌单已包含这首歌。 */
-    suspend fun addSong(playlistId: Long, song: Song): Boolean {
+    override suspend fun addSong(playlistId: Long, song: Song): Boolean {
         val position = dao.maxPosition(playlistId) + 1
         val inserted = dao.insertSong(song.toEntity(playlistId, position, now()))
         if (inserted == -1L) return false
@@ -67,7 +60,7 @@ class LibraryRepository(
         return true
     }
 
-    suspend fun removeSong(playlistId: Long, song: Song) {
+    override suspend fun removeSong(playlistId: Long, song: Song) {
         dao.deleteSong(playlistId, song.platform.id, song.id)
     }
 
@@ -77,7 +70,7 @@ class LibraryRepository(
      * 返回 false 表示这首歌不在该歌单里（调用方无需处理）。
      * 访客换成自己时（同平台同 ID）不做任何改动。
      */
-    suspend fun replaceSong(playlistId: Long, origin: Song, target: Song): Boolean {
+    override suspend fun replaceSong(playlistId: Long, origin: Song, target: Song): Boolean {
         if (origin.platform == target.platform && origin.id == target.id) return false
         val position = dao.positionOf(playlistId, origin.platform.id, origin.id) ?: return false
         // 锚点指向最初那首：本行之前换过源就沿用旧锚点，否则锚点就是自己。
@@ -124,7 +117,7 @@ class LibraryRepository(
      *
      * @return 实际替换成功的首数。
      */
-    suspend fun replaceSongs(playlistId: Long, pairs: List<Pair<Song, Song>>): Int {
+    override suspend fun replaceSongs(playlistId: Long, pairs: List<Pair<Song, Song>>): Int {
         if (pairs.isEmpty()) return 0
         return dao.replaceSongs(
             playlistId = playlistId,
@@ -133,16 +126,25 @@ class LibraryRepository(
         )
     }
 
-    suspend fun renamePlaylist(playlistId: Long, name: String) {
+    override suspend fun renamePlaylist(playlistId: Long, name: String) {
         dao.renamePlaylist(playlistId, name, now())
     }
 
-    suspend fun deletePlaylist(playlistId: Long) {
+    override suspend fun deletePlaylist(playlistId: Long) {
         dao.deletePlaylist(playlistId)
     }
 
-    /** 单个歌单的元信息（判断是否为导入歌单、拿同步参数）。 */
-    suspend fun findPlaylist(playlistId: Long): PlaylistEntity? = dao.find(playlistId)
+    /**
+     * 单个歌单的元信息（判断是否为导入歌单、拿同步参数）。
+     *
+     * 对外返回共享的 [LocalPlaylist] 而不是 Room 实体：接口在 commonMain，
+     * 带 `@Entity` 注解的类型不能出现。
+     *
+     * 走 `findWithCount` 一次拿全（与 [observePlaylists] 同形状），
+     * 与列表页的 `toLocalPlaylist()` 转换保持一行代码就能对照。
+     */
+    override suspend fun findPlaylist(playlistId: Long): LocalPlaylist? =
+        dao.findWithCount(playlistId)?.toLocalPlaylist()
 
     /**
      * 导入在线歌单：新建一个本地歌单并把在线歌曲存进去。
@@ -150,7 +152,7 @@ class LibraryRepository(
      * 同一平台同一在线歌单只导入一次，重复导入时返回已存在的歌单 ID 并追加缺的歌曲。
      * @return 本地歌单 ID。
      */
-    suspend fun importPlaylist(
+    override suspend fun importPlaylist(
         name: String,
         cover: String?,
         platform: Platform,
@@ -191,7 +193,7 @@ class LibraryRepository(
      *
      * @return 本次新增的歌曲数（不包含靠回填识别出的「同一首」）。
      */
-    suspend fun syncPlaylist(playlistId: Long, onlineSongs: List<Song>): Int {
+    override suspend fun syncPlaylist(playlistId: Long, onlineSongs: List<Song>): Int {
         val rows = dao.songsOf(playlistId)
         val playlist = dao.find(playlistId)
         val onlineKeys = onlineSongs.mapTo(HashSet()) { "${it.platform.id}:${it.id}" }

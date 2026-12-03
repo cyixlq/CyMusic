@@ -54,7 +54,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.ChannelConfig
 import top.cyixlq.cymusic.R
-import top.cyixlq.cymusic.data.local.DownloadTaskEntity
+import top.cyixlq.cymusic.data.DownloadTask
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
 import top.cyixlq.cymusic.ui.download.DownloadTaskList
@@ -382,11 +382,11 @@ internal fun LocalSongsTab(
 
 @Composable
 private fun DownloadTab(
-    tasks: List<DownloadTaskEntity>?,
+    tasks: List<DownloadTask>?,
     downloadedSongs: List<Song>,
     onSearch: () -> Unit,
-    onRetry: (DownloadTaskEntity) -> Unit,
-    onDelete: (DownloadTaskEntity, Boolean) -> Unit,
+    onRetry: (DownloadTask) -> Unit,
+    onDelete: (DownloadTask, Boolean) -> Unit,
     contentPadding: PaddingValues,
 ) {
     if (tasks.isNullOrEmpty()) {

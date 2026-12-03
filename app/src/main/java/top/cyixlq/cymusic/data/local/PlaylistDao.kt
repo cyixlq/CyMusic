@@ -22,6 +22,13 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlist WHERE id = :playlistId")
     suspend fun find(playlistId: Long): PlaylistEntity?
 
+    /** 与 [observePlaylists] 同形状的单条读取：仓储对外只给共享 `LocalPlaylist`，歌曲数要一起带上。 */
+    @Query(
+        "SELECT playlist.*, (SELECT COUNT(*) FROM playlist_song WHERE playlist_id = playlist.id) AS song_count " +
+            "FROM playlist WHERE id = :playlistId",
+    )
+    suspend fun findWithCount(playlistId: Long): PlaylistWithCount?
+
     /** 同一平台同一在线歌单只能导入一次，用它拦住重复导入。 */
     @Query("SELECT * FROM playlist WHERE source_platform = :platform AND source_playlist_id = :playlistId LIMIT 1")
     suspend fun findBySource(platform: String, playlistId: String): PlaylistEntity?
