@@ -7,8 +7,11 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import top.cyixlq.cymusic.data.repository.StringStore
 import top.cyixlq.cymusic.model.PlayMode
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Quality
@@ -204,6 +207,30 @@ private class FakeLyricReader(private val lyrics: Map<String, String>) : LocalLy
     }
 }
 
+/** 内存版偏好存储，供快照读写使用。 */
+private class MemoryStringStore : StringStore {
+    private val map = HashMap<String, String>()
+    override fun getString(key: String): String? = map[key]
+    override fun putString(key: String, value: String) {
+        map[key] = value
+    }
+
+    fun raw(key: String = PlaybackSnapshotStore.DEFAULT_KEY): String? = map[key]
+}
+
+/** 计数型存储：断言「写了几次盘」是防抖测试的核心。 */
+private class CountingStringStore : StringStore {
+    private val map = HashMap<String, String>()
+    var writes = 0
+        private set
+
+    override fun getString(key: String): String? = map[key]
+    override fun putString(key: String, value: String) {
+        writes++
+        map[key] = value
+    }
+}
+
 /**
  * PlaybackCoordinator 第一期（状态流 + 歌词）的行为。
  *
@@ -218,12 +245,16 @@ class PlaybackCoordinatorTest {
         engine: CoordinatorFakeEngine,
         reader: LocalLyricReader = FakeLyricReader(emptyMap()),
         scope: TestScope,
+        snapshots: PlaybackSnapshotStore = PlaybackSnapshotStore(MemoryStringStore()),
+        clock: () -> Long = { 0L },
     ) = PlaybackCoordinator(
         engine = engine,
         localLyricReader = reader,
+        snapshots = snapshots,
         scope = scope,
         ioDispatcher = StandardTestDispatcher(scope.testScheduler),
         qualityProvider = { Quality.K320 },
+        clock = clock,
     )
 
     @Test
@@ -788,4 +819,334 @@ class PlaybackCoordinatorTest {
         assertEquals(1, coordinator.queueState.value.playlist.size)
         assertEquals("5", coordinator.queueState.value.currentPlayInfo?.song?.id)
     }
+
+    // ---- 快照持久化与恢复（第三期） ----
+
+    /**
+     * 1. 写快照 → 用同一 store 新建 Coordinator → `restoreFromSnapshot()` → 队列恢复。
+     *
+     * 这是整个恢复链路的端到端断言：队列内容、当前下标、播放位置都要回到上次的状态。
+     * 只断言「有几首」不够——下标错了用户重启后听到的就是另一首。
+     */
+    @Test
+    fun snapshotRoundTripsIntoRestoredQueue() = runTest {
+        val backend = MemoryStringStore()
+        // 第一台引擎：排三首、播到第二首的第 42 秒。
+        val originalEngine = CoordinatorFakeEngine()
+        val original = coordinator(
+            originalEngine,
+            scope = this,
+            snapshots = PlaybackSnapshotStore(backend),
+        )
+        original.playSongs(
+            listOf(coordinatorSong(id = "1"), coordinatorSong(id = "2"), coordinatorSong(id = "3")),
+        )
+        original.replaceSong(1)
+        originalEngine.setPosition(42_000L)
+        // 位置不属于「关键节点」，要靠一次立即落盘的调用把它一起写下去；
+        // 顺手把播放模式从 SEQUENTIAL 推到 REPEAT_ONE，一并验证模式能恢复。
+        original.togglePlaybackMode()
+        original.togglePlaybackMode()
+
+        // 第二台引擎：同一个 store 新建 Coordinator，模拟进程重启。
+        val restoredEngine = CoordinatorFakeEngine()
+        val restored = coordinator(
+            restoredEngine,
+            scope = this,
+            snapshots = PlaybackSnapshotStore(backend),
+        )
+
+        assertTrue(restored.restoreFromSnapshot(), "有快照时应当恢复成功")
+        assertEquals(3, restoredEngine.itemCount(), "三首都应恢复")
+        assertEquals(
+            listOf("kw:1:320k", "kw:2:320k", "kw:3:320k"),
+            (0 until restoredEngine.itemCount()).map { restoredEngine.itemAt(it)?.key },
+        )
+        assertEquals("kw:2:320k", restoredEngine.currentItem()?.key, "当前下标要回到上次那一首")
+        assertEquals(42_000L, restoredEngine.snapshot().positionMs, "播放位置要恢复")
+        assertEquals(false, restoredEngine.playWhenReady(), "恢复后必须保持暂停，不能一启动就出声")
+        assertEquals(PlayMode.REPEAT_ONE_ORDER, restored.state.value.playMode, "播放模式也要恢复")
+    }
+
+    /** 没有快照时恢复返回 false，且不碰引擎。 */
+    @Test
+    fun restoreWithoutSnapshotReturnsFalse() = runTest {
+        val engine = CoordinatorFakeEngine()
+        val coordinator = coordinator(engine, scope = this)
+
+        assertFalse(coordinator.restoreFromSnapshot())
+        assertEquals(0, engine.itemCount())
+        assertEquals(emptyList(), engine.calls)
+    }
+
+    /** 引擎里已经有队列（用户先点了歌）时不能恢复，否则会顶掉用户刚排的队列。 */
+    @Test
+    fun restoreDoesNotOverrideExistingQueue() = runTest {
+        val backend = MemoryStringStore()
+        PlaybackSnapshotStore(backend).write(
+            PlaybackSnapshot(songs = listOf(persistedSong("9")), currentIndex = 0),
+        )
+        val engine = CoordinatorFakeEngine().apply {
+            seed(listOf(coordinatorItem("kw:1:320k")), startIndex = 0)
+        }
+        val coordinator = coordinator(engine, scope = this, snapshots = PlaybackSnapshotStore(backend))
+
+        assertFalse(coordinator.restoreFromSnapshot())
+        assertEquals(1, engine.itemCount(), "原有队列不能被快照顶掉")
+        assertEquals("kw:1:320k", engine.currentItem()?.key)
+    }
+
+    /** 2. 空队列 + `allowEmptySnapshot = true`：必须存出空快照，表示用户主动清空了。 */
+    @Test
+    fun clearPlaylistPersistsEmptySnapshot() = runTest {
+        val backend = MemoryStringStore()
+        val coordinator = coordinator(
+            CoordinatorFakeEngine(),
+            scope = this,
+            snapshots = PlaybackSnapshotStore(backend),
+        )
+        coordinator.playSongs(listOf(coordinatorSong(id = "1")))
+        assertEquals(1, PlaybackSnapshotStore(backend).read()?.songs?.size)
+
+        coordinator.clearPlaylist()
+
+        assertEquals(
+            0,
+            PlaybackSnapshotStore(backend).read()?.songs?.size,
+            "清空队列必须存出空快照，否则下次启动会恢复出旧队列",
+        )
+    }
+
+    /**
+     * 3. 空队列 + `allowEmptySnapshot = false`：**不**覆盖已有快照。
+     *
+     * 场景：引擎在重连/换源瞬间时间线短暂为空，此时写一个空快照会把用户的队列清掉。
+     * 只有「用户主动清空」那条路径才带 `allowEmptySnapshot = true`。
+     */
+    @Test
+    fun emptyQueueWithoutAllowEmptyPreservesSavedSnapshot() = runTest {
+        val backend = MemoryStringStore()
+        val engine = CoordinatorFakeEngine()
+        val coordinator = coordinator(engine, scope = this, snapshots = PlaybackSnapshotStore(backend))
+        coordinator.playSongs(listOf(coordinatorSong(id = "1"), coordinatorSong(id = "2")))
+        assertEquals(2, PlaybackSnapshotStore(backend).read()?.songs?.size)
+
+        // 模拟「引擎侧时间线短暂变空」（重连、换源、服务重建）：清空引擎后触发队列变化回调。
+        // 这条回调带 refreshSongs = true，如果没有空队列保护就会写出一份空快照。
+        engine.clear()
+        engine.listener?.onQueueChanged()
+
+        assertEquals(
+            2,
+            PlaybackSnapshotStore(backend).read()?.songs?.size,
+            "空队列的普通写盘不能覆盖已有快照",
+        )
+    }
+
+    /**
+     * 4. 快照里有当前版本已下线的 platform / quality：跳过该条，其余正常恢复。
+     *
+     * 老版本快照可能含已移除的平台插件或已改名的音质档位。不过滤会拿不存在的音质
+     * 去解析地址，表现为整队恢复失败或播放器直接报错。同时验证当前下标在跳过条目后
+     * 仍落在「正确的那一首」上，而不是错位。
+     */
+    @Test
+    fun restoreSkipsUnavailablePlatformAndQuality() = runTest {
+        val backend = MemoryStringStore()
+        PlaybackSnapshotStore(backend).write(
+            PlaybackSnapshot(
+                songs = listOf(
+                    PersistedSong(platform = "kw", id = "1", quality = "320k", name = "正常一"),
+                    PersistedSong(platform = "gone", id = "2", quality = "320k", name = "平台已下线"),
+                    PersistedSong(platform = "kw", id = "3", quality = "gone", name = "音质已下线"),
+                    PersistedSong(platform = "kw", id = "4", quality = "128k", name = "正常二"),
+                ),
+                currentIndex = 2,
+                position = 0L,
+            ),
+        )
+        val engine = CoordinatorFakeEngine()
+        val coordinator = coordinator(engine, scope = this, snapshots = PlaybackSnapshotStore(backend))
+
+        assertTrue(coordinator.restoreFromSnapshot())
+        assertEquals(
+            listOf("kw:1:320k", "kw:4:128k"),
+            (0 until engine.itemCount()).map { engine.itemAt(it)?.key },
+            "不可用的两条必须被跳过，其余照常恢复",
+        )
+        assertEquals(
+            "kw:4:128k",
+            engine.currentItem()?.key,
+            "保存的下标指向被跳过的条目时，落到其后第一条可播放的",
+        )
+    }
+
+    /** 全部条目都不可用时不恢复（并返回 false），不能让播放器停在半残状态。 */
+    @Test
+    fun restoreWithAllSongsUnavailableReturnsFalse() = runTest {
+        val backend = MemoryStringStore()
+        PlaybackSnapshotStore(backend).write(
+            PlaybackSnapshot(
+                songs = listOf(
+                    PersistedSong(platform = "gone", id = "1", quality = "320k", name = "x"),
+                    PersistedSong(platform = "kw", id = "2", quality = "gone", name = "y"),
+                ),
+            ),
+        )
+        val engine = CoordinatorFakeEngine()
+        val coordinator = coordinator(engine, scope = this, snapshots = PlaybackSnapshotStore(backend))
+
+        assertFalse(coordinator.restoreFromSnapshot())
+        assertEquals(0, engine.itemCount())
+    }
+
+    /**
+     * 5. 防抖：窗口内连续两次写盘，store 只被写一次。
+     *
+     * 播放位置每秒变数十次，每次都落盘会让偏好文件成为播放热路径上的同步 IO。
+     * 时钟注入到 Coordinator 后可以精确控制窗口边界，不必真等 5 秒。
+     */
+    @Test
+    fun snapshotWritesAreDebouncedWithinInterval() = runTest {
+        val counter = CountingStringStore()
+        var now = 0L
+        val coordinator = coordinator(
+            CoordinatorFakeEngine(),
+            scope = this,
+            snapshots = PlaybackSnapshotStore(counter),
+            clock = { now },
+        )
+        coordinator.playSongs(listOf(coordinatorSong(id = "1")))
+        advanceUntilIdle()
+        val afterPlay = counter.writes
+        assertEquals(1, afterPlay, "playSongs 是关键节点，应写一次盘")
+
+        // 窗口内两次位置更新：都只更新内存版本号，不落盘。
+        coordinator.seekTo(1_000L)
+        advanceUntilIdle()
+        coordinator.seekTo(2_000L)
+        advanceUntilIdle()
+        assertEquals(afterPlay, counter.writes, "5 秒窗口内的重复写必须被防抖吃掉")
+
+        // 拨过窗口：下一次位置更新应当重新落盘。
+        now = 5_000L
+        coordinator.seekTo(3_000L)
+        advanceUntilIdle()
+        assertEquals(afterPlay + 1, counter.writes, "窗口过后应重新写盘")
+    }
+
+    /**
+     * 6. `commitImmediately = true` 不受防抖限制：同一时刻连发也每次落盘。
+     *
+     * 切歌 / 暂停 / 清空这些关键节点必须立刻写——用户按下暂停后往往直接杀进程，
+     * 攒到下一次窗口结束等于丢进度。
+     */
+    @Test
+    fun commitImmediatelyBypassesDebounce() = runTest {
+        val counter = CountingStringStore()
+        var now = 0L
+        val coordinator = coordinator(
+            CoordinatorFakeEngine(),
+            scope = this,
+            snapshots = PlaybackSnapshotStore(counter),
+            clock = { now },
+        )
+        coordinator.playSongs(listOf(coordinatorSong(id = "1"), coordinatorSong(id = "2")))
+        advanceUntilIdle()
+        val afterPlay = counter.writes
+
+        // 时钟完全不动：防抖窗口永远是「刚写过」，只有 commitImmediately 能穿透。
+        coordinator.togglePlayState()
+        advanceUntilIdle()
+        assertEquals(afterPlay + 1, counter.writes, "暂停要立即落盘")
+
+        coordinator.togglePlaybackMode()
+        advanceUntilIdle()
+        assertEquals(afterPlay + 2, counter.writes, "播放模式变更要立即落盘")
+
+        coordinator.skipToNext()
+        advanceUntilIdle()
+        assertEquals(afterPlay + 3, counter.writes, "切歌要立即落盘")
+    }
+
+    /**
+     * 版本号：异步写盘期间出现了更新的快照时，旧写必须被丢弃。
+     *
+     * 这是「防抖 + 异步」带来的竞态：位置更新触发的一次 IO 写盘可能晚于切歌那次写完，
+     * 把旧队列/旧位置覆盖回去。断言点有两处——最终盘上是**新**数据，且只写了 2 次
+     * （若没有版本号守卫会是 3 次，且最后落盘的是旧位置）。
+     */
+    @Test
+    fun staleAsyncWriteDoesNotOverwriteNewerSnapshot() = runTest {
+        val counter = CountingStringStore()
+        var now = 0L
+        val engine = CoordinatorFakeEngine()
+        val coordinator = coordinator(
+            engine,
+            scope = this,
+            snapshots = PlaybackSnapshotStore(counter),
+            clock = { now },
+        )
+        coordinator.playSongs(listOf(coordinatorSong(id = "1")))
+        advanceUntilIdle()
+        assertEquals(1, counter.writes)
+
+        // 拨过防抖窗口：这次位置更新会**真正发起**一次异步写盘，但还没执行。
+        now = 6_000L
+        coordinator.seekTo(1_000L)
+        assertEquals(1, counter.writes, "异步写应排在 IO 上，尚未落盘")
+
+        // 异步写还没跑，引擎位置已经前进，紧接着来一次关键节点写（同步）。
+        engine.setPosition(2_000L)
+        coordinator.togglePlaybackMode()
+        assertEquals(2, counter.writes, "关键节点同步写盘")
+
+        // 现在让那次排队的旧写跑起来：版本号已过期，它必须自行放弃。
+        advanceUntilIdle()
+
+        assertEquals(2, counter.writes, "过期的异步写不能再落盘")
+        assertEquals(
+            2_000L,
+            PlaybackSnapshotStore(counter).read()?.position,
+            "盘上必须是新位置，不能被旧写覆盖",
+        )
+    }
+
+    /** `persistNow()`：给服务销毁用的公开入口，忽略防抖、重建歌曲列表。 */
+    @Test
+    fun persistNowFlushesIgnoringDebounce() = runTest {
+        val counter = CountingStringStore()
+        var now = 0L
+        val engine = CoordinatorFakeEngine()
+        val coordinator = coordinator(
+            engine,
+            scope = this,
+            snapshots = PlaybackSnapshotStore(counter),
+            clock = { now },
+        )
+        coordinator.playSongs(listOf(coordinatorSong(id = "1")))
+        advanceUntilIdle()
+        val afterPlay = counter.writes
+
+        // 窗口内的位置更新被防抖吃掉，盘上还是旧位置。
+        now = 1_000L
+        engine.setPosition(30_000L)
+        coordinator.seekTo(30_000L)
+        advanceUntilIdle()
+        assertEquals(afterPlay, counter.writes)
+        assertEquals(0L, PlaybackSnapshotStore(counter).read()?.position)
+
+        coordinator.persistNow()
+
+        assertEquals(afterPlay + 1, counter.writes)
+        assertEquals(30_000L, PlaybackSnapshotStore(counter).read()?.position, "销毁前必须把最新进度写下去")
+    }
+
+    private fun persistedSong(id: String) = PersistedSong(
+        platform = "kw",
+        id = id,
+        quality = "320k",
+        name = "歌$id",
+        artist = "歌手",
+    )
 }
