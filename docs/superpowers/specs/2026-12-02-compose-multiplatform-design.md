@@ -428,6 +428,19 @@ implementation(libs.adaptive.layout)       // org.jetbrains.compose.material3.ad
 
 **风险**：Migration 的 `SupportSQLiteDatabase` → `SQLiteConnection` 签名变化，9 个文件都要改；需确保 Android 老用户升级不丢数据。
 
+**完成情况（2026-12-03）**
+
+- 实体、DAO、数据库定义、8 个 Migration 全部进 `shared/commonMain`
+- Migration 改用 `SQLiteConnection` + `execSQL` 扩展（Room KMP 的唯一签名变化）
+- `CyMusicDatabase` 只保留版本号与迁移数组；两端各自 build 实例：
+  - Android：`AndroidDatabase.kt`，系统 SQLite
+  - 桌面：`DesktopDatabase.kt`，`BundledSQLiteDriver`，落 `~/.cymusic/cymusic.db`
+- `LibraryRepository` / `DownloadStore` / `LocalMusicStore` 一并下沉，两端共用
+- KSP 配置：`kspCommonMainMetadata` + `kspAndroid` + `kspDesktop` 三处挂载
+
+**验证**：schema 快照未被改动（表结构与 Android 原有版本一致）、15 个迁移测试全过、
+新增 3 个桌面真库测试、实机确认库文件生成位置。
+
 ### 阶段 8：桌面 UX 打磨
 
 **范围**
