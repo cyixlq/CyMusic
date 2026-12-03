@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +20,9 @@ import kotlinx.coroutines.cancel
 import top.cyixlq.cymusic.data.AppDependencies
 import top.cyixlq.cymusic.data.LocalAppDependencies
 import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackHost
+import top.cyixlq.cymusic.desktop.ui.DesktopTray
+import top.cyixlq.cymusic.desktop.ui.MediaKeyHandler
+import top.cyixlq.cymusic.desktop.ui.WindowStateStore
 import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackUi
 import top.cyixlq.cymusic.desktop.source.DesktopSourcePlatform
 import top.cyixlq.cymusic.navgation.AppNav
@@ -38,12 +42,14 @@ fun main() {
     // 播放宿主的长任务（解析地址、拉歌单）不能挂在 `rememberCoroutineScope` 上——
     // 那个作用域会随组件离开组合而取消，而窗口关闭时才该停。
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // 窗口状态必须在 application 作用域之外构建：application {} 不是 @Composable，
+    // 而 rememberWindowState 是。
+    val windowState = WindowStateStore.create()
 
     application {
         installDesktopWiring()
         val host = remember { DesktopPlaybackHost(DesktopSourcePlatform(), appScope) }
         val dependencies = remember { desktopDependencies() }
-
         Window(
             onCloseRequest = {
                 // 顺序要紧：先让宿主落盘并释放引擎，再取消作用域，最后退出。
@@ -52,8 +58,40 @@ fun main() {
                 exitApplication()
             },
             title = "Cy 音乐助手",
-            state = rememberWindowState(width = 1180.dp, height = 760.dp),
+            // 尺寸/位置/最大化由偏好记忆，重启后回到上次的样子。
+            state = windowState,
+
         ) {
+            // 内容作用域是 @Composable，可以直接挂副作用与界面。
+            WindowStateStore.persist(windowState)
+            // 再小就放不下「列表 + 详情」两栏，内容会被压成一条缝。
+            window.minimumSize = java.awt.Dimension(880, 560)
+
+            // 托盘与主窗口共享同一份播放状态（都读 coordinator）。
+            val playwright = host.coordinator
+            val playback by playwright.state.collectAsState()
+            DesktopTray(
+                playback = playback,
+                onTogglePlay = playwright::togglePlayState,
+                onPrev = playwright::skipToPrevious,
+                onNext = playwright::skipToNext,
+                onShowWindow = { windowState.isMinimized = false },
+                onExit = {
+                    host.shutdown()
+                    appScope.cancel()
+                    exitApplication()
+                },
+            )
+            // 全局媒体键：不支持或注册失败时静默跳过，不影响启动。
+            androidx.compose.runtime.DisposableEffect(host) {
+                val coordinator = host.coordinator
+                MediaKeyHandler.register(
+                    onTogglePlay = coordinator::togglePlayState,
+                    onPrev = coordinator::skipToPrevious,
+                    onNext = coordinator::skipToNext,
+                )
+                onDispose { MediaKeyHandler.unregister() }
+            }
             DesktopApp(host, dependencies)
         }
     }
