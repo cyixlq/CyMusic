@@ -3,7 +3,6 @@ package top.cyixlq.cymusic.desktoplyric
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.os.Build
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
@@ -250,12 +249,6 @@ class DesktopLyricController(private val context: Context) {
         const val PREVIEW_BACKGROUND_ALPHA = 0x80000000.toInt()
     }
 
-    /** API 26+ 用 TYPE_APPLICATION_OVERLAY；24–25 用 TYPE_PHONE（技术方案 13）。 */
-    @Suppress("DEPRECATION")
-    private fun overlayType(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
+    /** 悬浮窗类型。minSdk 26 起恒用 TYPE_APPLICATION_OVERLAY（TYPE_PHONE 已废弃）。 */
+    private fun overlayType(): Int = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
 }

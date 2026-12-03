@@ -65,6 +65,17 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
     private val jsDispatcher = jsExecutor.asCoroutineDispatcher()
 
     /**
+     * 插件 `set_timeout` 的定时器。
+     *
+     * 用单个 `ScheduledExecutorService` 而不是每个定时器新建 `java.util.Timer`：
+     * fish 插件会反复发起轮询（15 分钟一次 + 失败重试），旧实现每条定时器一个线程、
+     * 且从不 cancel，长时间运行会累积 daemon 线程。
+     */
+    private val timerExecutor = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "SourceEngine-Timer").apply { isDaemon = true }
+    }
+
+    /**
      * 兜底异常处理器：任何漏网的协程异常只记录，不落到线程默认 uncaught handler
      * （在 Android 上那等于进程崩溃）。
      */
@@ -133,6 +144,8 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         // （那样的评估会撞上 ensureNotClosed 抛 "Already closed."）。
         // 顺带叫醒可能仍在 start() 里等 latch 的调用方。
         finishInit(succeeded = false)
+        // 定时器先停：shutdown 有多条 return 分支，放在这里保证每条路径都执行到。
+        timerExecutor.shutdownNow()
         jsScope.cancel()
 
         val close = Runnable {
@@ -335,14 +348,14 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
         js.function("__lx_native_call__set_timeout") { args ->
             val id = args[0]
             val delay = (args[1] as Number).toLong()
-            val timer = java.util.Timer(true)
-            timer.schedule(object : java.util.TimerTask() {
-                override fun run() {
+            // 单个调度器复用线程；超时回调仍投回 JS 线程，保证 QuickJs 单线程所有权。
+            runCatching {
+                timerExecutor.schedule({
                     jsScope.launch {
                         runCatching { callJsNative("__set_timeout__", id.toString()) }
                     }
-                }
-            }, delay)
+                }, delay, TimeUnit.MILLISECONDS)
+            }.onFailure { CLog.w(TAG, "set_timeout: schedule failed", it) }
             null
         }
     }

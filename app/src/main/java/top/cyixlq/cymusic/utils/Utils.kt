@@ -92,17 +92,16 @@ object Utils {
     }
 
     private fun goAppNotificationSettings(activity: ComponentActivity) {
-        val intent = Intent()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try {
-                intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                //这种方案适用于 API 26, 即8.0（含8.0）以上可以用
-                intent.putExtra(EXTRA_APP_PACKAGE, activity.packageName)
-                intent.putExtra(EXTRA_CHANNEL_ID, PLAYBACK_NOTIFICATION_CHANNEL_ID)
-                activity.startActivity(intent)
-            } catch (_: Exception) {
-                activity.getString(R.string.go_setting_notification_error).toastShort()
-            }
+        // minSdk 26 起 ACTION_APP_NOTIFICATION_SETTINGS 恒可用。
+        val intent = Intent().apply {
+            action = Settings.ACTION_APP_NOTIFICATION_SETTINGS
+            putExtra(EXTRA_APP_PACKAGE, activity.packageName)
+            putExtra(EXTRA_CHANNEL_ID, PLAYBACK_NOTIFICATION_CHANNEL_ID)
+        }
+        try {
+            activity.startActivity(intent)
+        } catch (_: Exception) {
+            activity.getString(R.string.go_setting_notification_error).toastShort()
         }
     }
 

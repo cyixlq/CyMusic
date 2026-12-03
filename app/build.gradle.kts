@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         applicationId = "top.cyixlq.cymusic"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 37
         versionCode = 20000
         versionName = "2.0.0.0"
