@@ -176,6 +176,17 @@ import cymusic.shared.generated.resources.pause
 import cymusic.shared.generated.resources.play_list
 import cymusic.shared.generated.resources.unknow_song_artists
 import cymusic.shared.generated.resources.unknow_song_name
+import cymusic.shared.generated.resources.download_deleted_from_device
+import cymusic.shared.generated.resources.download_done_mark
+import cymusic.shared.generated.resources.download_quality_title
+import cymusic.shared.generated.resources.download_removed
+import cymusic.shared.generated.resources.download_status_done
+import cymusic.shared.generated.resources.download_status_failed
+import cymusic.shared.generated.resources.download_status_queued
+import cymusic.shared.generated.resources.download_status_running
+import cymusic.shared.generated.resources.quality_128k
+import cymusic.shared.generated.resources.quality_320k
+import cymusic.shared.generated.resources.quality_flac
 import cymusic.shared.generated.resources.about_audio
 import cymusic.shared.generated.resources.about_copyright_title
 import cymusic.shared.generated.resources.about_copyright
@@ -368,6 +379,17 @@ object ComposeResourcesStringTable : StringTable {
         "play_list" -> Res.string.play_list
         "unknow_song_artists" -> Res.string.unknow_song_artists
         "unknow_song_name" -> Res.string.unknow_song_name
+        "download_deleted_from_device" -> Res.string.download_deleted_from_device
+        "download_done_mark" -> Res.string.download_done_mark
+        "download_quality_title" -> Res.string.download_quality_title
+        "download_removed" -> Res.string.download_removed
+        "download_status_done" -> Res.string.download_status_done
+        "download_status_failed" -> Res.string.download_status_failed
+        "download_status_queued" -> Res.string.download_status_queued
+        "download_status_running" -> Res.string.download_status_running
+        "quality_128k" -> Res.string.quality_128k
+        "quality_320k" -> Res.string.quality_320k
+        "quality_flac" -> Res.string.quality_flac
         else -> error("未映射的字符串: $name")
     }
 }

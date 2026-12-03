@@ -183,6 +183,17 @@ object AndroidStringTable : StringTable {
         "play_list" -> R.string.play_list
         "unknow_song_artists" -> R.string.unknow_song_artists
         "unknow_song_name" -> R.string.unknow_song_name
+        "download_deleted_from_device" -> R.string.download_deleted_from_device
+        "download_done_mark" -> R.string.download_done_mark
+        "download_quality_title" -> R.string.download_quality_title
+        "download_removed" -> R.string.download_removed
+        "download_status_done" -> R.string.download_status_done
+        "download_status_failed" -> R.string.download_status_failed
+        "download_status_queued" -> R.string.download_status_queued
+        "download_status_running" -> R.string.download_status_running
+        "quality_128k" -> R.string.quality_128k
+        "quality_320k" -> R.string.quality_320k
+        "quality_flac" -> R.string.quality_flac
         else -> error("未映射的字符串: $name")
     }
 }

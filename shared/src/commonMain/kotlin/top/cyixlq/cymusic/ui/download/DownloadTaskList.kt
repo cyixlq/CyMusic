@@ -25,18 +25,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.local.DownloadStatus
 import top.cyixlq.cymusic.data.DownloadTask
 import top.cyixlq.cymusic.data.toSong
 import top.cyixlq.cymusic.ui.widget.DeleteConfirmDialog
 import top.cyixlq.cymusic.ui.widget.SongListItem
-import top.cyixlq.cymusic.utils.PlaybackRepository
-import top.cyixlq.cymusic.utils.getString
-import top.cyixlq.cymusic.utils.toastShort
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.LocalToaster
 
 /**
  * 下载任务列表。
@@ -48,13 +46,14 @@ import top.cyixlq.cymusic.utils.toastShort
  * 不勾选只清掉列表记录。原先的「删除记录」「从设备删除」两个菜单项已合并。
  */
 @Composable
-internal fun DownloadTaskList(
+fun DownloadTaskList(
     tasks: List<DownloadTask>,
     onRetry: (DownloadTask) -> Unit,
     onDelete: (DownloadTask, deleteFile: Boolean) -> Unit,
     contentPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier,
 ) {
+    val toaster = LocalToaster.current
     // 待确认删除的任务；非空时弹确认框。
     var pendingDelete by remember { mutableStateOf<DownloadTask?>(null) }
 
@@ -82,9 +81,9 @@ internal fun DownloadTaskList(
                 pendingDelete = null
                 onDelete(target, deleteFile)
                 if (deleteFile) {
-                    R.string.download_deleted_from_device.getString().toastShort()
+                    toaster.showResource("download_deleted_from_device")
                 } else {
-                    R.string.download_removed.getString().toastShort()
+                    toaster.showResource("download_removed")
                 }
             },
         )
@@ -98,9 +97,11 @@ private fun DownloadTaskRow(
     onRetry: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val playbackUi = LocalPlaybackUi.current
+    val toaster = LocalToaster.current
     val isActive = task.status == DownloadStatus.QUEUED || task.status == DownloadStatus.RUNNING
     val song = remember(task) { task.toSong() }
-    // 非 Composable 上下文（点击回调）里也要拿到同一份状态文案。
+    // 非 Composable 上下文（点击回调）里也要拿到同一份状态文案，所以提前求值。
     val statusLabel = statusTextOf(task)
     Column(modifier = Modifier.fillMaxWidth()) {
         SongListItem(
@@ -109,9 +110,9 @@ private fun DownloadTaskRow(
                 // 只有已完成的任务带 localUri；播放层见到 localUri 会直接播本地文件，
                 // 不再走插件解析。未完成的项提示状态而不是静默无响应。
                 if (!song.localUri.isNullOrBlank()) {
-                    PlaybackRepository.playSong(song)
+                    playbackUi.playSong(song)
                 } else {
-                    statusLabel.toastShort()
+                    toaster.show(statusLabel)
                 }
             },
             showArtist = true,
@@ -126,15 +127,15 @@ private fun DownloadTaskRow(
             trailing = {
                 when (task.status) {
                     DownloadStatus.DONE -> Icon(
-                        painter = painterResource(R.drawable.ic_check_24),
-                        contentDescription = stringResource(R.string.download_done_mark),
+                        painter = uiIcon("ic_check_24"),
+                        contentDescription = uiString("download_done_mark"),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
                     )
                     DownloadStatus.FAILED -> IconButton(onClick = onRetry, modifier = Modifier.size(36.dp)) {
                         Icon(
-                            painter = painterResource(R.drawable.outline_repeat_24),
-                            contentDescription = stringResource(R.string.retry),
+                            painter = uiIcon("outline_repeat_24"),
+                            contentDescription = uiString("retry"),
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -143,7 +144,7 @@ private fun DownloadTaskRow(
             },
             menuExtras = { dismiss ->
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.delete)) },
+                    text = { Text(text = uiString("delete")) },
                     onClick = {
                         dismiss()
                         onDelete()
@@ -166,9 +167,10 @@ private fun DownloadTaskRow(
 }
 
 /** 状态文案（非 Composable，点击回调与行内展示共用）。 */
+@Composable
 private fun statusTextOf(task: DownloadTask): String = when (task.status) {
-    DownloadStatus.QUEUED -> R.string.download_status_queued.getString()
-    DownloadStatus.RUNNING -> R.string.download_status_running.getString(task.progress)
-    DownloadStatus.DONE -> R.string.download_status_done.getString()
-    else -> task.error?.takeIf { it.isNotBlank() } ?: R.string.download_status_failed.getString()
+    DownloadStatus.QUEUED -> uiString("download_status_queued")
+    DownloadStatus.RUNNING -> uiString("download_status_running", task.progress)
+    DownloadStatus.DONE -> uiString("download_status_done")
+    else -> task.error?.takeIf { it.isNotBlank() } ?: uiString("download_status_failed")
 }

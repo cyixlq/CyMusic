@@ -22,20 +22,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
-import top.cyixlq.cymusic.R
-import top.cyixlq.cymusic.download.DownloadScheduler
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
-import top.cyixlq.cymusic.utils.getString
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.utils.toastShort
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.LocalDownloadPlatform
+import top.cyixlq.cymusic.ui.LocalToaster
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,7 +47,8 @@ fun DownloadQualitySheet(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val downloadPlatform = LocalDownloadPlatform.current
+    val toaster = LocalToaster.current
     val scope = rememberCoroutineScope()
 
     ModalBottomSheet(
@@ -58,7 +57,7 @@ fun DownloadQualitySheet(
         modifier = modifier,
     ) {
         Text(
-            text = stringResource(R.string.download_quality_title),
+            text = uiString("download_quality_title"),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
         )
@@ -78,8 +77,8 @@ fun DownloadQualitySheet(
                 onClick = {
                     viewModel.select(quality)
                     scope.launch {
-                        DownloadScheduler.enqueue(context.applicationContext, song, quality)
-                        R.string.download_started.getString().toastShort()
+                        downloadPlatform?.enqueue(song, quality)
+                        toaster.showResource("download_started")
                     }
                     onDismiss()
                 },
@@ -101,20 +100,20 @@ private fun QualityRow(quality: Quality, selected: Boolean, onClick: () -> Unit)
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(
-            painter = painterResource(R.drawable.baseline_download_24),
+            painter = uiIcon("baseline_download_24"),
             contentDescription = null,
             modifier = Modifier.size(22.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = stringResource(qualityLabel(quality)),
+            text = uiString(qualityLabel(quality)),
             style = MaterialTheme.typography.titleMedium,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         if (selected) {
             Icon(
-                painter = painterResource(R.drawable.ic_check_24),
+                painter = uiIcon("ic_check_24"),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
@@ -123,8 +122,8 @@ private fun QualityRow(quality: Quality, selected: Boolean, onClick: () -> Unit)
     }
 }
 
-private fun qualityLabel(quality: Quality): Int = when (quality) {
-    Quality.FLAC24, Quality.FLAC -> R.string.quality_flac
-    Quality.K320 -> R.string.quality_320k
-    Quality.K128 -> R.string.quality_128k
+private fun qualityLabel(quality: Quality): String = when (quality) {
+    Quality.FLAC24, Quality.FLAC -> "quality_flac"
+    Quality.K320 -> "quality_320k"
+    Quality.K128 -> "quality_128k"
 }
