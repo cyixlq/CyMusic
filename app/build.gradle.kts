@@ -135,7 +135,6 @@ dependencies {
     // DownloadWorker 直接用 OkHttp；此前靠 coil-network-okhttp 传递提供，属隐式依赖，显式声明。
     implementation(libs.okhttp)
     implementation(libs.androidx.palette)
-    implementation(libs.backdrop)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.datasource)

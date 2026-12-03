@@ -220,6 +220,17 @@ import cymusic.shared.generated.resources.setting_group_source
 import cymusic.shared.generated.resources.setting_source_platform
 import cymusic.shared.generated.resources.value_percent
 import cymusic.shared.generated.resources.value_sp
+import cymusic.shared.generated.resources.delete_local_confirm_message
+import cymusic.shared.generated.resources.download_delete_from_device_failed
+import cymusic.shared.generated.resources.download_empty
+import cymusic.shared.generated.resources.local_music_count
+import cymusic.shared.generated.resources.local_music_download
+import cymusic.shared.generated.resources.local_music_empty
+import cymusic.shared.generated.resources.local_music_permission_needed
+import cymusic.shared.generated.resources.local_scan
+import cymusic.shared.generated.resources.local_scan_done
+import cymusic.shared.generated.resources.local_scan_songs
+import cymusic.shared.generated.resources.local_scanning
 import cymusic.shared.generated.resources.about_audio
 import cymusic.shared.generated.resources.about_copyright_title
 import cymusic.shared.generated.resources.about_copyright
@@ -456,6 +467,17 @@ object ComposeResourcesStringTable : StringTable {
         "setting_source_platform" -> Res.string.setting_source_platform
         "value_percent" -> Res.string.value_percent
         "value_sp" -> Res.string.value_sp
+        "delete_local_confirm_message" -> Res.string.delete_local_confirm_message
+        "download_delete_from_device_failed" -> Res.string.download_delete_from_device_failed
+        "download_empty" -> Res.string.download_empty
+        "local_music_count" -> Res.string.local_music_count
+        "local_music_download" -> Res.string.local_music_download
+        "local_music_empty" -> Res.string.local_music_empty
+        "local_music_permission_needed" -> Res.string.local_music_permission_needed
+        "local_scan" -> Res.string.local_scan
+        "local_scan_done" -> Res.string.local_scan_done
+        "local_scan_songs" -> Res.string.local_scan_songs
+        "local_scanning" -> Res.string.local_scanning
         else -> error("未映射的字符串: $name")
     }
 }

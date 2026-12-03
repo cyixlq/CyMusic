@@ -55,16 +55,16 @@ import top.cyixlq.cymusic.ui.LocalDownloadEnqueuer
 import top.cyixlq.cymusic.ui.AndroidSongActionHost
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
 import top.cyixlq.cymusic.ui.LocalPlayerPlatform
+import top.cyixlq.cymusic.ui.LocalDownloadPlatform
+import top.cyixlq.cymusic.ui.LocalLocalMusicPlatform
 import top.cyixlq.cymusic.ui.LocalSettingsPlatform
 import top.cyixlq.cymusic.ui.LocalSongActionHost
 import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.ui.Toaster
+import top.cyixlq.cymusic.ui.platform.AndroidDownloadPlatform
+import top.cyixlq.cymusic.ui.platform.AndroidLocalMusicPlatform
 import top.cyixlq.cymusic.ui.platform.AndroidPlayerPlatform
 import top.cyixlq.cymusic.ui.platform.AndroidSettingsPlatform
-import top.cyixlq.cymusic.ui.widget.AndroidMiniPlayerScaffoldHost
-import top.cyixlq.cymusic.ui.widget.AndroidPlayerScaffoldHost
-import top.cyixlq.cymusic.ui.widget.LocalMiniPlayerScaffoldHost
-import top.cyixlq.cymusic.ui.widget.LocalPlayerScaffoldHost
 import top.cyixlq.cymusic.ui.widget.enqueueBatchDownload
 
 @Composable
@@ -72,9 +72,10 @@ fun AppNav(hooks: AppNavPlatformHooks) {
     val backStack = rememberNavBackStack(Route.Home)
     LocalNavController.set(backStack)
     val context = LocalContext.current
-    val settingsPlatform = remember(context.applicationContext) {
-        AndroidSettingsPlatform(context.applicationContext)
-    }
+    val appContext = context.applicationContext
+    val settingsPlatform = remember(appContext) { AndroidSettingsPlatform(appContext) }
+    val downloadPlatform = remember(appContext) { AndroidDownloadPlatform(appContext) }
+    val localMusicPlatform = remember(appContext) { AndroidLocalMusicPlatform(appContext) }
     CyMusicTheme {
         CompositionLocalProvider(
             LocalStringTable provides AndroidStringTable,
@@ -100,11 +101,11 @@ fun AppNav(hooks: AppNavPlatformHooks) {
                 downloadsEnabled = ChannelConfig.downloadsEnabled,
                 versionName = top.cyixlq.cymusic.BuildConfig.VERSION_NAME,
             ),
-            LocalPlayerScaffoldHost provides AndroidPlayerScaffoldHost,
-            LocalMiniPlayerScaffoldHost provides AndroidMiniPlayerScaffoldHost,
             LocalSongActionHost provides AndroidSongActionHost,
             LocalPlayerPlatform provides AndroidPlayerPlatform,
             LocalSettingsPlatform provides settingsPlatform,
+            LocalDownloadPlatform provides downloadPlatform,
+            LocalLocalMusicPlatform provides localMusicPlatform,
             LocalDownloadEnqueuer provides DownloadEnqueuer { songs ->
                 enqueueBatchDownload(context, songs)
             },

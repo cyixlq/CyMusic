@@ -1,49 +1,45 @@
 package top.cyixlq.cymusic.ui.localmusic
 
-import android.Manifest
-import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.DownloadStoreApi
 import top.cyixlq.cymusic.data.DownloadTask
 import top.cyixlq.cymusic.data.LocalMusicStoreApi
 import top.cyixlq.cymusic.data.local.DownloadStatus
-import top.cyixlq.cymusic.data.repository.LocalMusicRepository
 import top.cyixlq.cymusic.data.toSong
-import top.cyixlq.cymusic.download.DownloadFileRemover
-import top.cyixlq.cymusic.download.DownloadScheduler
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.ui.DownloadPlatform
+import top.cyixlq.cymusic.ui.LocalMusicPlatform
+import top.cyixlq.cymusic.ui.NoopDownloadPlatform
+import top.cyixlq.cymusic.ui.NoopLocalMusicPlatform
 
 /**
  * 「本地 / 下载」二级页。
  *
  * 两个页签共用这一个 ViewModel：页签切换只换列表，不重建状态。
  *
- * **本地列表只读数据库**（v5 起为 `local_song`）：进入页面不触发扫描，
- * 只有用户点「扫描歌曲」才重新扫媒体库并覆盖表内容。
- * 这样进程重启、来回切页都不会反复扫盘。
+ * **本地列表只读数据库**：进入页面不触发扫描，只有用户点「扫描歌曲」才重新扫媒体库
+ * 并覆盖表内容。这样进程重启、来回切页都不会反复扫盘。
+ *
+ * 平台特化能力（媒体库扫描、运行时权限、文件删除、下载调度）全部经
+ * [LocalMusicPlatform] / [DownloadPlatform] 走，因此不再需要 `Context`。
  */
 class LocalMusicViewModel(
-    /** Android 侧的平台切口（媒体库扫描、权限、文件删除都只能在本端做）。 */
-    private val app: Context,
-    private val localMusic: LocalMusicRepository,
+    private val localPlatform: LocalMusicPlatform = NoopLocalMusicPlatform,
+    private val downloadPlatform: DownloadPlatform = NoopDownloadPlatform,
     private val localStore: LocalMusicStoreApi,
     private val store: DownloadStoreApi,
+    private val timeoutMessage: String = "",
 ) : ViewModel() {
 
     /** 下载任务（含排队/下载中/已完成/失败），与下载页签同源。 */
@@ -72,7 +68,7 @@ class LocalMusicViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
-        // 列表首次可见时核对一次“排队中/下载中”的任务在 WorkManager 里是否还活着：
+        // 列表首次可见时核对一次「排队中/下载中」的任务在后台是否还活着：
         // 进程被杀或任务被系统丢弃后，数据库记录会永远停在排队中，需要转成失败并给出提示。
         viewModelScope.launch {
             val list = tasks.filterNotNull().first()
@@ -80,25 +76,15 @@ class LocalMusicViewModel(
                 it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING
             }
             if (active.isEmpty()) return@launch
-            val timeout = app.getString(R.string.download_status_timeout)
-            withContext(Dispatchers.IO) {
-                active.forEach { task ->
-                    if (DownloadScheduler.isWorkAlive(app, task)) return@forEach
-                    val quality = Quality.entries.firstOrNull { it.id == task.quality } ?: return@forEach
-                    runCatching { store.fail(task.toSong(), quality, timeout) }
-                }
+            active.forEach { task ->
+                if (downloadPlatform.isTaskAlive(task)) return@forEach
+                val quality = Quality.entries.firstOrNull { it.id == task.quality } ?: return@forEach
+                runCatching { store.fail(task.toSong(), quality, timeoutMessage) }
             }
         }
     }
 
-    fun hasAudioPermission(): Boolean {
-        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_AUDIO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-        return app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-    }
+    fun hasAudioPermission(): Boolean = localPlatform.hasReadPermission()
 
     /** 扫描本地音乐并写入数据库；[onDone] 带回本次扫到的数量，用于给出结果提示。 */
     fun scan(onDone: (Int) -> Unit = {}) {
@@ -106,7 +92,7 @@ class LocalMusicViewModel(
         viewModelScope.launch {
             _scanning.value = true
             try {
-                val scanned = runCatching { localMusic.scan() }.getOrDefault(emptyList())
+                val scanned = runCatching { localPlatform.scan() }.getOrDefault(emptyList())
                 localStore.replaceAll(scanned)
                 onDone(scanned.size)
             } finally {
@@ -124,7 +110,8 @@ class LocalMusicViewModel(
     fun deleteLocal(song: Song, deleteFile: Boolean, onDone: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             val fileRemoved = if (deleteFile) {
-                runCatching { localMusic.deleteFromDevice(song, deleteFile = true) }.getOrDefault(false)
+                runCatching { localPlatform.deleteFromDevice(song, deleteFile = true) }
+                    .getOrDefault(false)
             } else {
                 true
             }
@@ -134,7 +121,7 @@ class LocalMusicViewModel(
     }
 
     fun retry(task: DownloadTask) {
-        viewModelScope.launch { runCatching { DownloadScheduler.retry(app, task) } }
+        viewModelScope.launch { runCatching { downloadPlatform.retry(task) } }
     }
 
     /**
@@ -146,7 +133,7 @@ class LocalMusicViewModel(
         viewModelScope.launch {
             val quality = Quality.entries.firstOrNull { it.id == task.quality }
             val fileRemoved = if (deleteFile) {
-                task.mediaUri?.let { DownloadFileRemover.remove(app, it) } ?: true
+                downloadPlatform.removeDownloadedFile(task.mediaUri)
             } else {
                 true
             }

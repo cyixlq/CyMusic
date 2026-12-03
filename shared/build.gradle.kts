@@ -68,6 +68,10 @@ kotlin {
             // 图片加载：coil3 是 KMP 库，共享 UI 的封面/头像都用它
             implementation(libs.coil)
             implementation(libs.coil.network.okhttp)
+
+            // 液态玻璃：2.x 起提供 jvm（桌面）与 android 变体，迷你播放器的
+            // backdrop 效果因此可以放进 commonMain，两端用同一份实现。
+            implementation(libs.backdrop)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

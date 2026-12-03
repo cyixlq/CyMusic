@@ -1,6 +1,5 @@
 package top.cyixlq.cymusic.ui.widget
 
-import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -36,8 +35,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,15 +48,17 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
-import top.cyixlq.cymusic.utils.PlaybackRepository
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.res.uiString
 
 @Composable
 fun PlayerCard(backdrop: Backdrop, modifier: Modifier = Modifier) {
-    val playbackState by PlaybackRepository.state.collectAsStateWithLifecycle()
+    val playbackUi = LocalPlaybackUi.current
+    val playbackState by playbackUi.state.collectAsStateWithLifecycle()
     val currentPlayInfo = playbackState.currentPlayInfo
     val isPlaying = playbackState.isPlaying
     val position = playbackState.position
@@ -124,9 +123,9 @@ private fun PlayerArtworkWithProgress(
         }
         AsyncImage(
             model = song.cover,
-            placeholder = painterResource(R.drawable.ic_thumb_placeholder),
-            error = painterResource(R.drawable.ic_thumb_placeholder),
-            contentDescription = stringResource(R.string.song_cover),
+            placeholder = uiIcon("ic_thumb_placeholder"),
+            error = uiIcon("ic_thumb_placeholder"),
+            contentDescription = uiString("song_cover"),
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(50.dp)
@@ -146,9 +145,12 @@ private fun PlayerCardContent(
     onPlayListClick: () -> Unit,
     onDismissRequest: () -> Unit
 ) {
+    val playbackUi = LocalPlaybackUi.current
     val shape = remember { RoundedCornerShape(22.dp) }
-    val supportsBackdropBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val supportsLensRefraction = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    // 2.x 起 blur/lens 内部会按平台能力自行降级（见库里的 isRenderEffectSupported），
+    // 这里不再判 SDK 版本——那是 Android 专有写法，也进不了 commonMain。
+    val supportsBackdropBlur = true
+    val supportsLensRefraction = true
     val surfaceColor = MaterialTheme.colorScheme.surface
     val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
     val isDarkTheme = isSystemInDarkTheme()
@@ -267,13 +269,13 @@ private fun PlayerCardContent(
             }
             IconButton(
                 onClick = {
-                    PlaybackRepository.togglePlayState()
+                    playbackUi.togglePlayState()
                 },
                 modifier = Modifier.align(Alignment.CenterVertically)
             ) {
                 Icon(
-                    painter = painterResource(if (isPlaying) R.drawable.baseline_pause_circle_outline_24 else R.drawable.baseline_play_circle_outline_24),
-                    contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
+                    painter = uiIcon(if (isPlaying) "baseline_pause_circle_outline_24" else "baseline_play_circle_outline_24"),
+                    contentDescription = uiString(if (isPlaying) "pause" else "play"),
                     modifier = Modifier.size(30.dp)
                 )
             }
@@ -282,8 +284,8 @@ private fun PlayerCardContent(
                 modifier = Modifier.align(Alignment.CenterVertically)
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.outline_queue_music_24),
-                    contentDescription = stringResource(R.string.play_list),
+                    painter = uiIcon("outline_queue_music_24"),
+                    contentDescription = uiString("play_list"),
                     modifier = Modifier.size(30.dp)
                 )
             }

@@ -15,9 +15,27 @@ interface DownloadPlatform {
 
     /** 从设备删除已下载的文件。返回是否成功。 */
     suspend fun deleteFile(song: top.cyixlq.cymusic.model.bean.Song): Boolean
+
+    /** 重试一个下载任务。 */
+    suspend fun retry(task: top.cyixlq.cymusic.data.DownloadTask)
+
+    /** 后台任务是否还活着（进程被杀后记录会停在「排队中」，需要核对）。 */
+    suspend fun isTaskAlive(task: top.cyixlq.cymusic.data.DownloadTask): Boolean
+
+    /** 下载任务的本地文件是否需删除；[mediaUri] 为空表示只剩记录。返回是否删掉了文件。 */
+    suspend fun removeDownloadedFile(mediaUri: String?): Boolean
 }
 
 val LocalDownloadPlatform = staticCompositionLocalOf<DownloadPlatform?> { null }
+
+/** 空实现：预览与测试用。不真的下载、不真的删文件。 */
+object NoopDownloadPlatform : DownloadPlatform {
+    override fun enqueue(song: top.cyixlq.cymusic.model.bean.Song, quality: top.cyixlq.cymusic.model.bean.Quality) = Unit
+    override suspend fun deleteFile(song: top.cyixlq.cymusic.model.bean.Song): Boolean = false
+    override suspend fun retry(task: top.cyixlq.cymusic.data.DownloadTask) = Unit
+    override suspend fun isTaskAlive(task: top.cyixlq.cymusic.data.DownloadTask): Boolean = true
+    override suspend fun removeDownloadedFile(mediaUri: String?): Boolean = false
+}
 
 /**
  * 设置页的平台能力：缓存额度、桌面歌词悬浮窗。
@@ -98,11 +116,27 @@ interface LocalMusicPlatform {
     @Composable
     fun rememberPermissionRequester(): (onResult: (Boolean) -> Unit) -> Unit
 
-    /** 扫描媒体库并写入本地库。 */
-    suspend fun scanInto(store: top.cyixlq.cymusic.data.LocalMusicStoreApi)
+    /** 扫描媒体库，返回扫到的歌曲（由调用方写入本地库）。 */
+    suspend fun scan(): List<top.cyixlq.cymusic.model.bean.Song>
 
-    /** 删除设备上的本地音频文件。 */
-    suspend fun deleteFile(song: top.cyixlq.cymusic.model.bean.Song): Boolean
+    /** 从设备删除一条本地歌曲；[deleteFile] 为 false 时只删记录。返回是否删掉了文件。 */
+    suspend fun deleteFromDevice(song: top.cyixlq.cymusic.model.bean.Song, deleteFile: Boolean): Boolean
 }
 
 val LocalLocalMusicPlatform = staticCompositionLocalOf<LocalMusicPlatform?> { null }
+
+/** 空实现：无权限、扫不到歌、删不掉文件。 */
+object NoopLocalMusicPlatform : LocalMusicPlatform {
+    override fun hasReadPermission(): Boolean = false
+
+    @Composable
+    override fun rememberPermissionRequester(): (onResult: (Boolean) -> Unit) -> Unit =
+        { onResult -> onResult(false) }
+
+    override suspend fun scan(): List<top.cyixlq.cymusic.model.bean.Song> = emptyList()
+
+    override suspend fun deleteFromDevice(
+        song: top.cyixlq.cymusic.model.bean.Song,
+        deleteFile: Boolean,
+    ): Boolean = false
+}

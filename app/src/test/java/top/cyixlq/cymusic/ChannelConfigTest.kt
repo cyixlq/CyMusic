@@ -25,7 +25,8 @@ class ChannelConfigTest {
     /** 「本地」页的页签随渠道增减：Pro 两个，Std 只有一个。 */
     @Test
     fun localMusicTabsFollowChannel() {
-        val tabs = localMusicTabs()
+        // 用纯逻辑重载：@Composable 版本在 JUnit 里调不到，而这里要验的正是渠道→页签的映射。
+        val tabs = localMusicTabs(ChannelConfig.downloadsEnabled)
         if (ChannelConfig.downloadsEnabled) {
             assertEquals(listOf(LocalMusicTab.LOCAL, LocalMusicTab.DOWNLOAD), tabs)
         } else {
@@ -37,6 +38,6 @@ class ChannelConfigTest {
     /** 无论哪个渠道，「本地」页签必须始终存在。 */
     @Test
     fun localTabAlwaysAvailable() {
-        assertTrue(LocalMusicTab.LOCAL in localMusicTabs())
+        assertTrue(LocalMusicTab.LOCAL in localMusicTabs(ChannelConfig.downloadsEnabled))
     }
 }

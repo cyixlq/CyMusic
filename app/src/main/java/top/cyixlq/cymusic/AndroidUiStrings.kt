@@ -227,6 +227,17 @@ object AndroidStringTable : StringTable {
         "setting_source_platform" -> R.string.setting_source_platform
         "value_percent" -> R.string.value_percent
         "value_sp" -> R.string.value_sp
+        "delete_local_confirm_message" -> R.string.delete_local_confirm_message
+        "download_delete_from_device_failed" -> R.string.download_delete_from_device_failed
+        "download_empty" -> R.string.download_empty
+        "local_music_count" -> R.string.local_music_count
+        "local_music_download" -> R.string.local_music_download
+        "local_music_empty" -> R.string.local_music_empty
+        "local_music_permission_needed" -> R.string.local_music_permission_needed
+        "local_scan" -> R.string.local_scan
+        "local_scan_done" -> R.string.local_scan_done
+        "local_scan_songs" -> R.string.local_scan_songs
+        "local_scanning" -> R.string.local_scanning
         else -> error("未映射的字符串: $name")
     }
 }
