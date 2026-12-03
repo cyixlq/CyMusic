@@ -20,6 +20,7 @@ import kotlinx.coroutines.cancel
 import top.cyixlq.cymusic.data.AppDependencies
 import top.cyixlq.cymusic.data.LocalAppDependencies
 import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackHost
+import top.cyixlq.cymusic.desktop.ui.DesktopLyricWindow
 import top.cyixlq.cymusic.desktop.ui.DesktopTray
 import top.cyixlq.cymusic.desktop.ui.MediaKeyHandler
 import top.cyixlq.cymusic.desktop.ui.WindowStateStore
@@ -92,6 +93,12 @@ fun main() {
                 )
                 onDispose { MediaKeyHandler.unregister() }
             }
+            // 桌面歌词：设置里开启后才显示，独立的置顶透明窗口。
+            DesktopLyricWindow(
+                state = playback,
+                visible = true,
+                onCloseRequest = { /* 由设置页控制显隐，这里不做处理 */ },
+            )
             DesktopApp(host, dependencies)
         }
     }

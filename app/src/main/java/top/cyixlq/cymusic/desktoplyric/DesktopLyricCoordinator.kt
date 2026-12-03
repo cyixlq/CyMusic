@@ -13,6 +13,7 @@ import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.model.bean.LyricItem
 import top.cyixlq.cymusic.playback.PlaybackState
+import top.cyixlq.cymusic.desktoplyric.LyricLineLocator
 import top.cyixlq.cymusic.utils.LrcParser
 import top.cyixlq.cymusic.utils.PlaybackRepository
 import top.cyixlq.cymusic.utils.getString
@@ -68,7 +69,7 @@ class DesktopLyricCoordinator(private val context: Context) {
      * 视觉上等于不存在。
      */
     private fun displayText(state: PlaybackState): String =
-        currentLine(state.position)
+        LyricLineLocator.lineAt(parsedLines, state.position)
 
     /**
      * 进入设置页：不主动显示背景与示例文案。
@@ -111,30 +112,19 @@ class DesktopLyricCoordinator(private val context: Context) {
     }
 
     /** 播放位置对应的歌词行；无歌词时返回空串。 */
-    internal fun currentLine(positionMs: Long): String = lineAt(parsedLines, positionMs)
+    internal fun currentLine(positionMs: Long): String =
+        LyricLineLocator.lineAt(parsedLines, positionMs)
 
     companion object {
+        /** 委托给共享实现：Android 悬浮窗与桌面歌词必须显示同一句话。 */
+        internal fun lineAt(lines: List<LyricItem>, positionMs: Long): String =
+            LyricLineLocator.lineAt(lines, positionMs)
+
+        internal fun textOf(item: LyricItem): String = LyricLineLocator.textOf(item)
+
         /** 拖动滑块后背景保留时长：松手 500ms 后消失。 */
         const val PREVIEW_BACKGROUND_DURATION_MS = 500L
 
-        /**
-         * 在按时间升序的歌词中定位 [positionMs] 所在行。
-         *
-         * 位置早于首行时返回首行文本（而不是空串），避免刚开播时桌面歌词闪烁。
-         */
-        internal fun lineAt(lines: List<LyricItem>, positionMs: Long): String {
-            if (lines.isEmpty()) return ""
-            var current = lines.first()
-            for (line in lines) {
-                if (line.time <= positionMs) current = line else break
-            }
-            return textOf(current)
-        }
 
-        /** `LyricItem` 是 sealed class，只有 [LyricItem.NormalLyric] 带纯文本内容。 */
-        internal fun textOf(item: LyricItem): String = when (item) {
-            is LyricItem.NormalLyric -> item.content
-            is LyricItem.WordsLyric -> item.words.joinToString("") { it.content }
-        }
     }
 }
