@@ -259,25 +259,64 @@ app/utils/PlaybackRepository.kt     941 行，主力改造
 
 **风险**：`PlaybackRepository` 有快照持久化、音质降级、歌词加载等业务逻辑，需逐段剥离并测试。
 
-### 阶段 6：UI 全面共享
+### 阶段 6：UI 全面共享（含 Screen 与导航层）
 
-**范围**
-- 剩余 7 个 widget 迁入 shared
-- 建立三档自适应布局
+**范围（自 2026-12-03 修订，原计划只写 widget）**
 
-**阻碍与对策**
+原计划只迁 7 个 widget，但那样桌面端永远只有「歌单 + 榜单」两个页面。实际目标是**整个 UI 层共享**，分三层推进：
+
+| 层 | 内容 | 文件数 | 阻碍 |
+|---|---|---|---|
+| **导航层** | `Route` / `LocalNavController` / `AppNav` | 3 | 无（只依赖 `NavKey` + `@Serializable`，都可共享） |
+| **Screen 层** | 17 个 Screen / Page（5399 行） | 17 | 14 个零阻碍；3 个需平台切口 |
+| **widget 层** | 剩余 7 个 widget | 7 | 依赖 `PlaybackRepository`（阶段 5 已就绪） |
+
+**Screen 层的阻碍分析（实测）**
+
+| Screen | 真实 Android 依赖 | 对策 |
+|---|---|---|
+| `LocalMusicScreen` 416 行 | `Manifest` / `Build` / `rememberLauncherForActivityResult` / `ActivityResultContracts` | 抽 `LocalMusicPermissionRequester` 切口 |
+| `PlayerScreen` 870 行 | `Activity` / `Configuration` / `Bitmap` / `WindowCompat` / `Palette` | 抽 `ImmersiveModeController` + `PaletteExtractor` 两个切口 |
+| `SettingsScreen` 349 行 | `Context`（启动系统设置页） | 抽 `SystemSettingsLauncher` 切口 |
+| 其余 14 个 | 无（只有 `stringResource`/`painterResource`） | 直接迁 |
+
+**widget 层的阻碍与对策（沿用原计划）**
 
 | widget | 阻碍 | 对策 |
 |---|---|---|
-| `SongListItem` 336 行 | 依赖 `PlaybackRepository`（阶段 5 后可用接口） | 阶段 5 之后迁移 |
+| `SongListItem` 336 行 | 依赖 `PlaybackRepository` | 阶段 5 已提供 `PlaybackCoordinator` 接口，直接迁 |
 | `LyricUI` 786 行 | `Utils.kt` 的动画扩展 | 动画工具函数迁入 shared |
 | `CollapsingCoverHeader` | `coil3` AsyncImage + `LocalConfiguration` | coil3 有 KMP 版；配置改 `BoxWithConstraints` |
-| `PlayerCard` / `PlayerScaffold` | `PlaybackRepository` | 同 SongListItem |
+| `PlayerCard` / `PlayerScaffold` | `PlaybackRepository` | 同上 |
 | `RefreshSongList` / `PlayListSheet` | 同上 | 同上 |
 
+**四个平台切口**
+
+```kotlin
+// 本地音乐权限（Android 是运行时权限，桌面无此概念）
+fun interface LocalMusicPermissionRequester {
+    fun request(onResult: (Boolean) -> Unit)
+}
+
+// 沉浸式状态栏（Android 有状态栏，桌面无）
+fun interface ImmersiveModeController {
+    fun setImmersiveMode(enabled: Boolean, lightStatusBar: Boolean)
+}
+
+// 封面取色（Android 用 Palette，桌面用自写实现或 coil 内置）
+fun interface PaletteExtractor {
+    suspend fun extract(imageBytes: ByteArray): ArtworkPalette
+}
+
+// 跳转系统设置（Android 跳应用通知设置，桌面跳控制面板/无操作）
+fun interface SystemSettingsLauncher {
+    fun openAppNotificationSettings()
+}
+```
+
 **验收**
-- 桌面端完整可用：浏览 → 搜索 → 播放 → 歌词 → 队列
-- Android UI 零回归（Roborazzi 基线通过）
+- 桌面端完整可用：浏览 → 搜索 → 歌单详情 → 播放 → 歌词 → 队列 → 设置
+- Android UI 零回归（Roborazzi 基线通过，423 测试全绿）
 
 ### 阶段 6.5：导航层自适应（SceneStrategy 改造）
 
