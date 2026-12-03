@@ -23,19 +23,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Board
 import top.cyixlq.cymusic.ui.appViewModel
-import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
+import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
-import top.cyixlq.cymusic.utils.getString
-import top.cyixlq.cymusic.utils.toastShort
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.res.uiString
 
 @Composable
 fun BoardsPage(
@@ -57,10 +54,10 @@ fun BoardsPage(
         ) { CircularProgressIndicator() }
 
         state.error != null && state.groups.isEmpty() ->
-            LocalStateMessage(text = stringResource(R.string.home_load_failed))
+            LocalStateMessage(text = uiString("home_load_failed"))
 
         state.groups.isEmpty() ->
-            LocalStateMessage(text = stringResource(R.string.home_no_songs))
+            LocalStateMessage(text = uiString("home_no_songs"))
 
         else -> LazyColumn(
             modifier = modifier.fillMaxSize(),
@@ -113,8 +110,8 @@ private fun BoardCard(board: Board, onClick: () -> Unit) {
         ) {
             AsyncImage(
                 model = board.cover,
-                placeholder = painterResource(R.drawable.ic_thumb_placeholder),
-                error = painterResource(R.drawable.ic_thumb_placeholder),
+                placeholder = uiIcon("ic_thumb_placeholder"),
+                error = uiIcon("ic_thumb_placeholder"),
                 contentDescription = null,
                 modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)),
             )

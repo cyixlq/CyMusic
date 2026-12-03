@@ -33,6 +33,15 @@ import cymusic.shared.generated.resources.target_this_row
 import cymusic.shared.generated.resources.play_all
 import cymusic.shared.generated.resources.add_to_play_list
 import cymusic.shared.generated.resources.added_to_play_list
+import cymusic.shared.generated.resources.about_title
+import cymusic.shared.generated.resources.about_data_source_title
+import cymusic.shared.generated.resources.about_data_source
+import cymusic.shared.generated.resources.about_audio_title
+import cymusic.shared.generated.resources.about_audio
+import cymusic.shared.generated.resources.about_copyright_title
+import cymusic.shared.generated.resources.about_copyright
+import cymusic.shared.generated.resources.home_load_failed
+import cymusic.shared.generated.resources.home_no_songs
 import cymusic.shared.generated.resources.more_options_for_song
 import cymusic.shared.generated.resources.play
 import cymusic.shared.generated.resources.play_next
@@ -91,6 +100,15 @@ object ComposeResourcesStringTable : StringTable {
         "switch_source" -> Res.string.switch_source
         "added_to_next" -> Res.string.added_to_next
         "clear_play_list" -> Res.string.clear_play_list
+        "about_title" -> Res.string.about_title
+        "about_data_source_title" -> Res.string.about_data_source_title
+        "about_data_source" -> Res.string.about_data_source
+        "about_audio_title" -> Res.string.about_audio_title
+        "about_audio" -> Res.string.about_audio
+        "about_copyright_title" -> Res.string.about_copyright_title
+        "about_copyright" -> Res.string.about_copyright
+        "home_load_failed" -> Res.string.home_load_failed
+        "home_no_songs" -> Res.string.home_no_songs
         else -> error("未映射的字符串: $name")
     }
 }

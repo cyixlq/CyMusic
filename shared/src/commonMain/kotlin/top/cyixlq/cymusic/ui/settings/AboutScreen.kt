@@ -18,9 +18,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.R
+import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
 
@@ -41,7 +40,7 @@ fun AboutScreen(
         showPlayer = false,
         toolbar = {
             AppToolBar(
-                title = stringResource(R.string.about_title),
+                title = uiString("about_title"),
                 onBack = onBack,
             )
         },
@@ -50,9 +49,9 @@ fun AboutScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { AboutSection(stringResource(R.string.about_data_source_title), stringResource(R.string.about_data_source)) }
-            item { AboutSection(stringResource(R.string.about_audio_title), stringResource(R.string.about_audio)) }
-            item { AboutSection(stringResource(R.string.about_copyright_title), stringResource(R.string.about_copyright)) }
+            item { AboutSection(uiString("about_data_source_title"), uiString("about_data_source")) }
+            item { AboutSection(uiString("about_audio_title"), uiString("about_audio")) }
+            item { AboutSection(uiString("about_copyright_title"), uiString("about_copyright")) }
         }
     }
 }
@@ -82,8 +81,3 @@ private fun AboutSection(title: String, body: String) {
     }
 }
 
-/** 版本号在运行时从 `BuildConfig` 读取；单独包一层便于在 Robolectric 之外复用。 */
-internal object BuildConfigCompat {
-    val versionName: String
-        get() = top.cyixlq.cymusic.BuildConfig.VERSION_NAME
-}

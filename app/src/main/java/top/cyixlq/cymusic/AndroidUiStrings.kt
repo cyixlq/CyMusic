@@ -53,6 +53,15 @@ object AndroidStringTable : StringTable {
         "switch_source" -> R.string.switch_source
         "added_to_next" -> R.string.added_to_next
         "clear_play_list" -> R.string.clear_play_list
+        "about_title" -> R.string.about_title
+        "about_data_source_title" -> R.string.about_data_source_title
+        "about_data_source" -> R.string.about_data_source
+        "about_audio_title" -> R.string.about_audio_title
+        "about_audio" -> R.string.about_audio
+        "about_copyright_title" -> R.string.about_copyright_title
+        "about_copyright" -> R.string.about_copyright
+        "home_load_failed" -> R.string.home_load_failed
+        "home_no_songs" -> R.string.home_no_songs
         else -> error("未映射的字符串: $name")
     }
 }
