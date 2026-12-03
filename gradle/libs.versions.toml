@@ -90,6 +90,8 @@ compose-multiplatform-ui-tooling-preview = { module = "org.jetbrains.compose.ui:
 navigation3-multiplatform-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "nav3Multiplatform" }
 lifecycle-multiplatform-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycleMultiplatform" }
 lifecycle-multiplatform-runtime-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycleMultiplatform" }
+# 多平台版：AppNav 的 rememberViewModelStoreNavEntryDecorator 需要它
+lifecycle-multiplatform-viewmodel-navigation3 = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycleMultiplatform" }
 adaptive-navigation3 = { module = "org.jetbrains.compose.material3.adaptive:adaptive-navigation3", version.ref = "adaptive" }
 adaptive-layout = { module = "org.jetbrains.compose.material3.adaptive:adaptive-layout", version.ref = "adaptive" }
 

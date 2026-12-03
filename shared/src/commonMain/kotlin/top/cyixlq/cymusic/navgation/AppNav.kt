@@ -21,6 +21,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.savedstate.serialization.SavedStateConfiguration
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.polymorphic
+import kotlinx.serialization.modules.subclass
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -35,88 +40,64 @@ import top.cyixlq.cymusic.ui.playlists.PlaylistDetailScreen
 import top.cyixlq.cymusic.ui.search.SearchScreen
 import top.cyixlq.cymusic.ui.settings.AboutScreen
 import top.cyixlq.cymusic.ui.settings.SettingsScreen
-import top.cyixlq.cymusic.ui.theme.CyMusicTheme
 import top.cyixlq.cymusic.update.UpdateCheckDialog
 import top.cyixlq.cymusic.update.UpdateCheckResult
-import androidx.compose.runtime.CompositionLocalProvider
-import top.cyixlq.cymusic.AndroidIconTable
-import top.cyixlq.cymusic.AndroidStringTable
-import top.cyixlq.cymusic.data.AppContainer
-import top.cyixlq.cymusic.data.LocalAppDependencies
-import top.cyixlq.cymusic.ui.res.LocalIconTable
-import top.cyixlq.cymusic.ui.res.LocalStringTable
-import androidx.compose.ui.platform.LocalContext
-import top.cyixlq.cymusic.ChannelConfig
-import top.cyixlq.cymusic.playback.AndroidPlaybackUi
-import top.cyixlq.cymusic.ui.AppCapabilities
-import top.cyixlq.cymusic.ui.LocalCapabilities
-import top.cyixlq.cymusic.ui.AndroidSongActionHost
-import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.LocalPlayerPlatform
-import top.cyixlq.cymusic.ui.LocalDownloadPlatform
-import top.cyixlq.cymusic.ui.LocalLocalMusicPlatform
-import top.cyixlq.cymusic.ui.LocalSettingsPlatform
-import top.cyixlq.cymusic.ui.LocalSongActionHost
-import top.cyixlq.cymusic.ui.LocalToaster
-import top.cyixlq.cymusic.ui.Toaster
-import top.cyixlq.cymusic.ui.platform.AndroidDownloadPlatform
-import top.cyixlq.cymusic.ui.platform.AndroidLocalMusicPlatform
-import top.cyixlq.cymusic.ui.platform.AndroidPlayerPlatform
-import top.cyixlq.cymusic.ui.platform.AndroidSettingsPlatform
+
+/**
+ * 共享导航：路由表 + 转场动画。
+ *
+ * **不负责**主题注入、依赖注入与平台能力注入——那些由各端入口在调用前铺好。
+ * 这样同一个 `AppNav` 在 Android 与桌面都能用，而两端的注入内容本来就不同
+ * （Android 有 Toast、渠道开关、液态玻璃，桌面暂时没有）。
+ */
+/**
+ * 路由的序列化配置。
+ *
+ * **必须手写**：Android 的 `rememberNavBackStack` 有反射重载，非 Android 只有
+ * 这一个接收 `SavedStateConfiguration` 的重载。漏注册一个 `Route` 子类，
+ * 编译与单测都不会报错，要到桌面端恢复导航栈时才炸——`RouteSerializationTest`
+ * 就是为了守住这一点。
+ */
+private val routeSavedStateConfiguration: SavedStateConfiguration =
+    SavedStateConfiguration {
+        serializersModule = SerializersModule {
+            polymorphic(NavKey::class) {
+                subclass(Route.Home::class, Route.Home.serializer())
+                subclass(Route.Player::class, Route.Player.serializer())
+                subclass(Route.Search::class, Route.Search.serializer())
+                subclass(Route.PlaylistDetail::class, Route.PlaylistDetail.serializer())
+                subclass(Route.MyPlaylistDetail::class, Route.MyPlaylistDetail.serializer())
+                subclass(Route.Settings::class, Route.Settings.serializer())
+                subclass(Route.BoardDetail::class, Route.BoardDetail.serializer())
+                subclass(Route.LocalMusic::class, Route.LocalMusic.serializer())
+                subclass(Route.SongFilter::class, Route.SongFilter.serializer())
+                subclass(Route.AddToPlaylist::class, Route.AddToPlaylist.serializer())
+                subclass(Route.BatchSongs::class, Route.BatchSongs.serializer())
+                subclass(Route.BatchSwitch::class, Route.BatchSwitch.serializer())
+                subclass(Route.About::class, Route.About.serializer())
+                subclass(Route.DesktopLyricSettings::class, Route.DesktopLyricSettings.serializer())
+            }
+        }
+    }
 
 @Composable
 fun AppNav(hooks: AppNavPlatformHooks) {
-    val backStack = rememberNavBackStack(Route.Home)
+    val backStack = rememberNavBackStack(routeSavedStateConfiguration, Route.Home)
     LocalNavController.set(backStack)
-    val context = LocalContext.current
-    val appContext = context.applicationContext
-    val settingsPlatform = remember(appContext) { AndroidSettingsPlatform(appContext) }
-    val downloadPlatform = remember(appContext) { AndroidDownloadPlatform(appContext) }
-    val localMusicPlatform = remember(appContext) { AndroidLocalMusicPlatform(appContext) }
-    CyMusicTheme {
-        CompositionLocalProvider(
-            LocalStringTable provides AndroidStringTable,
-            LocalIconTable provides AndroidIconTable,
-            // 阶段 6 Task 2：界面层从这里取应用级依赖。桌面端在 Task 7 接自己的容器。
-            LocalAppDependencies provides AppContainer.dependencies(),
-            // 共享 UI 的播放 / 提示 / 能力开关注入
-            LocalPlaybackUi provides AndroidPlaybackUi,
-            LocalToaster provides object : Toaster {
-                override fun show(message: String) {
-                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
-                }
 
-                override fun showResource(name: String) {
-                    show(context.getString(AndroidStringTable.androidStringId(name)))
-                }
-
-                override fun showResource(name: String, vararg args: Any) {
-                    show(context.getString(AndroidStringTable.androidStringId(name), *args))
-                }
-            },
-            LocalCapabilities provides AppCapabilities(
-                downloadsEnabled = ChannelConfig.downloadsEnabled,
-                versionName = top.cyixlq.cymusic.BuildConfig.VERSION_NAME,
-            ),
-            LocalSongActionHost provides AndroidSongActionHost,
-            LocalPlayerPlatform provides AndroidPlayerPlatform,
-            LocalSettingsPlatform provides settingsPlatform,
-            LocalDownloadPlatform provides downloadPlatform,
-            LocalLocalMusicPlatform provides localMusicPlatform,
-        ) {
-        // 启动时检查更新：有更新或请求失败时弹框（见 UpdateCheckDialog）。
-        // 平台细节（读 versionCode / 发请求 / 跳链接）都在 AppNavPlatformHooks 后面。
-        var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
-        LaunchedEffect(Unit) {
-            updateResult = hooks.checkUpdate()
-        }
-        updateResult?.let { result ->
-            UpdateCheckDialog(
-                result = result,
-                onDismiss = { updateResult = null },
-                onUpdate = { url -> hooks.openUpdateUrl(url) },
-            )
-        }
+    // 启动时检查更新：有更新或请求失败时弹框（见 UpdateCheckDialog）。
+    // 平台细节（读 versionCode / 发请求 / 跳链接）都在 AppNavPlatformHooks 后面。
+    var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
+    LaunchedEffect(Unit) {
+        updateResult = hooks.checkUpdate()
+    }
+    updateResult?.let { result ->
+        UpdateCheckDialog(
+            result = result,
+            onDismiss = { updateResult = null },
+            onUpdate = { url -> hooks.openUpdateUrl(url) },
+        )
+    }
         NavDisplay(
             entryDecorators = listOf(
                 // Add the default decorators for managing scenes and saving state
@@ -225,8 +206,6 @@ fun AppNav(hooks: AppNavPlatformHooks) {
                     else -> NavEntry(key) { Text("Unknown route") }
                 }
             }
-        )
-    }
-    }
+    )
 }
 

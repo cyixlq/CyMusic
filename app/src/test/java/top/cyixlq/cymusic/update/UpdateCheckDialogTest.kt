@@ -119,7 +119,7 @@ class UpdateCheckDialogTest {
 
         composeTestRule.onNodeWithText("是").performClick()
 
-        assertEquals(UpdateChecker.FALLBACK_GROUP_URL, clickedUrl)
+        assertEquals(top.cyixlq.cymusic.update.FALLBACK_GROUP_URL, clickedUrl)
     }
 
     /** 失败时点「否」消失。 */

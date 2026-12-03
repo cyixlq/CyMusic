@@ -5,8 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import top.cyixlq.cymusic.R
+import top.cyixlq.cymusic.ui.res.uiString
 
 /**
  * 检查更新弹框。
@@ -32,23 +31,20 @@ fun UpdateCheckDialog(
                 onDismissRequest = { if (!result.must) onDismiss() },
                 title = {
                     Text(
-                        stringResource(
-                            R.string.update_found_title,
-                            result.version,
-                        ),
+                        uiString("update_found_title", result.version),
                     )
                 },
                 text = { Text(result.desc) },
                 confirmButton = {
                     TextButton(onClick = { onUpdate(result.url) }) {
-                        Text(stringResource(R.string.update_join_group))
+                        Text(uiString("update_join_group"))
                     }
                 },
                 // must=true 时不显示取消按钮。
                 dismissButton = {
                     if (!result.must) {
                         TextButton(onClick = onDismiss) {
-                            Text(stringResource(R.string.cancel))
+                            Text(uiString("cancel"))
                         }
                     }
                 },
@@ -58,16 +54,16 @@ fun UpdateCheckDialog(
         UpdateCheckResult.CheckFailed -> {
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text(stringResource(R.string.update_check_failed_title)) },
-                text = { Text(stringResource(R.string.update_check_failed_message)) },
+                title = { Text(uiString("update_check_failed_title")) },
+                text = { Text(uiString("update_check_failed_message")) },
                 confirmButton = {
-                    TextButton(onClick = { onUpdate(UpdateChecker.FALLBACK_GROUP_URL) }) {
-                        Text(stringResource(R.string.update_yes))
+                    TextButton(onClick = { onUpdate(FALLBACK_GROUP_URL) }) {
+                        Text(uiString("update_yes"))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.update_no))
+                        Text(uiString("update_no"))
                     }
                 },
             )
@@ -76,3 +72,11 @@ fun UpdateCheckDialog(
         UpdateCheckResult.UpToDate -> Unit
     }
 }
+
+/**
+ * 检查更新失败时引导用户去加群查看的固定链接。
+ *
+ * UpdateChecker（Android 的版本检查实现）也用它，所以放在这里做单一来源。
+ */
+const val FALLBACK_GROUP_URL =
+    "mqqopensdkapi://bizAgent/qm/qr?url=http%3A%2F%2Fqm.qq.com%2Fcgi-bin%2Fqm%2Fqr%3Ffrom%3Dapp%26p%3Dandroid%26jump_from%3Dwebapi%26k%3D2H-z3dLpYuUVv8JoNR4XISbyjRcbZTlw"

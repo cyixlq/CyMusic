@@ -21,10 +21,6 @@ object UpdateChecker {
 
     private const val VERSION_URL = "https://www.cyixlq.top/StaticWeb/cymusic/version.json"
 
-    /** 请求失败时「加群查看」用的固定 QQ 群链接。 */
-    const val FALLBACK_GROUP_URL =
-        "mqqopensdkapi://bizAgent/qm/qr?url=http%3A%2F%2Fqm.qq.com%2Fcgi-bin%2Fqm%2Fqr%3Ffrom%3Dapp%26p%3Dandroid%26jump_from%3Dwebapi%26k%3D2H-z3dLpYuUVv8JoNR4XISbyjRcbZTlw"
-
     private val http = PlatformHttp()
 
     /**

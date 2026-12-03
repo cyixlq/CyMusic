@@ -231,6 +231,12 @@ import cymusic.shared.generated.resources.local_scan
 import cymusic.shared.generated.resources.local_scan_done
 import cymusic.shared.generated.resources.local_scan_songs
 import cymusic.shared.generated.resources.local_scanning
+import cymusic.shared.generated.resources.update_found_title
+import cymusic.shared.generated.resources.update_check_failed_title
+import cymusic.shared.generated.resources.update_check_failed_message
+import cymusic.shared.generated.resources.update_join_group
+import cymusic.shared.generated.resources.update_yes
+import cymusic.shared.generated.resources.update_no
 import cymusic.shared.generated.resources.about_audio
 import cymusic.shared.generated.resources.about_copyright_title
 import cymusic.shared.generated.resources.about_copyright
@@ -478,6 +484,12 @@ object ComposeResourcesStringTable : StringTable {
         "local_scan_done" -> Res.string.local_scan_done
         "local_scan_songs" -> Res.string.local_scan_songs
         "local_scanning" -> Res.string.local_scanning
+        "update_found_title" -> Res.string.update_found_title
+        "update_check_failed_title" -> Res.string.update_check_failed_title
+        "update_check_failed_message" -> Res.string.update_check_failed_message
+        "update_join_group" -> Res.string.update_join_group
+        "update_yes" -> Res.string.update_yes
+        "update_no" -> Res.string.update_no
         else -> error("未映射的字符串: $name")
     }
 }

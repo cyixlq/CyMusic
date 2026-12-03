@@ -60,6 +60,7 @@ kotlin {
             implementation(libs.navigation3.multiplatform.ui)
             implementation(libs.lifecycle.multiplatform.viewmodel.compose)
             implementation(libs.lifecycle.multiplatform.runtime.compose)
+            implementation(libs.lifecycle.multiplatform.viewmodel.navigation3)
 
             // Material3 Adaptive：SceneStrategy 多窗格 + NavigationSuiteScaffold
             implementation(libs.adaptive.navigation3)
@@ -85,3 +86,4 @@ kotlin {
         }
     }
 }
+

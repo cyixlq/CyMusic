@@ -238,6 +238,12 @@ object AndroidStringTable : StringTable {
         "local_scan_done" -> R.string.local_scan_done
         "local_scan_songs" -> R.string.local_scan_songs
         "local_scanning" -> R.string.local_scanning
+        "update_found_title" -> R.string.update_found_title
+        "update_check_failed_title" -> R.string.update_check_failed_title
+        "update_check_failed_message" -> R.string.update_check_failed_message
+        "update_join_group" -> R.string.update_join_group
+        "update_yes" -> R.string.update_yes
+        "update_no" -> R.string.update_no
         else -> error("未映射的字符串: $name")
     }
 }
