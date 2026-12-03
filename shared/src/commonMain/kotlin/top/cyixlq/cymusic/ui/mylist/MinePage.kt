@@ -37,17 +37,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.repository.LocalPlaylist
 import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 import top.cyixlq.cymusic.ui.widget.PlatformTag
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.LocalCapabilities
+import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 
 @Composable
 fun MinePage(
@@ -57,8 +58,8 @@ fun MinePage(
     modifier: Modifier = Modifier,
     /** 底部栏（迷你播放器 + 导航栏）实测高度；列表要预留这么多，否则最后一项被盖住。 */
     bottomContentPadding: androidx.compose.ui.unit.Dp = PLAYER_CARD_RESERVED_HEIGHT,
-    viewModel: MineViewModel = appViewModel { deps ->
-        MineViewModel(library = deps.library, importer = deps.playlistImporter)
+    viewModel: MineViewModel = appViewModel { deps, ui ->
+        MineViewModel(library = deps.library, importer = deps.playlistImporter, toaster = ui.toaster)
     },
 ) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
@@ -90,22 +91,22 @@ fun MinePage(
             ) {
                 FilledTonalButton(onClick = onOpenLocalMusic) {
                     Icon(
-                        painter = painterResource(R.drawable.outline_queue_music_24),
+                        painter = uiIcon("outline_queue_music_24"),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(text = stringResource(R.string.local_music))
+                    Text(text = uiString("local_music"))
                 }
                 Spacer(Modifier.weight(1f))
                 FilledTonalButton(onClick = onOpenSettings) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_settings_24),
+                        painter = uiIcon("ic_settings_24"),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(text = stringResource(R.string.settings))
+                    Text(text = uiString("settings"))
                 }
             }
         }
@@ -118,7 +119,7 @@ fun MinePage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.my_playlists_title),
+                    text = uiString("my_playlists_title"),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
@@ -126,8 +127,8 @@ fun MinePage(
                 Box {
                     IconButton(onClick = { showActions = true }) {
                         Icon(
-                            painter = painterResource(R.drawable.baseline_more_vert_24),
-                            contentDescription = stringResource(R.string.my_playlists_actions),
+                            painter = uiIcon("baseline_more_vert_24"),
+                            contentDescription = uiString("my_playlists_actions"),
                         )
                     }
                     DropdownMenu(
@@ -135,14 +136,14 @@ fun MinePage(
                         onDismissRequest = { showActions = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.new_playlist)) },
+                            text = { Text(text = uiString("new_playlist")) },
                             onClick = {
                                 showActions = false
                                 showCreateDialog = true
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.import_playlist)) },
+                            text = { Text(text = uiString("import_playlist")) },
                             onClick = {
                                 showActions = false
                                 showImportDialog = true
@@ -156,13 +157,13 @@ fun MinePage(
         when {
             error != null -> item {
                 LocalStateMessage(
-                    text = stringResource(R.string.home_load_failed),
+                    text = uiString("home_load_failed"),
                     modifier = Modifier.fillMaxWidth().height(180.dp),
                 )
             }
             playlists.isNullOrEmpty() -> item {
                 LocalStateMessage(
-                    text = stringResource(R.string.no_playlist),
+                    text = uiString("no_playlist"),
                     modifier = Modifier.fillMaxWidth().height(180.dp),
                 )
             }
@@ -188,7 +189,7 @@ fun MinePage(
 
     if (showCreateDialog) {
         PlaylistNameDialog(
-            title = stringResource(R.string.new_playlist),
+            title = uiString("new_playlist"),
             initialName = "",
             onDismiss = { showCreateDialog = false },
             onConfirm = { name ->
@@ -212,17 +213,17 @@ private fun AppInfoCard() {
         androidx.compose.foundation.Image(
             // 图标用 drawable 下的位图：mipmap/ic_launcher_round 是 adaptive-icon XML，
             // painterResource 只支持 VectorDrawable 与位图，直接引用会抛 IllegalArgumentException。
-            painter = painterResource(R.drawable.ic_app_logo),
+            painter = uiIcon("ic_app_logo"),
             contentDescription = null,
             modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = stringResource(R.string.app_name),
+                text = uiString("app_name"),
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(
-                text = stringResource(R.string.about_version, top.cyixlq.cymusic.BuildConfig.VERSION_NAME),
+                text = uiString("about_version", LocalCapabilities.current.versionName),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -249,8 +250,8 @@ private fun MinePlaylistRow(playlist: LocalPlaylist, onClick: () -> Unit) {
         ) {
             AsyncImage(
                 model = playlist.cover,
-                placeholder = painterResource(R.drawable.ic_thumb_placeholder),
-                error = painterResource(R.drawable.ic_thumb_placeholder),
+                placeholder = uiIcon("ic_thumb_placeholder"),
+                error = uiIcon("ic_thumb_placeholder"),
                 contentDescription = null,
                 modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)),
             )
@@ -270,7 +271,7 @@ private fun MinePlaylistRow(playlist: LocalPlaylist, onClick: () -> Unit) {
                         PlatformTag(platform = platform)
                     }
                     Text(
-                        text = stringResource(R.string.playlist_song_count, playlist.songCount),
+                        text = uiString("playlist_song_count", playlist.songCount),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -297,43 +298,19 @@ internal fun PlaylistNameDialog(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                label = { Text(text = stringResource(R.string.playlist_name_hint)) },
+                label = { Text(text = uiString("playlist_name_hint")) },
             )
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(name.trim()) }, enabled = canConfirm) {
-                Text(text = stringResource(R.string.confirm))
+                Text(text = uiString("confirm"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.cancel))
+                Text(text = uiString("cancel"))
             }
         },
     )
 }
 
-@Composable
-internal fun LocalStateMessage(
-    text: String,
-    iconRes: Int? = null,
-    modifier: Modifier = Modifier.fillMaxSize(),
-) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (iconRes != null) {
-                androidx.compose.material3.Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}

@@ -17,12 +17,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.SearchSuggestion
+import top.cyixlq.cymusic.ui.res.uiIcon
 
 /**
  * 搜索联想列表（对标项目：输入时在搜索框下方弹出候选词）。
@@ -52,7 +51,7 @@ internal fun SearchSuggestionPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.search),
+                    painter = uiIcon("search"),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
@@ -111,7 +110,7 @@ private fun SearchRawQueryRow(query: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = painterResource(R.drawable.search),
+            painter = uiIcon("search"),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(18.dp),

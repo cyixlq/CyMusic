@@ -46,7 +46,7 @@ import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
-import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
+import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 import top.cyixlq.cymusic.ui.batch.BatchEntry
 import top.cyixlq.cymusic.ui.batch.BatchSongSnapshot
 import top.cyixlq.cymusic.ui.widget.BatchSelectionState

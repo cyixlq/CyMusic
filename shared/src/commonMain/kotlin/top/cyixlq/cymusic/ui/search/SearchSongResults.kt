@@ -20,13 +20,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.ui.widget.SongListActions
 import top.cyixlq.cymusic.ui.widget.SongListItem
-import top.cyixlq.cymusic.utils.PlaybackRepository
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.res.uiString
 
 /**
  * 单曲搜索结果。
@@ -47,6 +46,7 @@ internal fun SearchSongResults(
     loadingMore: Boolean = false,
     onLoadMore: () -> Unit = {},
 ) {
+    val playbackUi = LocalPlaybackUi.current
     val listState = rememberLazyListState()
 
     // 距底部还剩 4 项时开始预加载，避免滚到底才转圈。
@@ -78,7 +78,7 @@ internal fun SearchSongResults(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = stringResource(if (hasError) R.string.search_error else R.string.no_result),
+                            text = uiString(if (hasError) "search_error" else "no_result"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -86,7 +86,7 @@ internal fun SearchSongResults(
             } else {
                 item(key = "actions") {
                     SearchResultActions(
-                        onPlayAll = { PlaybackRepository.playSongs(songs) },
+                        onPlayAll = { playbackUi.playSongs(songs) },
                         onOpenBatch = onOpenBatch,
                     )
                 }
@@ -98,7 +98,7 @@ internal fun SearchSongResults(
                 ) { index, song ->
                     SongListItem(
                         song = song,
-                        onClick = { PlaybackRepository.playSong(song) },
+                        onClick = { playbackUi.playSong(song) },
                         index = index + 1,
                     )
                 }

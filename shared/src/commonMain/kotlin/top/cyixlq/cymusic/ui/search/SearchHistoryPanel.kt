@@ -26,13 +26,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.rotate
-import top.cyixlq.cymusic.R
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.res.uiIcon
 
 /** 折叠状态下最多显示几条历史词。 */
 private const val COLLAPSED_HISTORY_COUNT = 4
@@ -74,7 +73,7 @@ internal fun SearchHistoryPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = stringResource(R.string.search_history),
+                text = uiString("search_history"),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
@@ -86,13 +85,13 @@ internal fun SearchHistoryPanel(
                     },
                 ) {
                     Text(
-                        text = stringResource(R.string.search_history_clear_all),
+                        text = uiString("search_history_clear_all"),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
                 TextButton(onClick = { editing = false }) {
                     Text(
-                        text = stringResource(R.string.search_history_done),
+                        text = uiString("search_history_done"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -100,8 +99,8 @@ internal fun SearchHistoryPanel(
             } else {
                 IconButton(onClick = { editing = true }) {
                     Icon(
-                        painter = painterResource(R.drawable.baseline_delete_24),
-                        contentDescription = stringResource(R.string.search_history_delete),
+                        painter = uiIcon("baseline_delete_24"),
+                        contentDescription = uiString("search_history_delete"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -155,8 +154,8 @@ private fun HistoryChip(
         )
         if (editable) {
             Icon(
-                painter = painterResource(R.drawable.clear),
-                contentDescription = stringResource(R.string.search_history_delete_one, word),
+                painter = uiIcon("clear"),
+                contentDescription = uiString("search_history_delete_one", word),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .padding(start = 4.dp)
@@ -184,9 +183,9 @@ private fun HistoryExpandButton(expanded: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            painter = painterResource(R.drawable.baseline_expand_more_24),
-            contentDescription = stringResource(
-                if (expanded) R.string.search_history_collapse else R.string.search_history_expand,
+            painter = uiIcon("baseline_expand_more_24"),
+            contentDescription = uiString(
+                if (expanded) "search_history_collapse" else "search_history_expand",
             ),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier

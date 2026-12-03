@@ -14,10 +14,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.R
+import top.cyixlq.cymusic.ui.res.uiString
 
 /** 折叠状态下最多展示几条热搜。 */
 private const val VISIBLE_HOT_WORD_COUNT = 10
@@ -43,7 +42,7 @@ internal fun HotSearchPanel(
             .padding(horizontal = 16.dp),
     ) {
         Text(
-            text = stringResource(R.string.search_hot),
+            text = uiString("search_hot"),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 20.dp, bottom = 12.dp),
         )

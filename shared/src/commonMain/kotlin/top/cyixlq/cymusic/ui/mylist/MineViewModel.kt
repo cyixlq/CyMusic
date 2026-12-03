@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.LibraryStore
 import top.cyixlq.cymusic.data.repository.LocalPlaylist
 import top.cyixlq.cymusic.data.repository.PlaylistImporter
@@ -16,12 +15,13 @@ import top.cyixlq.cymusic.data.repository.PlaylistLinkParser
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.model.bean.Platform
-import top.cyixlq.cymusic.utils.getString
-import top.cyixlq.cymusic.utils.toastShort
+import top.cyixlq.cymusic.ui.NoopToaster
+import top.cyixlq.cymusic.ui.Toaster
 
 class MineViewModel(
     private val library: LibraryStore,
     private val importer: PlaylistImporter,
+    private val toaster: Toaster = NoopToaster,
 ) : ViewModel() {
 
     private val _error = MutableStateFlow<Throwable?>(null)
@@ -60,7 +60,7 @@ class MineViewModel(
                 PlaylistLinkParser.Parsed(SettingsStore(PreferenceStringStore).platform(), id)
             }
         if (parsed == null) {
-            R.string.import_playlist_invalid.getString().toastShort()
+            toaster.showResource("import_playlist_invalid")
             onDone(null)
             return
         }
@@ -72,7 +72,7 @@ class MineViewModel(
                 }.getOrNull()
                 if (songs.isNullOrEmpty()) {
                     // 空歌单也算失败：多半是链接无效或平台拒绝，落库只会是个空壳。
-                    R.string.import_playlist_failed.getString().toastShort()
+                    toaster.showResource("import_playlist_failed")
                     onDone(null)
                     return@launch
                 }
@@ -88,9 +88,9 @@ class MineViewModel(
                     )
                 }.getOrNull()
                 if (playlistId == null) {
-                    R.string.import_playlist_failed.getString().toastShort()
+                    toaster.showResource("import_playlist_failed")
                 } else {
-                    R.string.import_done.getString(songs.size).toastShort()
+                    toaster.showResource("import_done", songs.size)
                 }
                 onDone(playlistId)
             } finally {

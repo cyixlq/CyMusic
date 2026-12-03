@@ -29,20 +29,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.repository.LocalPlaylist
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
 import top.cyixlq.cymusic.ui.appViewModel
-import top.cyixlq.cymusic.utils.getString
-import top.cyixlq.cymusic.utils.toastShort
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.LocalToaster
 
 /**
  * 「添加到歌单」页的入参快照：要收藏的歌曲。
@@ -73,6 +71,7 @@ fun AddToPlaylistScreen(
         PlaylistPickerViewModel(AddToPlaylistSnapshot.songs, deps.library)
     },
 ) {
+    val toaster = LocalToaster.current
     val songs = remember { AddToPlaylistSnapshot.songs }
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val membership by viewModel.membership.collectAsStateWithLifecycle()
@@ -95,12 +94,12 @@ fun AddToPlaylistScreen(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = stringResource(R.string.batch_add_to_playlist),
+                text = uiString("batch_add_to_playlist"),
                 style = MaterialTheme.typography.titleMedium,
             )
             Box(modifier = Modifier.align(Alignment.CenterStart)) {
                 TextButton(onClick = onBack) {
-                    Text(text = stringResource(R.string.cancel))
+                    Text(text = uiString("cancel"))
                 }
             }
         }
@@ -126,14 +125,14 @@ fun AddToPlaylistScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_add_24),
+                            painter = uiIcon("ic_add_24"),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(28.dp),
                         )
                     }
                     Text(
-                        text = stringResource(R.string.new_playlist),
+                        text = uiString("new_playlist"),
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -142,7 +141,7 @@ fun AddToPlaylistScreen(
             if (playlists != null && rows.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        text = stringResource(R.string.no_playlist),
+                        text = uiString("no_playlist"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
@@ -156,14 +155,14 @@ fun AddToPlaylistScreen(
                     checked = playlist.id in membership,
                     onClick = {
                         if (playlist.id in membership) {
-                            R.string.already_in_playlist.getString().toastShort()
+                            toaster.showResource("already_in_playlist")
                         } else {
                             viewModel.addTo(playlist.id) { added ->
                                 if (added > 0) {
-                                    R.string.batch_add_to_playlist.getString().toastShort()
+                                    toaster.showResource("batch_add_to_playlist")
                                     onBack()
                                 } else {
-                                    R.string.already_in_playlist.getString().toastShort()
+                                    toaster.showResource("already_in_playlist")
                                 }
                             }
                         }
@@ -175,7 +174,7 @@ fun AddToPlaylistScreen(
 
     if (showCreateDialog) {
         PlaylistNameDialog(
-            title = stringResource(R.string.new_playlist),
+            title = uiString("new_playlist"),
             initialName = "",
             onDismiss = { showCreateDialog = false },
             onConfirm = { name ->
@@ -183,7 +182,7 @@ fun AddToPlaylistScreen(
                 // 建完顺手把歌放进去，用户不用回列表再点一次。
                 viewModel.createAndAdd(name) { added ->
                     if (added > 0) {
-                        R.string.batch_add_to_playlist.getString().toastShort()
+                        toaster.showResource("batch_add_to_playlist")
                     }
                     onBack()
                 }
@@ -204,8 +203,8 @@ private fun AddToPlaylistRow(playlist: LocalPlaylist, checked: Boolean, onClick:
     ) {
         AsyncImage(
             model = playlist.cover,
-            placeholder = painterResource(R.drawable.ic_thumb_placeholder),
-            error = painterResource(R.drawable.ic_thumb_placeholder),
+            placeholder = uiIcon("ic_thumb_placeholder"),
+            error = uiIcon("ic_thumb_placeholder"),
             contentDescription = null,
             modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)),
         )
@@ -217,15 +216,15 @@ private fun AddToPlaylistRow(playlist: LocalPlaylist, checked: Boolean, onClick:
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stringResource(R.string.playlist_song_count_short, playlist.songCount),
+                text = uiString("playlist_song_count_short", playlist.songCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (checked) {
             Icon(
-                painter = painterResource(R.drawable.ic_check_24),
-                contentDescription = stringResource(R.string.already_in_playlist),
+                painter = uiIcon("ic_check_24"),
+                contentDescription = uiString("already_in_playlist"),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )

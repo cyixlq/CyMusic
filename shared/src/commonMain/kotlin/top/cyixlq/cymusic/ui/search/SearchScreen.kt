@@ -21,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,21 +30,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
-import top.cyixlq.cymusic.ui.widget.PlayerCard
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.widget.MiniPlayerScaffold
 import top.cyixlq.cymusic.ui.widget.SearchInput
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalCoroutinesApi::class)
@@ -82,12 +78,6 @@ fun SearchScreen() {
     LaunchedEffect(Unit) { searchViewModel.ensureHotWords() }
 
     val keyboardController = LocalSoftwareKeyboardController.current
-    val backgroundColor = MaterialTheme.colorScheme.background
-    val backdrop = rememberLayerBackdrop {
-        drawRect(backgroundColor)
-        drawContent()
-    }
-
     // 单曲 / 歌单两页支持左右滑动，页签与滑动双向联动。
     val tabs = SearchTab.entries
     val pagerState = rememberPagerState(initialPage = tab.ordinal, pageCount = { tabs.size })
@@ -102,8 +92,9 @@ fun SearchScreen() {
         if (pagerState.currentPage != tab.ordinal) pagerState.animateScrollToPage(tab.ordinal)
     }
 
-    Scaffold(
+    MiniPlayerScaffold(
         modifier = Modifier.fillMaxSize(),
+        playerNavigationBarInsets = true,
         topBar = {
             // 不用 TopAppBar + SearchBarDefaults.InputField：输入框下限 56dp，
             // 顶栏会被撑到 70dp 以上，顶栏里显得很厚。这里自绘 40dp 的搜索框。
@@ -116,14 +107,14 @@ fun SearchScreen() {
             ) {
                 IconButton(onClick = { LocalNavController.get()?.removeLastOrNull() }) {
                     Icon(
-                        painter = painterResource(R.drawable.outline_arrow_back_24),
-                        contentDescription = stringResource(R.string.back),
+                        painter = uiIcon("outline_arrow_back_24"),
+                        contentDescription = uiString("back"),
                     )
                 }
                 SearchInput(
                     query = searchQuery,
                     onQueryChange = { searchViewModel.onQueryChanged(it) },
-                    placeholder = stringResource(R.string.pls_enter_song_name_to_search),
+                    placeholder = uiString("pls_enter_song_name_to_search"),
                     onSearch = {
                         keyboardController?.hide()
                         searchViewModel.searchSong(searchQuery)
@@ -133,17 +124,10 @@ fun SearchScreen() {
                 )
             }
         },
-        bottomBar = {
-            PlayerCard(
-                backdrop = backdrop,
-                modifier = Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
-            )
-        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(backdrop)
                 .padding(
                     top = innerPadding.calculateTopPadding(),
                     start = innerPadding.calculateLeftPadding(LayoutDirection.Ltr),
@@ -178,7 +162,7 @@ fun SearchScreen() {
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = stringResource(R.string.no_search_suggestions_yet),
+                            text = uiString("no_search_suggestions_yet"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

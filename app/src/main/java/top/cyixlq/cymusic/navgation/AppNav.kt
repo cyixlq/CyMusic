@@ -57,7 +57,9 @@ import top.cyixlq.cymusic.ui.LocalPlaybackUi
 import top.cyixlq.cymusic.ui.LocalSongActionHost
 import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.ui.Toaster
+import top.cyixlq.cymusic.ui.widget.AndroidMiniPlayerScaffoldHost
 import top.cyixlq.cymusic.ui.widget.AndroidPlayerScaffoldHost
+import top.cyixlq.cymusic.ui.widget.LocalMiniPlayerScaffoldHost
 import top.cyixlq.cymusic.ui.widget.LocalPlayerScaffoldHost
 import top.cyixlq.cymusic.ui.widget.enqueueBatchDownload
 
@@ -74,11 +76,25 @@ fun AppNav(hooks: AppNavPlatformHooks) {
             LocalAppDependencies provides AppContainer.dependencies(),
             // 共享 UI 的播放 / 提示 / 能力开关注入
             LocalPlaybackUi provides AndroidPlaybackUi,
-            LocalToaster provides Toaster { message ->
-                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            LocalToaster provides object : Toaster {
+                override fun show(message: String) {
+                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                }
+
+                override fun showResource(name: String) {
+                    show(context.getString(AndroidStringTable.androidStringId(name)))
+                }
+
+                override fun showResource(name: String, vararg args: Any) {
+                    show(context.getString(AndroidStringTable.androidStringId(name), *args))
+                }
             },
-            LocalCapabilities provides AppCapabilities(downloadsEnabled = ChannelConfig.downloadsEnabled),
+            LocalCapabilities provides AppCapabilities(
+                downloadsEnabled = ChannelConfig.downloadsEnabled,
+                versionName = top.cyixlq.cymusic.BuildConfig.VERSION_NAME,
+            ),
             LocalPlayerScaffoldHost provides AndroidPlayerScaffoldHost,
+            LocalMiniPlayerScaffoldHost provides AndroidMiniPlayerScaffoldHost,
             LocalSongActionHost provides AndroidSongActionHost,
             LocalDownloadEnqueuer provides DownloadEnqueuer { songs ->
                 enqueueBatchDownload(context, songs)

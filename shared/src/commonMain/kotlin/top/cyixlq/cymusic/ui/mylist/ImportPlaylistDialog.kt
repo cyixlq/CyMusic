@@ -14,9 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.R
+import top.cyixlq.cymusic.ui.res.uiString
 
 /**
  * 导入歌单对话框：只让用户填链接，平台与歌单 ID 由解析器推断。
@@ -33,7 +32,7 @@ internal fun ImportPlaylistDialog(
     val canConfirm = link.isNotBlank() && !importing
     AlertDialog(
         onDismissRequest = { if (!importing) onDismiss() },
-        title = { Text(text = stringResource(R.string.import_playlist)) },
+        title = { Text(text = uiString("import_playlist")) },
         text = {
             Column {
                 OutlinedTextField(
@@ -41,7 +40,7 @@ internal fun ImportPlaylistDialog(
                     onValueChange = { link = it },
                     singleLine = true,
                     enabled = !importing,
-                    label = { Text(text = stringResource(R.string.import_playlist_hint)) },
+                    label = { Text(text = uiString("import_playlist_hint")) },
                 )
                 if (importing) {
                     CircularProgressIndicator(
@@ -49,7 +48,7 @@ internal fun ImportPlaylistDialog(
                         strokeWidth = 2.dp,
                     )
                     Text(
-                        text = stringResource(R.string.importing_playlist),
+                        text = uiString("importing_playlist"),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -61,12 +60,12 @@ internal fun ImportPlaylistDialog(
                 onClick = { onConfirm(link) },
                 enabled = canConfirm,
             ) {
-                Text(text = stringResource(R.string.confirm))
+                Text(text = uiString("confirm"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !importing) {
-                Text(text = stringResource(R.string.cancel))
+                Text(text = uiString("cancel"))
             }
         },
     )

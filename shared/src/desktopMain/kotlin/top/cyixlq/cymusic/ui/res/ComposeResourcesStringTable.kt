@@ -6,6 +6,16 @@ import cymusic.shared.generated.resources.Res
 import cymusic.shared.generated.resources.back
 import cymusic.shared.generated.resources.baseline_arrow_drop_up_24
 import cymusic.shared.generated.resources.baseline_arrow_drop_down_24
+import cymusic.shared.generated.resources.baseline_delete_24
+import cymusic.shared.generated.resources.baseline_expand_more_24
+import cymusic.shared.generated.resources.baseline_person_24
+import cymusic.shared.generated.resources.ic_add_24
+import cymusic.shared.generated.resources.ic_app_logo
+import cymusic.shared.generated.resources.ic_check_24
+import cymusic.shared.generated.resources.ic_settings_24
+import cymusic.shared.generated.resources.outline_local_fire_department_24
+import cymusic.shared.generated.resources.outline_playlist_play_24
+import cymusic.shared.generated.resources.outline_queue_music_24
 import cymusic.shared.generated.resources.baseline_clear_24
 import cymusic.shared.generated.resources.outline_playlist_add_24
 import cymusic.shared.generated.resources.baseline_more_vert_24
@@ -49,6 +59,52 @@ import cymusic.shared.generated.resources.tab_playlists
 import cymusic.shared.generated.resources.comments
 import cymusic.shared.generated.resources.playlist_tag_collapse
 import cymusic.shared.generated.resources.playlist_tag_expand
+import cymusic.shared.generated.resources.about_version
+import cymusic.shared.generated.resources.already_in_playlist
+import cymusic.shared.generated.resources.app_name
+import cymusic.shared.generated.resources.confirm
+import cymusic.shared.generated.resources.delete_playlist
+import cymusic.shared.generated.resources.delete_playlist_confirm
+import cymusic.shared.generated.resources.import_done
+import cymusic.shared.generated.resources.import_playlist
+import cymusic.shared.generated.resources.import_playlist_failed
+import cymusic.shared.generated.resources.import_playlist_hint
+import cymusic.shared.generated.resources.import_playlist_invalid
+import cymusic.shared.generated.resources.importing_playlist
+import cymusic.shared.generated.resources.local_music
+import cymusic.shared.generated.resources.more_options
+import cymusic.shared.generated.resources.my_playlists_actions
+import cymusic.shared.generated.resources.my_playlists_title
+import cymusic.shared.generated.resources.new_playlist
+import cymusic.shared.generated.resources.no_playlist
+import cymusic.shared.generated.resources.no_result
+import cymusic.shared.generated.resources.no_search_suggestions_yet
+import cymusic.shared.generated.resources.playlist_name_hint
+import cymusic.shared.generated.resources.playlist_song_count_short
+import cymusic.shared.generated.resources.pls_enter_song_name_to_search
+import cymusic.shared.generated.resources.rename_playlist
+import cymusic.shared.generated.resources.search_error
+import cymusic.shared.generated.resources.search_history
+import cymusic.shared.generated.resources.search_history_clear_all
+import cymusic.shared.generated.resources.search_history_collapse
+import cymusic.shared.generated.resources.search_history_delete
+import cymusic.shared.generated.resources.search_history_delete_one
+import cymusic.shared.generated.resources.search_history_done
+import cymusic.shared.generated.resources.search_history_expand
+import cymusic.shared.generated.resources.search_hot
+import cymusic.shared.generated.resources.search_tab_playlist
+import cymusic.shared.generated.resources.search_tab_song
+import cymusic.shared.generated.resources.settings
+import cymusic.shared.generated.resources.song_search_empty
+import cymusic.shared.generated.resources.song_search_hint
+import cymusic.shared.generated.resources.sync_playlist
+import cymusic.shared.generated.resources.sync_playlist_confirm
+import cymusic.shared.generated.resources.sync_playlist_done
+import cymusic.shared.generated.resources.sync_playlist_failed
+import cymusic.shared.generated.resources.sync_playlist_up_to_date
+import cymusic.shared.generated.resources.syncing_playlist
+import cymusic.shared.generated.resources.tab_boards
+import cymusic.shared.generated.resources.tab_mine
 import cymusic.shared.generated.resources.about_audio
 import cymusic.shared.generated.resources.about_copyright_title
 import cymusic.shared.generated.resources.about_copyright
@@ -131,6 +187,52 @@ object ComposeResourcesStringTable : StringTable {
         "comments" -> Res.string.comments
         "playlist_tag_collapse" -> Res.string.playlist_tag_collapse
         "playlist_tag_expand" -> Res.string.playlist_tag_expand
+        "about_version" -> Res.string.about_version
+        "already_in_playlist" -> Res.string.already_in_playlist
+        "app_name" -> Res.string.app_name
+        "confirm" -> Res.string.confirm
+        "delete_playlist" -> Res.string.delete_playlist
+        "delete_playlist_confirm" -> Res.string.delete_playlist_confirm
+        "import_done" -> Res.string.import_done
+        "import_playlist" -> Res.string.import_playlist
+        "import_playlist_failed" -> Res.string.import_playlist_failed
+        "import_playlist_hint" -> Res.string.import_playlist_hint
+        "import_playlist_invalid" -> Res.string.import_playlist_invalid
+        "importing_playlist" -> Res.string.importing_playlist
+        "local_music" -> Res.string.local_music
+        "more_options" -> Res.string.more_options
+        "my_playlists_actions" -> Res.string.my_playlists_actions
+        "my_playlists_title" -> Res.string.my_playlists_title
+        "new_playlist" -> Res.string.new_playlist
+        "no_playlist" -> Res.string.no_playlist
+        "no_result" -> Res.string.no_result
+        "no_search_suggestions_yet" -> Res.string.no_search_suggestions_yet
+        "playlist_name_hint" -> Res.string.playlist_name_hint
+        "playlist_song_count_short" -> Res.string.playlist_song_count_short
+        "pls_enter_song_name_to_search" -> Res.string.pls_enter_song_name_to_search
+        "rename_playlist" -> Res.string.rename_playlist
+        "search_error" -> Res.string.search_error
+        "search_history" -> Res.string.search_history
+        "search_history_clear_all" -> Res.string.search_history_clear_all
+        "search_history_collapse" -> Res.string.search_history_collapse
+        "search_history_delete" -> Res.string.search_history_delete
+        "search_history_delete_one" -> Res.string.search_history_delete_one
+        "search_history_done" -> Res.string.search_history_done
+        "search_history_expand" -> Res.string.search_history_expand
+        "search_hot" -> Res.string.search_hot
+        "search_tab_playlist" -> Res.string.search_tab_playlist
+        "search_tab_song" -> Res.string.search_tab_song
+        "settings" -> Res.string.settings
+        "song_search_empty" -> Res.string.song_search_empty
+        "song_search_hint" -> Res.string.song_search_hint
+        "sync_playlist" -> Res.string.sync_playlist
+        "sync_playlist_confirm" -> Res.string.sync_playlist_confirm
+        "sync_playlist_done" -> Res.string.sync_playlist_done
+        "sync_playlist_failed" -> Res.string.sync_playlist_failed
+        "sync_playlist_up_to_date" -> Res.string.sync_playlist_up_to_date
+        "syncing_playlist" -> Res.string.syncing_playlist
+        "tab_boards" -> Res.string.tab_boards
+        "tab_mine" -> Res.string.tab_mine
         else -> error("未映射的字符串: $name")
     }
 }
@@ -156,6 +258,16 @@ object ComposeResourcesIconTable : IconTable {
             "baseline_pause_circle_outline_24" -> Res.drawable.baseline_pause_circle_outline_24
             "baseline_arrow_drop_up_24" -> Res.drawable.baseline_arrow_drop_up_24
             "baseline_arrow_drop_down_24" -> Res.drawable.baseline_arrow_drop_down_24
+            "baseline_delete_24" -> Res.drawable.baseline_delete_24
+            "baseline_expand_more_24" -> Res.drawable.baseline_expand_more_24
+            "baseline_person_24" -> Res.drawable.baseline_person_24
+            "ic_add_24" -> Res.drawable.ic_add_24
+            "ic_app_logo" -> Res.drawable.ic_app_logo
+            "ic_check_24" -> Res.drawable.ic_check_24
+            "ic_settings_24" -> Res.drawable.ic_settings_24
+            "outline_local_fire_department_24" -> Res.drawable.outline_local_fire_department_24
+            "outline_playlist_play_24" -> Res.drawable.outline_playlist_play_24
+            "outline_queue_music_24" -> Res.drawable.outline_queue_music_24
             else -> error("未映射的图标: $name")
         }
     )

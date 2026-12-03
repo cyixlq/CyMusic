@@ -18,13 +18,14 @@ import top.cyixlq.cymusic.ui.res.StringTable
  */
 object AndroidStringTable : StringTable {
     @Composable
-    override fun string(name: String): String = stringResource(idOf(name))
+    override fun string(name: String): String = stringResource(androidStringId(name))
 
     @Composable
     override fun string(name: String, vararg args: Any): String =
-        stringResource(idOf(name), *args)
+        stringResource(androidStringId(name), *args)
 
-    private fun idOf(name: String): Int = when (name) {
+    /** 资源名 → `R.string` id。ViewModel 里的 `showResource(key)` 也要用它。 */
+    fun androidStringId(name: String): Int = when (name) {
         "back" -> R.string.back
         "cancel" -> R.string.cancel
         "clear" -> R.string.clear
@@ -72,6 +73,52 @@ object AndroidStringTable : StringTable {
         "comments" -> R.string.comments
         "playlist_tag_collapse" -> R.string.playlist_tag_collapse
         "playlist_tag_expand" -> R.string.playlist_tag_expand
+        "about_version" -> R.string.about_version
+        "already_in_playlist" -> R.string.already_in_playlist
+        "app_name" -> R.string.app_name
+        "confirm" -> R.string.confirm
+        "delete_playlist" -> R.string.delete_playlist
+        "delete_playlist_confirm" -> R.string.delete_playlist_confirm
+        "import_done" -> R.string.import_done
+        "import_playlist" -> R.string.import_playlist
+        "import_playlist_failed" -> R.string.import_playlist_failed
+        "import_playlist_hint" -> R.string.import_playlist_hint
+        "import_playlist_invalid" -> R.string.import_playlist_invalid
+        "importing_playlist" -> R.string.importing_playlist
+        "local_music" -> R.string.local_music
+        "more_options" -> R.string.more_options
+        "my_playlists_actions" -> R.string.my_playlists_actions
+        "my_playlists_title" -> R.string.my_playlists_title
+        "new_playlist" -> R.string.new_playlist
+        "no_playlist" -> R.string.no_playlist
+        "no_result" -> R.string.no_result
+        "no_search_suggestions_yet" -> R.string.no_search_suggestions_yet
+        "playlist_name_hint" -> R.string.playlist_name_hint
+        "playlist_song_count_short" -> R.string.playlist_song_count_short
+        "pls_enter_song_name_to_search" -> R.string.pls_enter_song_name_to_search
+        "rename_playlist" -> R.string.rename_playlist
+        "search_error" -> R.string.search_error
+        "search_history" -> R.string.search_history
+        "search_history_clear_all" -> R.string.search_history_clear_all
+        "search_history_collapse" -> R.string.search_history_collapse
+        "search_history_delete" -> R.string.search_history_delete
+        "search_history_delete_one" -> R.string.search_history_delete_one
+        "search_history_done" -> R.string.search_history_done
+        "search_history_expand" -> R.string.search_history_expand
+        "search_hot" -> R.string.search_hot
+        "search_tab_playlist" -> R.string.search_tab_playlist
+        "search_tab_song" -> R.string.search_tab_song
+        "settings" -> R.string.settings
+        "song_search_empty" -> R.string.song_search_empty
+        "song_search_hint" -> R.string.song_search_hint
+        "sync_playlist" -> R.string.sync_playlist
+        "sync_playlist_confirm" -> R.string.sync_playlist_confirm
+        "sync_playlist_done" -> R.string.sync_playlist_done
+        "sync_playlist_failed" -> R.string.sync_playlist_failed
+        "sync_playlist_up_to_date" -> R.string.sync_playlist_up_to_date
+        "syncing_playlist" -> R.string.syncing_playlist
+        "tab_boards" -> R.string.tab_boards
+        "tab_mine" -> R.string.tab_mine
         else -> error("未映射的字符串: $name")
     }
 }
@@ -97,6 +144,16 @@ object AndroidIconTable : IconTable {
             "baseline_pause_circle_outline_24" -> R.drawable.baseline_pause_circle_outline_24
             "baseline_arrow_drop_up_24" -> R.drawable.baseline_arrow_drop_up_24
             "baseline_arrow_drop_down_24" -> R.drawable.baseline_arrow_drop_down_24
+            "baseline_delete_24" -> R.drawable.baseline_delete_24
+            "baseline_expand_more_24" -> R.drawable.baseline_expand_more_24
+            "baseline_person_24" -> R.drawable.baseline_person_24
+            "ic_add_24" -> R.drawable.ic_add_24
+            "ic_app_logo" -> R.drawable.ic_app_logo
+            "ic_check_24" -> R.drawable.ic_check_24
+            "ic_settings_24" -> R.drawable.ic_settings_24
+            "outline_local_fire_department_24" -> R.drawable.outline_local_fire_department_24
+            "outline_playlist_play_24" -> R.drawable.outline_playlist_play_24
+            "outline_queue_music_24" -> R.drawable.outline_queue_music_24
             else -> error("未映射的图标: $name")
         }
     )

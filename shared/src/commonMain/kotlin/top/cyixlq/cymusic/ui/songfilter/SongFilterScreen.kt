@@ -28,17 +28,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Song
-import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
+import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.SearchInput
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.ui.widget.matchSong
-import top.cyixlq.cymusic.utils.PlaybackRepository
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.res.uiIcon
 
 /**
  * 歌曲筛选页的入参快照。
@@ -68,6 +67,7 @@ fun openSongFilter(songs: List<Song>, title: String? = null) {
  */
 @Composable
 fun SongFilterScreen(onBack: () -> Unit) {
+    val playbackUi = LocalPlaybackUi.current
     val songs = remember { SongFilterSnapshot.songs }
     val title = remember { SongFilterSnapshot.title }
     var query by rememberSaveable { mutableStateOf("") }
@@ -93,15 +93,15 @@ fun SongFilterScreen(onBack: () -> Unit) {
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    painter = painterResource(R.drawable.outline_arrow_back_24),
-                    contentDescription = stringResource(R.string.back),
+                    painter = uiIcon("outline_arrow_back_24"),
+                    contentDescription = uiString("back"),
                 )
             }
             // 返回键就在左边，不再放「取消」——两个按钮做同一件事。
             SearchInput(
                 query = query,
                 onQueryChange = { query = it },
-                placeholder = stringResource(R.string.song_search_hint),
+                placeholder = uiString("song_search_hint"),
                 onSearch = { keyboard?.hide() },
                 onClear = { query = "" },
                 focusRequester = focusRequester,
@@ -126,7 +126,7 @@ fun SongFilterScreen(onBack: () -> Unit) {
             onQueryChange = { query = it },
             onSongClick = { song ->
                 keyboard?.hide()
-                PlaybackRepository.playSong(song)
+                playbackUi.playSong(song)
             },
             showField = false,
         )
@@ -153,7 +153,7 @@ internal fun SongFilterList(
             SearchInput(
                 query = query,
                 onQueryChange = onQueryChange,
-                placeholder = stringResource(R.string.song_search_hint),
+                placeholder = uiString("song_search_hint"),
                 onClear = { onQueryChange("") },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -162,7 +162,7 @@ internal fun SongFilterList(
         }
         if (songs.isEmpty()) {
             LocalStateMessage(
-                text = stringResource(R.string.song_search_empty, query.trim()),
+                text = uiString("song_search_empty", query.trim()),
                 modifier = Modifier.fillMaxWidth().height(200.dp),
             )
         } else {

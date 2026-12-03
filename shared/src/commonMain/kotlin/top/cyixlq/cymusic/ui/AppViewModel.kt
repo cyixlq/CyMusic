@@ -28,3 +28,19 @@ inline fun <reified VM : ViewModel> appViewModel(
     val dependencies = LocalAppDependencies.current
     return viewModel(key = key) { factory(dependencies) }
 }
+
+/**
+ * 需要往界面发提示的 ViewModel 用这个重载：多给一个 [UiServices]。
+ *
+ * ViewModel 不能读 `@Composable` 的 `uiString`，所以拿到的是 [Toaster] 的
+ * `showResource(key)` 入口，由平台侧把 key 解析成本地化文案。
+ */
+@Composable
+inline fun <reified VM : ViewModel> appViewModel(
+    key: String? = null,
+    crossinline factory: (AppDependencies, UiServices) -> VM,
+): VM {
+    val dependencies = LocalAppDependencies.current
+    val toaster = LocalToaster.current
+    return viewModel(key = key) { factory(dependencies, UiServices(toaster)) }
+}

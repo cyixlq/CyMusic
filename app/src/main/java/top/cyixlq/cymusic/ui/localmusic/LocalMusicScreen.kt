@@ -59,7 +59,7 @@ import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
 import top.cyixlq.cymusic.ui.download.DownloadTaskList
-import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
+import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 import top.cyixlq.cymusic.ui.songfilter.openSongFilter
 import top.cyixlq.cymusic.ui.widget.DeleteConfirmDialog
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
@@ -401,7 +401,7 @@ private fun DownloadTab(
     if (tasks.isNullOrEmpty()) {
         LocalStateMessage(
             text = stringResource(R.string.download_empty),
-            iconRes = R.drawable.baseline_download_24,
+            iconName = "baseline_download_24",
         )
         return
     }

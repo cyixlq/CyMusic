@@ -1,6 +1,5 @@
 package top.cyixlq.cymusic.ui.home
 
-import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -16,7 +15,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -28,22 +26,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
 import top.cyixlq.cymusic.ui.boards.BoardsPage
 import top.cyixlq.cymusic.ui.mylist.MinePage
 import top.cyixlq.cymusic.ui.playlists.PlaylistsPage
-import top.cyixlq.cymusic.ui.widget.PlayerCard
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.widget.MiniPlayerScaffold
 
 private const val TAB_PLAYLISTS = 0
 private const val TAB_BOARDS = 1
@@ -52,7 +47,6 @@ private const val TAB_MINE = 2
 /** Material3 `NavigationBar` 的内容高度（不含系统导航栏 inset）。 */
 private val NAVIGATION_BAR_CONTENT_HEIGHT: Dp = 80.dp
 
-@SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -60,11 +54,6 @@ fun HomeScreen(
 ) {
     val pagerState = rememberPagerState(initialPage = TAB_PLAYLISTS, pageCount = { 3 })
     val scope = rememberCoroutineScope()
-    val backgroundColor = MaterialTheme.colorScheme.background
-    val backdrop = rememberLayerBackdrop {
-        drawRect(backgroundColor)
-        drawContent()
-    }
     val nav = LocalNavController.get()
     // 底部导航条的实际高度（组件内容 + 系统导航栏 inset）。用它把列表底边收在导航条上沿：
     // 导航条不透明，列表画到它下面只是多一遍看不见的绘制。初值按 Material3 的 80dp
@@ -89,18 +78,18 @@ fun HomeScreen(
         )
     }
 
-    Scaffold(
+    MiniPlayerScaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
                 modifier = modifier.fillMaxWidth(),
                 title = {
                     Text(
-                        text = stringResource(
+                        text = uiString(
                             when (pagerState.currentPage) {
-                                TAB_BOARDS -> R.string.tab_boards
-                                TAB_MINE -> R.string.tab_mine
-                                else -> R.string.tab_playlists
+                                TAB_BOARDS -> "tab_boards"
+                                TAB_MINE -> "tab_mine"
+                                else -> "tab_playlists"
                             },
                         ),
                         style = MaterialTheme.typography.titleLarge,
@@ -109,8 +98,8 @@ fun HomeScreen(
                 actions = {
                     IconButton(onClick = { nav?.add(Route.Search) }) {
                         Icon(
-                            painter = painterResource(id = R.drawable.search),
-                            contentDescription = stringResource(R.string.search),
+                            painter = uiIcon("search"),
+                            contentDescription = uiString("search"),
                         )
                     }
                 },
@@ -118,7 +107,6 @@ fun HomeScreen(
         },
         bottomBar = {
             Column {
-                PlayerCard(backdrop = backdrop)
                 NavigationBar(
                     modifier = modifier
                         .fillMaxWidth()
@@ -135,33 +123,33 @@ fun HomeScreen(
                         onClick = { scope.launch { pagerState.animateScrollToPage(TAB_PLAYLISTS) } },
                         icon = {
                             Icon(
-                                painter = painterResource(R.drawable.outline_playlist_play_24),
+                                painter = uiIcon("outline_playlist_play_24"),
                                 contentDescription = null,
                             )
                         },
-                        label = { Text(stringResource(R.string.tab_playlists)) },
+                        label = { Text(uiString("tab_playlists")) },
                     )
                     NavigationBarItem(
                         selected = pagerState.currentPage == TAB_BOARDS,
                         onClick = { scope.launch { pagerState.animateScrollToPage(TAB_BOARDS) } },
                         icon = {
                             Icon(
-                                painter = painterResource(R.drawable.outline_local_fire_department_24),
+                                painter = uiIcon("outline_local_fire_department_24"),
                                 contentDescription = null,
                             )
                         },
-                        label = { Text(stringResource(R.string.tab_boards)) },
+                        label = { Text(uiString("tab_boards")) },
                     )
                     NavigationBarItem(
                         selected = pagerState.currentPage == TAB_MINE,
                         onClick = { scope.launch { pagerState.animateScrollToPage(TAB_MINE) } },
                         icon = {
                             Icon(
-                                painter = painterResource(R.drawable.baseline_person_24),
+                                painter = uiIcon("baseline_person_24"),
                                 contentDescription = null,
                             )
                         },
-                        label = { Text(stringResource(R.string.tab_mine)) },
+                        label = { Text(uiString("tab_mine")) },
                     )
                 }
             }
@@ -178,7 +166,6 @@ fun HomeScreen(
             // 保证最后一项仍可滚到播放器上方（否则最后一排点不到）。
             modifier = modifier
                 .fillMaxSize()
-                .layerBackdrop(backdrop)
                 .padding(
                     top = innerPadding.calculateTopPadding(),
                     start = innerPadding.calculateLeftPadding(LayoutDirection.Ltr),

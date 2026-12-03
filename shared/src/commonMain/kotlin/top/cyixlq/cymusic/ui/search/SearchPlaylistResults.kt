@@ -30,14 +30,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
+import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.playlists.formatPlayCount
+import top.cyixlq.cymusic.ui.res.uiString
 
 /** 搜索页签：单曲 / 歌单。 */
 @Composable
@@ -49,10 +48,10 @@ internal fun SearchTabRow(selected: SearchTab, onSelect: (SearchTab) -> Unit) {
                 onClick = { onSelect(tab) },
                 text = {
                     Text(
-                        text = stringResource(
+                        text = uiString(
                             when (tab) {
-                                SearchTab.SONG -> R.string.search_tab_song
-                                SearchTab.PLAYLIST -> R.string.search_tab_playlist
+                                SearchTab.SONG -> "search_tab_song"
+                                SearchTab.PLAYLIST -> "search_tab_playlist"
                             },
                         ),
                     )
@@ -102,7 +101,7 @@ internal fun SearchPlaylistResults(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = stringResource(if (hasError) R.string.search_error else R.string.no_result),
+                text = uiString(if (hasError) "search_error" else "no_result"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -146,8 +145,8 @@ private fun SearchPlaylistRow(playlist: PlaylistSummary, onClick: () -> Unit) {
     ) {
         AsyncImage(
             model = playlist.cover,
-            placeholder = painterResource(R.drawable.ic_thumb_placeholder),
-            error = painterResource(R.drawable.ic_thumb_placeholder),
+            placeholder = uiIcon("ic_thumb_placeholder"),
+            error = uiIcon("ic_thumb_placeholder"),
             contentDescription = null,
             modifier = Modifier
                 .size(60.dp)
@@ -169,7 +168,7 @@ private fun SearchPlaylistRow(playlist: PlaylistSummary, onClick: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.playlist_song_count_short, playlist.songCount),
+                    text = uiString("playlist_song_count_short", playlist.songCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
