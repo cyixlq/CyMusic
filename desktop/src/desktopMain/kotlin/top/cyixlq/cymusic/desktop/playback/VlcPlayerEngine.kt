@@ -46,6 +46,10 @@ class VlcPlayerEngine(
     private var progressTask: ScheduledFuture<*>? = null
     private var lastSnapshot = PlayerEngine.Snapshot()
 
+    /** 最近一次 play() 的意图；paused() 时清除。用于近似 Media3 的 playWhenReady。 */
+    @Volatile
+    private var pendingPlay = false
+
     @Synchronized
     fun ensureInitialized() {
         if (player != null) return
@@ -120,6 +124,9 @@ class VlcPlayerEngine(
                 if (mode == PlayerEngine.Mode.REPEAT_ONE) {
                     player?.controls()?.play()
                 } else if (!advanceInternal(autoPlay = true)) {
+                    // 队列自然播完：不再有「要播放」的意图，否则 togglePlayPause()
+                    // 会误判为暂停态而去调 pause()（旧实现按 status().isPlaying 是对的）。
+                    pendingPlay = false
                     emitSnapshot()
                 }
             }
@@ -127,6 +134,7 @@ class VlcPlayerEngine(
 
         override fun error(mediaPlayer: MediaPlayer) {
             val message = "VLC 播放失败"
+            pendingPlay = false
             post { listener?.onError(message) }
         }
     }
@@ -197,15 +205,19 @@ class VlcPlayerEngine(
     }
 
     override fun togglePlayPause() {
-        val p = player ?: return
-        if (p.status().isPlaying) p.controls().pause() else p.controls().play()
+        // 与旧的 status().isPlaying 判断等价：稳定态下二者同真同假；差异只在
+        // 「已请求播放但尚未真正起播」的窗口（VLC 的 OPENING/BUFFERING），
+        // 此时按用户的播放意图处理，视为「要播放」。
+        if (playWhenReady()) pause() else play()
     }
 
     override fun play() {
+        pendingPlay = true
         player?.controls()?.play()
     }
 
     override fun pause() {
+        pendingPlay = false
         player?.controls()?.pause()
     }
 
@@ -245,6 +257,19 @@ class VlcPlayerEngine(
 
     override fun currentIndex(): Int = synchronized(this) { current }
 
+    override fun itemAt(index: Int): PlayerEngine.Item? = synchronized(this) {
+        items.getOrNull(index)
+    }
+
+    override fun currentItem(): PlayerEngine.Item? = synchronized(this) {
+        items.getOrNull(current)
+    }
+
+    override fun playWhenReady(): Boolean = synchronized(this) {
+        // VLCJ 没有独立于播放状态的「意图」位；用 lastSnapshot + 上次 play 调用近似。
+        lastSnapshot.isPlaying || pendingPlay
+    }
+
     override fun release() {
         progressTask?.cancel(false)
         progressTask = null
@@ -269,6 +294,8 @@ class VlcPlayerEngine(
             return
         }
         p.media().prepare(item.uri)
+        // 队列内部换源也必须维护意图位，否则 playWhenReady() 与实际不符。
+        pendingPlay = playWhenReady
         if (playWhenReady) p.controls().play() else p.controls().pause()
         post { listener?.onTrackChanged(current) }
         startProgressUpdates()
@@ -294,6 +321,8 @@ class VlcPlayerEngine(
     }
 
     private fun stopInternal() {
+        // 停止即放弃播放意图，与 Media3 侧 stop() 后 playWhenReady 归位一致。
+        pendingPlay = false
         try {
             player?.controls()?.stop()
         } catch (_: Throwable) {

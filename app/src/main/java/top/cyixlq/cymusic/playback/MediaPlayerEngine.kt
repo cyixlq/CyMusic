@@ -147,6 +147,18 @@ class Media3PlayerEngine(
 
     override fun currentIndex(): Int = controller.currentMediaItemIndex
 
+    override fun itemAt(index: Int): PlayerEngine.Item? =
+        if (index in 0 until controller.mediaItemCount) {
+            controller.getMediaItemAt(index).toEngineItem()
+        } else {
+            null
+        }
+
+    override fun currentItem(): PlayerEngine.Item? =
+        controller.currentMediaItem?.toEngineItem()
+
+    override fun playWhenReady(): Boolean = controller.playWhenReady
+
     override fun release() {
         controller.removeListener(playerListener)
         listener = null
@@ -191,5 +203,27 @@ class Media3PlayerEngine(
             .setMimeType(MimeTypes.AUDIO_MPEG)
             .setMediaMetadata(metadata)
             .build()
+    }
+
+    /**
+     * `MediaItem` 反解为引擎条目。
+     *
+     * `MediaItem` 的 extras 里存着构造时的原始字段，这里逐项还原——
+     * 播放列表快照依赖它，缺一个字段会导致恢复播放后信息丢失。
+     */
+    private fun MediaItem.toEngineItem(): PlayerEngine.Item {
+        val extras = mediaMetadata.extras
+        val map = buildMap {
+            extras?.keySet()?.forEach { k -> extras.getString(k)?.let { put(k, it) } }
+        }
+        return PlayerEngine.Item(
+            key = mediaId,
+            uri = localConfiguration?.uri?.toString().orEmpty(),
+            title = mediaMetadata.title?.toString().orEmpty(),
+            artist = mediaMetadata.artist?.toString().orEmpty(),
+            album = mediaMetadata.albumTitle?.toString(),
+            cover = mediaMetadata.artworkUri?.toString(),
+            extras = map,
+        )
     }
 }

@@ -125,6 +125,20 @@ interface PlayerEngine {
     /** 当前索引；无队列时为 -1。 */
     fun currentIndex(): Int
 
+    /** 读取指定索引的条目；越界返回 null。 */
+    fun itemAt(index: Int): Item?
+
+    /** 当前条目；队列为空时返回 null。 */
+    fun currentItem(): Item?
+
+    /**
+     * 是否处于「要播放」的意图状态。
+     *
+     * 与 [snapshot] 的 `isPlaying` 区别：暂停态下 `playWhenReady` 可能仍为 true
+     * （例如刚 setQueue 但尚未起播）。换源时需要据此决定是否恢复播放。
+     */
+    fun playWhenReady(): Boolean
+
     /** 释放资源。 */
     fun release()
 }
