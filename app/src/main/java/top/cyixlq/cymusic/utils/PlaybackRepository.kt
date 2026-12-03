@@ -32,7 +32,9 @@ import kotlinx.coroutines.flow.update
 import top.cyixlq.cymusic.MusicPlayerService
 import top.cyixlq.cymusic.playback.Media3PlayerEngine
 import top.cyixlq.cymusic.playback.PersistedSong
+import top.cyixlq.cymusic.playback.PlaybackQueueState
 import top.cyixlq.cymusic.playback.PlaybackSnapshot
+import top.cyixlq.cymusic.playback.PlaybackState
 import top.cyixlq.cymusic.playback.PlayerEngine
 import top.cyixlq.cymusic.playback.PlayerEngineHolder
 import top.cyixlq.cymusic.cache.MediaCache
@@ -852,23 +854,6 @@ object PlaybackRepository {
         }
     }
 }
-
-data class PlaybackQueueState(
-    val currentPlayInfo: PlayListItemInfo? = null,
-    val playlist: List<PlayListItemInfo> = emptyList()
-)
-
-data class PlaybackState(
-    val currentPlayInfo: PlayListItemInfo? = null,
-    val currentLrc: String = "",
-    val playlist: List<PlayListItemInfo> = emptyList(),
-    val isPlaying: Boolean = false,
-    val position: Long = 0L,
-    val duration: Long = 0L,
-    val playbackState: PlayerEngine.PlaybackStatus = PlayerEngine.PlaybackStatus.IDLE,
-    val playMode: Int = PlayMode.SEQUENTIAL_ORDER,
-    val errorMessage: String? = null
-)
 
 /** 播放失败时的降级顺序（高到低）；`flac24bit` 全平台不可用，不参与。 */
 private val DOWNGRADE_ORDER = listOf(Quality.FLAC, Quality.K320, Quality.K128)

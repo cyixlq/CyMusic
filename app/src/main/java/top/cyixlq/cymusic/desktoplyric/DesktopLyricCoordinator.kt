@@ -12,6 +12,7 @@ import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.model.bean.LyricItem
+import top.cyixlq.cymusic.playback.PlaybackState
 import top.cyixlq.cymusic.utils.LrcParser
 import top.cyixlq.cymusic.utils.PlaybackRepository
 import top.cyixlq.cymusic.utils.getString
@@ -66,7 +67,7 @@ class DesktopLyricCoordinator(private val context: Context) {
      * 用户反馈过「没有歌词却一直显示示例文案」。空串的 TextView 高度很小，
      * 视觉上等于不存在。
      */
-    private fun displayText(state: top.cyixlq.cymusic.utils.PlaybackState): String =
+    private fun displayText(state: PlaybackState): String =
         currentLine(state.position)
 
     /**
