@@ -14,22 +14,8 @@ data class VersionInfo(
     @SerializedName("must") val must: Boolean,
 )
 
-/** 检查更新的结果。 */
-sealed interface UpdateCheckResult {
-    /** 有可用更新（version.json 的 code 大于当前 versionCode）。 */
-    data class UpdateAvailable(
-        val version: String,
-        val desc: String,
-        val url: String,
-        val must: Boolean,
-    ) : UpdateCheckResult
-
-    /** 已是最新版本。 */
-    data object UpToDate : UpdateCheckResult
-
-    /** 请求失败（网络异常 / 响应不符合预期）。 */
-    data object CheckFailed : UpdateCheckResult
-}
+// UpdateCheckResult 已搬到 :shared 的 commonMain（同包名），见
+// shared/src/commonMain/kotlin/top/cyixlq/cymusic/update/UpdateCheckResult.kt
 
 object UpdateChecker {
 
