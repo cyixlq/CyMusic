@@ -514,3 +514,42 @@ git commit -m "feat(desktop): 接入共享 AppNav，桌面端拥有完整 UI"
 2. **Task 2 改 12 个 ViewModel**：每个都要改构造函数 + 调用点，容易漏。
 3. **Task 6 的 `PlaybackRepository` → `PlaybackCoordinator` 替换**：这是全局性替换，涉及已迁入 shared 的 Screen。
 4. **桌面端 Room 内存实现**：功能不完整（重启丢数据），但阶段 7 会补上。
+
+---
+
+## 执行记录（2026-12-03）
+
+计划里的「零阻碍 Screen」清单是按 `android.*` import 判断的，实测不够——真正的阻碍
+出现在共享组件层。执行中修正如下：
+
+### 已完成的缝隙
+
+| 缝隙 | 原因 | 落点 |
+|---|---|---|
+| `PlayerScaffoldHost` | `io.github.kyant0:backdrop` 只发布 AAR，无 KMP 变体 | `ui/widget/PlayerScaffold.kt` |
+| `MiniPlayerScaffoldHost` | 首页/搜索页自建 Scaffold，backdrop 必须由外壳持有 | `ui/widget/MiniPlayerScaffold.kt` |
+| `PlaybackUi` | 编排层要等服务连上才存在，状态流在连接前就要可读 | `ui/PlaybackUi.kt` |
+| `Toaster` / `AppCapabilities` / `DownloadEnqueuer` | Toast、渠道开关、下载调度都是平台实现 | `ui/AppUiServices.kt` |
+| `SongActionHost` | 下载/换源/加入歌单三个功能页迁移在后 | `ui/SongActionHost.kt` |
+| `UiServices` 重载 | ViewModel 读不到 CompositionLocal，但需要提示与播放 | `ui/AppViewModel.kt` |
+
+### 已迁到 shared 的界面（15 个 Screen）
+
+首页、搜索、歌单列表/详情、榜单列表/详情、我的、自建歌单详情、加入歌单、歌曲筛选、
+关于、批量多选、批量换源、评论、换源、桌面歌词设置（待）。
+
+### 仍留 app 的（需要平台服务缝隙）
+
+- `PlayerScreen`：Activity/沉浸模式、Configuration、Bitmap 调色板
+- `SettingsScreen` / `SettingsViewModel`：Context 缓存清理
+- `DownloadQualitySheet` / `DownloadTaskList`：DownloadScheduler
+- `LocalMusicScreen` / `LocalMusicViewModel`：运行时权限、LocalMusicRepository、DownloadFileRemover
+- `DesktopLyricSettingsScreen`：AppContainer.desktopLyric、跳转悬浮窗权限
+
+下一步：抽一层 `PlatformServices`（沉浸模式、调色板、权限请求、缓存清理、
+下载调度、本地音乐库），再迁这 6 个文件。
+
+### 验证方式
+
+每个批次都跑：`423 / 197 / 20` 单测 + `verifyRoborazziProDebug` 截图基线。
+映射表用脚本做「共享代码字符串字面量 ∩ R 资源名」的机械 diff，不再靠人工点数。
