@@ -7,7 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.net.Uri
-import androidx.annotation.Keep
 import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -19,7 +18,6 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
-import com.google.gson.annotations.SerializedName
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -33,6 +31,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import top.cyixlq.cymusic.MusicPlayerService
 import top.cyixlq.cymusic.playback.Media3PlayerEngine
+import top.cyixlq.cymusic.playback.PersistedSong
+import top.cyixlq.cymusic.playback.PlaybackSnapshot
 import top.cyixlq.cymusic.playback.PlayerEngine
 import top.cyixlq.cymusic.playback.PlayerEngineHolder
 import top.cyixlq.cymusic.cache.MediaCache
@@ -423,7 +423,7 @@ object PlaybackRepository {
             songs = songs,
             currentIndex = if (mediaItemCount == 0) 0 else currentIndex.coerceIn(0, mediaItemCount - 1),
             position = if (mediaItemCount == 0) 0L else player.currentPosition.coerceAtLeast(0L),
-            repeatMode = player.repeatMode,
+            mode = player.repeatMode,
             shuffleEnabled = player.shuffleModeEnabled
         )
         lastSnapshotSavedAt = SystemClock.elapsedRealtime()
@@ -470,7 +470,7 @@ object PlaybackRepository {
             return
         }
 
-        player.repeatMode = snapshot.repeatMode.takeIf {
+        player.repeatMode = snapshot.mode.takeIf {
             it == Player.REPEAT_MODE_OFF || it == Player.REPEAT_MODE_ONE || it == Player.REPEAT_MODE_ALL
         } ?: Player.REPEAT_MODE_OFF
         player.shuffleModeEnabled = snapshot.shuffleEnabled
@@ -909,42 +909,6 @@ internal fun shouldSkipAfterFailure(
  */
 internal fun needsPrepareAfterSeek(playbackState: Int): Boolean =
     playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED
-
-@Keep
-private data class PlaybackSnapshot(
-    @SerializedName(value = "songs", alternate = ["a"])
-    val songs: List<PersistedSong> = emptyList(),
-    @SerializedName(value = "currentIndex", alternate = ["b"])
-    val currentIndex: Int = 0,
-    @SerializedName(value = "position", alternate = ["c"])
-    val position: Long = 0L,
-    @SerializedName(value = "repeatMode", alternate = ["d"])
-    val repeatMode: Int = Player.REPEAT_MODE_OFF,
-    @SerializedName(value = "shuffleEnabled", alternate = ["e"])
-    val shuffleEnabled: Boolean = false
-)
-
-@Keep
-private data class PersistedSong(
-    @SerializedName(value = "platform")
-    val platform: String = "",
-    @SerializedName(value = "id")
-    val id: String = "",
-    @SerializedName(value = "quality")
-    val quality: String = "",
-    @SerializedName(value = "name")
-    val name: String = "",
-    @SerializedName(value = "artist")
-    val artist: String = "",
-    @SerializedName(value = "cover")
-    val cover: String = "",
-    @SerializedName(value = "availableQualities")
-    val availableQualities: List<String> = emptyList(),
-    @SerializedName(value = "extra")
-    val extra: Map<String, String> = emptyMap(),
-    @SerializedName(value = "localUri")
-    val localUri: String = "",
-)
 
 /** Media3 的 `Player.STATE_*` 常量 → 跨平台的状态枚举。 */
 private fun Int.toPlaybackStatus(): PlayerEngine.PlaybackStatus = when (this) {
