@@ -26,4 +26,13 @@ internal class SharedPreferencesStringStore(
     override fun putString(key: String, value: String) {
         prefs.edit().putString(key, value).apply()
     }
+
+    /**
+     * 用 `commit()` 而不是 `apply()`：`apply()` 只是把写排进主线程队列，
+     * 在 `MusicPlayerService.onDestroy()` / 进程被系统回收这类时机，排队的写会丢。
+     * 只有播放快照这种「必须落盘」的键走这里，常规偏好仍然用异步的 `apply()`。
+     */
+    override fun putStringSync(key: String, value: String) {
+        prefs.edit().putString(key, value).commit()
+    }
 }

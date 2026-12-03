@@ -14,8 +14,8 @@ import top.cyixlq.cymusic.utils.GsonUtil
  * 于是「业务字段怎么塞、怎么取」这条契约落在编排层，必须是**一对严格对称的纯函数**：
  * 少写一个 key，队列里的歌在反解后就丢字段（最典型的是 `extra` 丢了 → 换源/重试拿到空参数）。
  *
- * key 的字符串字面量与 Android 侧 `PlaybackRepository` 完全一致（Task 4 会把那边合并过来），
- * 改这里而不改那边会让同一条 `MediaItem` 两端解析结果不同。
+ * 这是**唯一**一份 extras 编解码：Android 侧原来的私有实现在阶段 5 Task 4 已删除，
+ * 现在两端（以及快照恢复）都走这里。改 key 会让已存在的 `MediaItem` 与快照解析不出歌曲。
  *
  * 刻意不编码的字段：`album` 与 `duration` 不在 extras schema 里，反解后固定为
  * `null` / `0`。它们只影响展示（队列条目不显示专辑与时长），不影响播放与快照恢复。
@@ -30,8 +30,14 @@ private const val EXTRA_AVAILABLE_QUALITIES = "top.cyixlq.cymusic.extra.AVAILABL
 private const val EXTRA_PLATFORM_EXTRA = "top.cyixlq.cymusic.extra.PLATFORM_EXTRA"
 private const val EXTRA_LOCAL_URI = "top.cyixlq.cymusic.extra.LOCAL_URI"
 
-/** `Song` → 引擎条目的 extras。与 [toPlayListItemInfo] 严格对称。 */
-internal fun Song.toExtras(quality: Quality): Map<String, String> = buildMap {
+/**
+ * `Song` → 引擎条目的 extras。与 [toPlayListItemInfo] 严格对称。
+ *
+ * 公开而不是 `internal`：Android 侧要反解 `MediaItem`（失败降级时读当前曲目的音质），
+ * 跨模块读 `internal` 是不行的。两条解码路径共用这一份，才能保证同一条 `MediaItem`
+ * 在两端解析结果一致。
+ */
+fun Song.toExtras(quality: Quality): Map<String, String> = buildMap {
     put(EXTRA_PLATFORM, platform.id)
     put(EXTRA_SONG_ID, id)
     put(EXTRA_QUALITY, quality.id)
@@ -53,7 +59,7 @@ internal fun Song.toExtras(quality: Quality): Map<String, String> = buildMap {
  *
  * @param mediaId 引擎条目的 `key`，原样作为 [PlayListItemInfo.key]（UI 列表的唯一键）。
  */
-internal fun Map<String, String>.toPlayListItemInfo(mediaId: String): PlayListItemInfo? {
+fun Map<String, String>.toPlayListItemInfo(mediaId: String): PlayListItemInfo? {
     val platformId = this[EXTRA_PLATFORM] ?: return null
     val platform = Platform.entries.firstOrNull { it.id == platformId } ?: return null
     val songId = this[EXTRA_SONG_ID] ?: return null

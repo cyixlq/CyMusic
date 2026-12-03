@@ -9,6 +9,20 @@ import java.lang.reflect.Type
 interface StringStore {
     fun getString(key: String): String?
     fun putString(key: String, value: String)
+
+    /**
+     * 同步落盘：方法返回后值必须已经在磁盘上（或至少已提交给系统）。
+     *
+     * 只有「进程即将消失」的写入点需要它——典型是播放快照：
+     * Android 的 `SharedPreferences.apply()` 是异步的，`onDestroy` 之后的那次写
+     * 很可能随进程一起丢掉，于是用户重启后回到上一首而不是关掉应用前那一首。
+     *
+     * 默认实现等同 [putString]：桌面端的 `Properties` 写文件本来就是同步的。
+     * Android 实现覆盖为 `commit()`。
+     */
+    fun putStringSync(key: String, value: String) {
+        putString(key, value)
+    }
 }
 
 class ListCache(

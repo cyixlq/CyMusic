@@ -1,6 +1,7 @@
 package top.cyixlq.cymusic.playback
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -144,35 +145,20 @@ class PlaybackCoordinator(
      */
     private val engineListener = object : PlayerEngine.Listener {
         override fun onSnapshot(snapshot: PlayerEngine.Snapshot) {
-            _state.update {
-                it.copy(
-                    isPlaying = snapshot.isPlaying,
-                    position = snapshot.positionMs,
-                    duration = snapshot.durationMs,
-                    playbackState = snapshot.playbackState,
-                )
-            }
-            // 进度回调是这里最高频的来源（一次播放中每秒数十次），所以必须走 [persistSnapshot]
-            // 内部的防抖；暂停/恢复是播放意图的转折点，原实现会在暂停瞬间立即落盘。
-            val wasPlaying = lastIsPlaying
-            lastIsPlaying = snapshot.isPlaying
-            if (wasPlaying != null && wasPlaying != snapshot.isPlaying) {
-                persistSnapshot(commitImmediately = !snapshot.isPlaying)
-            } else {
-                persistSnapshot()
-            }
+            applySnapshot(snapshot)
         }
-
         override fun onTrackChanged(index: Int) {
             // 换歌先清空/重对齐歌词：当前曲目往往还没有歌词（异步加载），
             // 此时必须清空而不是留着上一首的——继续显示会与音频对不上。
             //
-            // 这里**不**发起 `ensureLyricLoaded`：引擎回调可能在任何切歌路径上触发
-            // （包括一首放完自动前进），在里面发起网络请求会把播放回调拖住；
-            // 切歌后的歌词预取由平台入口在播放回调里显式调用（Android 原本就在
-            // `playerListener.onEvents` 里做，Task 4 保留这条路径）。
+            // 这里**不**直接发起 `ensureLyricLoaded`：引擎回调可能在任何切歌路径上触发
+            // （包括一首放完自动前进），编排层不该假定平台愿意在回调里做额外工作。
+            // 平台需要的后续动作（Android 的歌词预取 + 缓存保护）通过
+            // [addTrackChangeObserver] 注册，在这里以**非阻塞**方式回调——
+            // 观察者内部只做「缓存查表 + 启动协程」，不会拖住引擎回调。
             refreshCurrentLrc()
             syncQueueState()
+            notifyTrackChanged()
             // 切歌是关键节点：用户此时关掉应用，重启后该恢复的就是这一首。原实现在
             // `EVENT_MEDIA_ITEM_TRANSITION` 上立即落盘，不等防抖。
             persistSnapshot(commitImmediately = true)
@@ -184,6 +170,95 @@ class PlaybackCoordinator(
             // 与切歌同理，这类变化也不能等防抖。
             persistSnapshot(refreshSongs = true, commitImmediately = true)
         }
+
+        override fun onError(message: String, errorCode: Int) {
+            // 只记文案，不改播放状态：出错后降级/跳下一首是平台入口的决策
+            // （要读 Media3 的错误码与异常链），编排层不替它做主。
+            _state.update { it.copy(errorMessage = message) }
+        }
+    }
+
+    /** 切歌观察者；见 [addTrackChangeObserver]。 */
+    private val trackChangeObservers = CopyOnWriteArrayList<(PlayListItemInfo?) -> Unit>()
+
+    /**
+     * 注册「切歌时」的回调，供平台入口做引擎回调里允许的轻量工作。
+     *
+     * Android 用它保留两条**不能丢**的端到端行为：
+     * - `ensureLyricLoaded(current.song)`：切歌后自动出歌词（单测覆盖不到这条路径）；
+     * - `MediaCache.protectCurrentSong(current.cacheKey)`：缓存淘汰时跳过当前播放的歌曲。
+     *
+     * 为什么是观察者而不是直接写进 [engineListener]：`PlayerEngine.setListener` 是单一槽位，
+     * 已被本类占用；平台入口无法再挂自己的 listener。观察者在编排层的回调里同步触发，
+     * 但实现必须是**非阻塞**的——回调发生在引擎线程上，里面做网络请求会拖住播放。
+     *
+     * 与引擎 listener 不同，这里允许多个观察者：将来桌面也能挂自己的切歌动作。
+     */
+    fun addTrackChangeObserver(observer: (PlayListItemInfo?) -> Unit) {
+        trackChangeObservers += observer
+    }
+
+    /** 把当前曲目广播给观察者。反解不出业务条目时传 null（与原实现的 `currentItem?.song` 一致）。 */
+    private fun notifyTrackChanged() {
+        val current = engine.currentItem()?.toPlayListItemInfo()
+        trackChangeObservers.forEach { observer ->
+            // 单个观察者抛异常不能连累其它观察者，更不能让引擎回调炸掉。
+            runCatching { observer(current) }
+        }
+    }
+
+    /**
+     * 把一份引擎快照并进 [state]，并按「播放/暂停转折点」决定写盘时机。
+     *
+     * 两条来源共用它：引擎主动回调（[engineListener.onSnapshot]）与平台入口的进度心跳
+     * （[refreshProgress]）。两条都走同一个入口，否则位置更新与暂停落盘会各写一份逻辑。
+     */
+    private fun applySnapshot(snapshot: PlayerEngine.Snapshot) {
+        _state.update {
+            it.copy(
+                isPlaying = snapshot.isPlaying,
+                position = snapshot.positionMs,
+                duration = snapshot.durationMs,
+                playbackState = snapshot.playbackState,
+            )
+        }
+        // 进度回调是这里最高频的来源（一次播放中每秒数十次），所以必须走 [persistSnapshot]
+        // 内部的防抖；暂停/恢复是播放意图的转折点，原实现会在暂停瞬间立即落盘。
+        val wasPlaying = lastIsPlaying
+        lastIsPlaying = snapshot.isPlaying
+        if (wasPlaying != null && wasPlaying != snapshot.isPlaying) {
+            persistSnapshot(commitImmediately = !snapshot.isPlaying)
+        } else {
+            persistSnapshot()
+        }
+    }
+
+    /**
+     * 读一次引擎当前快照并并进状态。由平台入口的进度心跳调用。
+     *
+     * 为什么需要它：Media3 的 `onEvents` 只在**事件**发生时回调（切歌、状态切换、
+     * 拖进度），不会每 500ms 报一次位置。没有这条心跳，播放页的进度条会在两次事件
+     * 之间冻住。桌面端由 VLCJ 的定时器主动回调，不需要外部驱动。
+     */
+    fun refreshProgress() {
+        applySnapshot(engine.snapshot())
+    }
+
+    /**
+     * 从当前引擎状态全量重建 [state] / [queueState]。
+     *
+     * 用于「引擎里已经有内容、但本类还没见过」的时刻——最典型的是重连到一个仍在播放的
+     * 后台服务：那时队列、当前曲目、播放模式都已在引擎里，却不会有任何事件把它们报过来
+     * （事件只在**变化**时产生）。原实现在连接成功回调里同样是主动 `syncState` 一次。
+     *
+     * 与 [refreshProgress] 的区别：这里连队列与模式一起重算，代价更高，只在连接/恢复后调。
+     */
+    fun syncFromEngine() {
+        // 播放模式只有引擎知道（用户可能在通知栏改过）；读不到就保留自己的值。
+        engine.mode()?.let { mode -> _state.update { it.copy(playMode = playModeOrderOf(mode)) } }
+        applySnapshot(engine.snapshot())
+        syncQueueState()
+        refreshCurrentLrc()
     }
 
     init {
@@ -371,6 +446,39 @@ class PlaybackCoordinator(
         syncQueueState()
         // 只换了当前下标，队列结构未变——不必重建歌曲列表，但这个下标要立刻落盘。
         persistSnapshot(commitImmediately = true)
+    }
+
+    /**
+     * 播放失败降级：把**当前**条目换成同一首歌的 [quality] 档，并从 0 重新起播。
+     *
+     * 与 [switchSource] 的区别在语义而不是实现：换的是音质不是音源，位置也不保留——
+     * 原音质已经放不出声，接着上一档的位置续播没有意义。
+     * 「该降到哪一档」「是否值得降」由调用方（平台入口）判断：那是 Media3 错误码
+     * 与平台音质声明的事，编排层不参与。
+     *
+     * @return true 表示已发起重试；队列为空或下标无效时返回 false。
+     */
+    fun retryCurrentAtLowerQuality(quality: Quality): Boolean {
+        val index = engine.currentIndex()
+        if (index !in 0 until engine.itemCount()) return false
+        // 从当前条目反解歌曲：换的是同一首歌，不能靠外部再传一份 Song 进来对不上。
+        val current = engine.currentItem()?.toPlayListItemInfo() ?: return false
+        CLog.i(TAG, "retry ${current.songKey} at ${quality.id}")
+        engine.replaceItem(index, buildItem(current.song, quality))
+        // 失败后播放器通常停在 IDLE，引擎的 play() 会自己补 prepare。
+        engine.play()
+        persistSnapshot(refreshSongs = true, commitImmediately = true)
+        return true
+    }
+
+    /**
+     * 记录一条播放错误信息供 UI 展示。
+     *
+     * 只改 [PlaybackState.errorMessage]，不碰播放状态：错误文案本身就带着「已跳下一首 /
+     * 已暂停」的含义，编排层不该替调用方决定后续动作。
+     */
+    fun reportError(message: String) {
+        _state.update { it.copy(errorMessage = message) }
     }
 
     /**

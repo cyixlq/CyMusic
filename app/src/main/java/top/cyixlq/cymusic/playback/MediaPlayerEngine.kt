@@ -8,6 +8,24 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import top.cyixlq.cymusic.model.bean.PlayListItemInfo
+
+/**
+ * `MediaItem` → 业务条目。
+ *
+ * 与 `Media3PlayerEngine` 内部的 `toEngineItem()` 取的是同一份 extras，但走 shared 的
+ * 对称解码（[toPlayListItemInfo]）：失败降级要拿到「这首歌的哪一档音质」，
+ * 而引擎条目的 `extras` 是裸 map，业务字段的语义在 shared 那一对函数里。
+ *
+ * 缺平台/ID 时返回 null（与原实现一致），调用方据此跳过这条曲目。
+ */
+internal fun MediaItem.toPlaylistItemInfo(): PlayListItemInfo? {
+    val extras = mediaMetadata.extras ?: return null
+    val map = buildMap {
+        extras.keySet().forEach { key -> extras.getString(key)?.let { put(key, it) } }
+    }
+    return map.toPlayListItemInfo(mediaId)
+}
 
 /**
  * 把 Media3 的 [MediaController] 适配成跨平台的 [PlayerEngine]。
@@ -145,6 +163,14 @@ class Media3PlayerEngine(
                 controller.shuffleModeEnabled = true
             }
         }
+    }
+
+    /** 重连到已在播放的服务时，编排层要靠它对齐播放模式（见 [PlayerEngine.mode]）。 */
+    override fun mode(): PlayerEngine.Mode = when {
+        controller.shuffleModeEnabled -> PlayerEngine.Mode.SHUFFLE
+        controller.repeatMode == Player.REPEAT_MODE_ONE -> PlayerEngine.Mode.REPEAT_ONE
+        controller.repeatMode == Player.REPEAT_MODE_ALL -> PlayerEngine.Mode.REPEAT_ALL
+        else -> PlayerEngine.Mode.SEQUENTIAL
     }
 
     override fun snapshot(): PlayerEngine.Snapshot = controller.toSnapshot()

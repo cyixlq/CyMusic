@@ -74,7 +74,9 @@ class PlaybackSnapshotStore(
     }
 
     fun write(snapshot: PlaybackSnapshot) {
-        store.putString(key, GsonUtil.toJson(snapshot))
+        // 同步写：调用点都是「进程可能马上消失」的时刻（服务销毁、切歌、暂停），
+        // 异步写在这些时刻会被进程退出吃掉，用户重启后回到上一首。
+        store.putStringSync(key, GsonUtil.toJson(snapshot))
     }
 
     companion object {

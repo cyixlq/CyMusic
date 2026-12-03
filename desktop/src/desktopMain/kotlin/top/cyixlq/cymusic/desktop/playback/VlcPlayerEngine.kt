@@ -251,6 +251,9 @@ class VlcPlayerEngine(
         }
     }
 
+    /** 模式由本类持有（VLC 没有对应概念），读回来的就是最后一次 [setMode] 的值。 */
+    override fun mode(): PlayerEngine.Mode = synchronized(this) { mode }
+
     override fun snapshot(): PlayerEngine.Snapshot = lastSnapshot
 
     override fun itemCount(): Int = synchronized(this) { items.size }

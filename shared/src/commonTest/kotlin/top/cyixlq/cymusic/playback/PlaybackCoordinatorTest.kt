@@ -121,6 +121,16 @@ private class CoordinatorFakeEngine : PlayerEngine {
         modesApplied += mode
     }
 
+    /** 置 true 后模拟「引擎读不出模式」（接口默认行为）。 */
+    var modeReadable = true
+
+    override fun mode(): PlayerEngine.Mode? = if (modeReadable) mode else null
+
+    /** 模拟引擎失去模式上报能力；见 [syncFromEngineKeepsKnownPlayModeWhenEngineCannotReport]。 */
+    fun hideMode() {
+        modeReadable = false
+    }
+
     override fun snapshot() = PlayerEngine.Snapshot(
         isPlaying = playing,
         positionMs = positionMs,
@@ -157,6 +167,24 @@ private class CoordinatorFakeEngine : PlayerEngine {
         listener?.onTrackChanged(index)
     }
 }
+
+/**
+ * 带完整业务 extras 的条目：编排层要从 extras 反解 `Song` 才能把它报给观察者
+ * 或换音质重试。裸 key 的条目能过大部分队列测试，但过不了「反解」这条路径。
+ */
+private fun decodableItem(
+    key: String,
+    songId: String,
+    quality: Quality = Quality.K320,
+) = PlayerEngine.Item(
+    key = key,
+    uri = "http://x/$songId",
+    title = "歌$songId",
+    artist = "歌手",
+    album = null,
+    cover = null,
+    extras = coordinatorSong(id = songId).toExtras(quality),
+)
 
 private fun coordinatorItem(key: String) = PlayerEngine.Item(
     key = key,
@@ -1140,6 +1168,168 @@ class PlaybackCoordinatorTest {
 
         assertEquals(afterPlay + 1, counter.writes)
         assertEquals(30_000L, PlaybackSnapshotStore(counter).read()?.position, "销毁前必须把最新进度写下去")
+    }
+
+    // ---- 平台入口的切口（Task 4） ----
+
+    /**
+     * C2：切歌观察者在引擎换曲时收到当前曲目。
+     *
+     * Android 靠它保留「切歌自动加载歌词」与「缓存保护当前歌曲」两条端到端行为。
+     * `PlayerEngine.setListener` 是单槽位、已被编排层占用，所以平台入口只能走这条缝；
+     * 这条测试就是那条缝的契约——没有它，Android 切歌不再出歌词，而所有单测仍然绿。
+     */
+    @Test
+    fun trackChangeObserverReceivesCurrentItem() = runTest {
+        val engine = CoordinatorFakeEngine().apply {
+            setQueue(
+                listOf(decodableItem("kw:1:320k", "1"), decodableItem("kw:2:320k", "2")),
+                0,
+            )
+        }
+        val coordinator = coordinator(engine, scope = this)
+        val seen = mutableListOf<String?>()
+        coordinator.addTrackChangeObserver { seen += it?.songKey }
+
+        engine.skipAndNotify(1)
+
+        assertEquals(listOf<String?>("kw:2"), seen, "观察者要拿到换过去的那首，不是原来的")
+    }
+
+    /**
+     * 观察者抛异常不能连累引擎回调，也不能影响其它观察者。
+     *
+     * 回调发生在引擎线程上，抛出去会把 Media3 的 `onEvents` 打断，
+     * 后面的状态同步与落盘全部丢掉。
+     */
+    @Test
+    fun failingTrackChangeObserverDoesNotBreakOthers() = runTest {
+        val engine = CoordinatorFakeEngine().apply {
+            setQueue(listOf(coordinatorItem("kw:1:320k"), coordinatorItem("kw:2:320k")), 0)
+        }
+        val coordinator = coordinator(engine, scope = this)
+        var secondCalled = false
+        coordinator.addTrackChangeObserver { error("boom") }
+        coordinator.addTrackChangeObserver { secondCalled = true }
+
+        engine.skipAndNotify(1)
+
+        assertTrue(secondCalled, "一个观察者炸了，后面的仍要执行")
+    }
+
+    /**
+     * 降级重试：把**当前**条目换成更低音质，从 0 重新起播。
+     *
+     * 位置不保留是刻意的：原音质已经放不出声，续播上一档的位置没有意义。
+     */
+    @Test
+    fun retryCurrentAtLowerQualityReplacesCurrentItemAndPlays() = runTest {
+        val engine = CoordinatorFakeEngine().apply {
+            setQueue(
+                listOf(decodableItem("kw:1:flac", "1", Quality.FLAC), decodableItem("kw:2:flac", "2", Quality.FLAC)),
+                0,
+            )
+        }
+        val coordinator = coordinator(engine, scope = this)
+
+        val retried = coordinator.retryCurrentAtLowerQuality(Quality.K320)
+
+        assertTrue(retried)
+        assertEquals("kw:1:320k", engine.itemAt(0)?.key, "只换当前那一条")
+        assertEquals("kw:2:flac", engine.itemAt(1)?.key, "别的条目不动")
+        assertEquals(listOf("play"), engine.calls.takeLast(1), "降级后必须自己起播")
+    }
+
+    @Test
+    fun retryCurrentAtLowerQualityIsFalseWithoutCurrentItem() = runTest {
+        val engine = CoordinatorFakeEngine()
+        val coordinator = coordinator(engine, scope = this)
+
+        assertFalse(coordinator.retryCurrentAtLowerQuality(Quality.K320))
+    }
+
+    /** 错误文案只进状态，不改播放：降级/跳歌由平台入口决定。 */
+    @Test
+    fun reportErrorOnlyUpdatesMessage() = runTest {
+        val engine = CoordinatorFakeEngine().apply {
+            setQueue(listOf(coordinatorItem("kw:1:320k")), 0)
+        }
+        val coordinator = coordinator(engine, scope = this)
+        coordinator.playSong(coordinatorSong())
+        val playingBefore = engine.playWhenReady()
+
+        coordinator.reportError("播放失败")
+
+        assertEquals("播放失败", coordinator.state.value.errorMessage)
+        assertEquals(playingBefore, engine.playWhenReady(), "不能替调用方暂停")
+    }
+
+    /**
+     * `refreshProgress` 把引擎的当前快照并进状态。
+     *
+     * Android 的进度心跳走它：Media3 的 `onEvents` 只在事件发生时回调，
+     * 不会每 500ms 报一次位置，没有这条路径进度条会在两次事件之间冻住。
+     */
+    @Test
+    fun refreshProgressPicksUpEnginePosition() = runTest {
+        val engine = CoordinatorFakeEngine().apply {
+            setQueue(listOf(coordinatorItem("kw:1:320k")), 0)
+            setPosition(42_000L)
+        }
+        val coordinator = coordinator(engine, scope = this)
+
+        coordinator.refreshProgress()
+
+        assertEquals(42_000L, coordinator.state.value.position)
+        assertTrue(coordinator.state.value.isPlaying)
+    }
+
+    /**
+     * 重连到一个「引擎里已有内容」的服务：`syncFromEngine` 必须把队列、当前曲目、
+     * 播放模式全部补齐。
+     *
+     * 这条路径只在重连时出现——引擎不会主动把「已经存在的东西」报给新挂上来的监听者
+     * （事件只在**变化**时产生）。没有它，用户杀掉 UI 再打开会看到空播放页，而歌还在放。
+     */
+    @Test
+    fun syncFromEngineRebuildsStateOnReconnect() = runTest {
+        val engine = CoordinatorFakeEngine().apply {
+            setQueue(
+                listOf(decodableItem("kw:1:320k", "1"), decodableItem("kw:2:320k", "2")),
+                startIndex = 1,
+            )
+            setMode(PlayerEngine.Mode.REPEAT_ONE)
+            setPosition(30_000L)
+        }
+        val coordinator = coordinator(engine, scope = this)
+
+        coordinator.syncFromEngine()
+
+        assertEquals("2", coordinator.state.value.currentPlayInfo?.song?.id, "重连后当前曲目要对上")
+        assertEquals(2, coordinator.state.value.playlist.size)
+        assertEquals(2, coordinator.queueState.value.playlist.size)
+        assertEquals(30_000L, coordinator.state.value.position)
+        assertEquals(PlayMode.REPEAT_ONE_ORDER, coordinator.state.value.playMode, "模式也要对齐，否则点一下从错误的起点推进")
+    }
+
+    /**
+     * 引擎报不出模式时（默认实现返回 null）保留编排层自己记的值，不猜。
+     */
+    @Test
+    fun syncFromEngineKeepsKnownPlayModeWhenEngineCannotReport() = runTest {
+        val engine = CoordinatorFakeEngine().apply {
+            setQueue(listOf(decodableItem("kw:1:320k", "1")), 0)
+            setMode(PlayerEngine.Mode.REPEAT_ALL)
+        }
+        val coordinator = coordinator(engine, scope = this)
+        coordinator.togglePlaybackMode()
+        val remembered = coordinator.state.value.playMode
+
+        // 假引擎在这里开始报不出模式。
+        engine.hideMode()
+        coordinator.syncFromEngine()
+
+        assertEquals(remembered, coordinator.state.value.playMode, "引擎不知道就别改，否则会在错误的起点上推进")
     }
 
     private fun persistedSong(id: String) = PersistedSong(
