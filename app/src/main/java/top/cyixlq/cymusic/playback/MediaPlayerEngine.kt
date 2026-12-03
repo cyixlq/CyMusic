@@ -165,8 +165,13 @@ class Media3PlayerEngine(
         }
     }
 
-    /** 重连到已在播放的服务时，编排层要靠它对齐播放模式（见 [PlayerEngine.mode]）。 */
-    override fun mode(): PlayerEngine.Mode = when {
+    /**
+     * Media3 的 `repeatMode` + `shuffleModeEnabled` → 跨平台模式。
+     *
+     * 每次快照都重算，不缓存：系统媒体控件 / Android Auto / AVRCP 改的是 controller 上的
+     * 这两个属性，本类收不到 `setMode` 调用，只能靠每次读取反映出来。
+     */
+    private fun currentMode(): PlayerEngine.Mode = when {
         controller.shuffleModeEnabled -> PlayerEngine.Mode.SHUFFLE
         controller.repeatMode == Player.REPEAT_MODE_ONE -> PlayerEngine.Mode.REPEAT_ONE
         controller.repeatMode == Player.REPEAT_MODE_ALL -> PlayerEngine.Mode.REPEAT_ALL
@@ -213,6 +218,9 @@ class Media3PlayerEngine(
             },
             positionMs = position.coerceAtLeast(0L),
             durationMs = duration,
+            // 每次快照都带上模式：系统媒体控件 / Android Auto 改 repeatMode 时
+            // 只有 onEvents 会来，不随快照上报就会被漏掉。
+            mode = currentMode(),
         )
     }
 

@@ -21,6 +21,15 @@ interface PlayerEngine {
         val playbackState: PlaybackStatus = PlaybackStatus.IDLE,
         val positionMs: Long = 0L,
         val durationMs: Long = 0L,
+        /**
+         * 当前播放模式；引擎不知道时返回 null（默认）。
+         *
+         * 必须随每次快照一起上报，而不是只在连接时读一次：模式也会**不经过编排层**而变
+         * （Android 13+ 系统媒体控件、Android Auto、AVRCP），那些变化只体现为一次
+         * `onEvents`。不跟着走的话播放页图标会停在旧值，用户点循环也会从错误起点推进，
+         * 落盘时还会把旧模式写回去。
+         */
+        val mode: Mode? = null,
     )
 
     /** 播放状态。替代 Media3 的 `Player.STATE_*` 常量。 */
@@ -115,17 +124,6 @@ interface PlayerEngine {
 
     /** 设置播放模式。 */
     fun setMode(mode: Mode)
-
-    /**
-     * 读当前播放模式；实现不支持读取时返回 null。
-     *
-     * 存在的理由：模式也可能**不经过编排层**而变（系统通知栏、桌面端自己的控件），
-     * 而 [setMode] 只能写不能读。没有这条读取路径时，重连到一个已经在放的服务后，
-     * 编排层以为是顺序播放，用户点一下「循环」会从错误的起点推进。
-     *
-     * 默认返回 null（「不知道」），编排层据此保留自己记忆中的值，不做猜测。
-     */
-    fun mode(): Mode? = null
 
     /** 当前快照。用于状态同步的兜底读取。 */
     fun snapshot(): Snapshot

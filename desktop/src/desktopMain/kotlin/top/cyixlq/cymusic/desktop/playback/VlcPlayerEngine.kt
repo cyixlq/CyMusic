@@ -251,9 +251,6 @@ class VlcPlayerEngine(
         }
     }
 
-    /** 模式由本类持有（VLC 没有对应概念），读回来的就是最后一次 [setMode] 的值。 */
-    override fun mode(): PlayerEngine.Mode = synchronized(this) { mode }
-
     override fun snapshot(): PlayerEngine.Snapshot = lastSnapshot
 
     override fun itemCount(): Int = synchronized(this) { items.size }
@@ -383,6 +380,9 @@ class VlcPlayerEngine(
             playbackState = status,
             positionMs = runCatching { p.status().time() }.getOrDefault(0L).coerceAtLeast(0L),
             durationMs = runCatching { p.status().length() }.getOrDefault(0L).coerceAtLeast(0L),
+            // VLC 自己没有「模式」概念，值是本类持有的；照样随快照上报，
+            // 保证编排层的 playMode 与引擎实际行为始终一致（单曲循环靠它）。
+            mode = synchronized(this) { mode },
         )
         lastSnapshot = snap
         post { listener?.onSnapshot(snap) }

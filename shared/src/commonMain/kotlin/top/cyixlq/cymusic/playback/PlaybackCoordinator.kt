@@ -220,6 +220,10 @@ class PlaybackCoordinator(
                 position = snapshot.positionMs,
                 duration = snapshot.durationMs,
                 playbackState = snapshot.playbackState,
+                // 模式跟着每次快照走：系统媒体控件 / Android Auto / AVRCP 改 repeatMode
+                // 与 shuffle 时只有 `onEvents` 会来，不同步就会一直停在旧值。
+                // 引擎报 null（不知道）时保留自己记忆的值，不猜。
+                playMode = snapshot.mode?.let(::playModeOrderOf) ?: it.playMode,
             )
         }
         // 进度回调是这里最高频的来源（一次播放中每秒数十次），所以必须走 [persistSnapshot]
@@ -254,8 +258,7 @@ class PlaybackCoordinator(
      * 与 [refreshProgress] 的区别：这里连队列与模式一起重算，代价更高，只在连接/恢复后调。
      */
     fun syncFromEngine() {
-        // 播放模式只有引擎知道（用户可能在通知栏改过）；读不到就保留自己的值。
-        engine.mode()?.let { mode -> _state.update { it.copy(playMode = playModeOrderOf(mode)) } }
+        // applySnapshot 已经把快照里的 mode 一并写进 state（引擎报 null 时保留旧值）。
         applySnapshot(engine.snapshot())
         syncQueueState()
         refreshCurrentLrc()

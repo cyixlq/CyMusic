@@ -121,10 +121,8 @@ private class CoordinatorFakeEngine : PlayerEngine {
         modesApplied += mode
     }
 
-    /** 置 true 后模拟「引擎读不出模式」（接口默认行为）。 */
+    /** 置 false 后模拟「引擎报不出模式」（`Snapshot.mode == null`）。 */
     var modeReadable = true
-
-    override fun mode(): PlayerEngine.Mode? = if (modeReadable) mode else null
 
     /** 模拟引擎失去模式上报能力；见 [syncFromEngineKeepsKnownPlayModeWhenEngineCannotReport]。 */
     fun hideMode() {
@@ -135,6 +133,8 @@ private class CoordinatorFakeEngine : PlayerEngine {
         isPlaying = playing,
         positionMs = positionMs,
         durationMs = 0L,
+        // 与两端适配器一致：模式随每次快照上报；`modeReadable = false` 时模拟引擎报不出。
+        mode = if (modeReadable) mode else null,
     )
 
     override fun itemCount(): Int = items.size
@@ -159,6 +159,17 @@ private class CoordinatorFakeEngine : PlayerEngine {
     fun setPosition(ms: Long) {
         positionMs = ms
         playing = true
+    }
+
+    /**
+     * 模拟「模式被外部改掉」：直接改字段并触发一次快照回调，不经过 `setMode`。
+     *
+     * 对应 Android 13+ 系统媒体控件 / Android Auto / AVRCP 改 repeatMode 与 shuffle
+     * 的情形——那些路径拿不到编排层的 `setMode` 调用，只会在引擎上体现为一次状态变化。
+     */
+    fun externallyChangeMode(newMode: PlayerEngine.Mode) {
+        mode = newMode
+        listener?.onSnapshot(snapshot())
     }
 
     /** 切到 [index] 并触发 `onTrackChanged`，模拟引擎侧的换曲。 */
@@ -1330,6 +1341,45 @@ class PlaybackCoordinatorTest {
         coordinator.syncFromEngine()
 
         assertEquals(remembered, coordinator.state.value.playMode, "引擎不知道就别改，否则会在错误的起点上推进")
+    }
+
+    /**
+     * I-2：模式被外部改掉后，`state.playMode` 必须跟着变。
+     *
+     * 系统媒体控件 / Android Auto / AVRCP 改 `repeatMode` 与 `shuffle` 时，编排层收不到
+     * `setMode` 调用，只有一次快照回调。不跟的话播放页图标错、用户点循环从错误起点推进、
+     * 落盘时还会把旧模式写回去——而 UI 单测只渲染固定状态，覆盖不到这条。
+     */
+    @Test
+    fun playModeFollowsExternalModeChange() = runTest {
+        val engine = CoordinatorFakeEngine().apply {
+            setQueue(listOf(decodableItem("kw:1:320k", "1")), 0)
+        }
+        val coordinator = coordinator(engine, scope = this)
+        assertEquals(PlayMode.SEQUENTIAL_ORDER, coordinator.state.value.playMode)
+
+        engine.externallyChangeMode(PlayerEngine.Mode.SHUFFLE)
+
+        assertEquals(PlayMode.SHUFFLE_ORDER, coordinator.state.value.playMode, "外部改的模式必须同步进状态")
+    }
+
+    /**
+     * 落盘也要用外部改后的模式：否则重启后用户的随机模式又变回顺序。
+     */
+    @Test
+    fun externalModeChangeIsPersisted() = runTest {
+        val store = MemoryStringStore()
+        val engine = CoordinatorFakeEngine().apply {
+            setQueue(listOf(decodableItem("kw:1:320k", "1")), 0)
+        }
+        val coordinator = coordinator(engine, scope = this, snapshots = PlaybackSnapshotStore(store))
+
+        engine.externallyChangeMode(PlayerEngine.Mode.REPEAT_ONE)
+        coordinator.persistNow()
+
+        val saved = PlaybackSnapshotStore(store).read()
+        assertEquals(PlayMode.REPEAT_ONE_ORDER, saved?.mode, "写盘的模式必须是外部改后的值")
+        assertEquals(false, saved?.shuffleEnabled)
     }
 
     private fun persistedSong(id: String) = PersistedSong(
