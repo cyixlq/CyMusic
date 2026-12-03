@@ -40,6 +40,19 @@ object AndroidStringTable : StringTable {
         "song_cover" -> R.string.song_cover
         "playlist_song_count" -> R.string.playlist_song_count
         "target_this_row" -> R.string.target_this_row
+        "play_all" -> R.string.play_all
+        "add_to_play_list" -> R.string.add_to_play_list
+        "added_to_play_list" -> R.string.added_to_play_list
+        "more_options_for_song" -> R.string.more_options_for_song
+        "play" -> R.string.play
+        "play_next" -> R.string.play_next
+        "add_to_queue" -> R.string.add_to_queue
+        "batch_add_to_playlist" -> R.string.batch_add_to_playlist
+        "download" -> R.string.download
+        "remove_from_playlist" -> R.string.remove_from_playlist
+        "switch_source" -> R.string.switch_source
+        "added_to_next" -> R.string.added_to_next
+        "clear_play_list" -> R.string.clear_play_list
         else -> error("未映射的字符串: $name")
     }
 }
@@ -60,6 +73,9 @@ object AndroidIconTable : IconTable {
             "baseline_clear_24" -> R.drawable.baseline_clear_24
             "ic_thumb_placeholder" -> R.drawable.ic_thumb_placeholder
             "baseline_play_circle_outline_24" -> R.drawable.baseline_play_circle_outline_24
+            "outline_playlist_add_24" -> R.drawable.outline_playlist_add_24
+            "baseline_more_vert_24" -> R.drawable.baseline_more_vert_24
+            "baseline_pause_circle_outline_24" -> R.drawable.baseline_pause_circle_outline_24
             else -> error("未映射的图标: $name")
         }
     )

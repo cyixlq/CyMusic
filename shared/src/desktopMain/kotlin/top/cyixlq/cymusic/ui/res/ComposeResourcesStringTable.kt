@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.painter.Painter
 import cymusic.shared.generated.resources.Res
 import cymusic.shared.generated.resources.back
 import cymusic.shared.generated.resources.baseline_clear_24
+import cymusic.shared.generated.resources.outline_playlist_add_24
+import cymusic.shared.generated.resources.baseline_more_vert_24
+import cymusic.shared.generated.resources.baseline_pause_circle_outline_24
 import cymusic.shared.generated.resources.baseline_play_circle_outline_24
 import cymusic.shared.generated.resources.batch_mode
 import cymusic.shared.generated.resources.cancel
@@ -27,6 +30,19 @@ import cymusic.shared.generated.resources.remove
 import cymusic.shared.generated.resources.search
 import cymusic.shared.generated.resources.song_cover
 import cymusic.shared.generated.resources.target_this_row
+import cymusic.shared.generated.resources.play_all
+import cymusic.shared.generated.resources.add_to_play_list
+import cymusic.shared.generated.resources.added_to_play_list
+import cymusic.shared.generated.resources.more_options_for_song
+import cymusic.shared.generated.resources.play
+import cymusic.shared.generated.resources.play_next
+import cymusic.shared.generated.resources.add_to_queue
+import cymusic.shared.generated.resources.batch_add_to_playlist
+import cymusic.shared.generated.resources.download
+import cymusic.shared.generated.resources.remove_from_playlist
+import cymusic.shared.generated.resources.switch_source
+import cymusic.shared.generated.resources.added_to_next
+import cymusic.shared.generated.resources.clear_play_list
 import cymusic.shared.generated.resources.toggle_play_mode
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -62,6 +78,19 @@ object ComposeResourcesStringTable : StringTable {
         "song_cover" -> Res.string.song_cover
         "playlist_song_count" -> Res.string.playlist_song_count
         "target_this_row" -> Res.string.target_this_row
+        "play_all" -> Res.string.play_all
+        "add_to_play_list" -> Res.string.add_to_play_list
+        "added_to_play_list" -> Res.string.added_to_play_list
+        "more_options_for_song" -> Res.string.more_options_for_song
+        "play" -> Res.string.play
+        "play_next" -> Res.string.play_next
+        "add_to_queue" -> Res.string.add_to_queue
+        "batch_add_to_playlist" -> Res.string.batch_add_to_playlist
+        "download" -> Res.string.download
+        "remove_from_playlist" -> Res.string.remove_from_playlist
+        "switch_source" -> Res.string.switch_source
+        "added_to_next" -> Res.string.added_to_next
+        "clear_play_list" -> Res.string.clear_play_list
         else -> error("未映射的字符串: $name")
     }
 }
@@ -82,6 +111,9 @@ object ComposeResourcesIconTable : IconTable {
             "baseline_clear_24" -> Res.drawable.baseline_clear_24
             "ic_thumb_placeholder" -> Res.drawable.ic_thumb_placeholder
             "baseline_play_circle_outline_24" -> Res.drawable.baseline_play_circle_outline_24
+            "outline_playlist_add_24" -> Res.drawable.outline_playlist_add_24
+            "baseline_more_vert_24" -> Res.drawable.baseline_more_vert_24
+            "baseline_pause_circle_outline_24" -> Res.drawable.baseline_pause_circle_outline_24
             else -> error("未映射的图标: $name")
         }
     )

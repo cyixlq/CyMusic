@@ -30,18 +30,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ChannelConfig
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.model.bean.isLocalFile
-import top.cyixlq.cymusic.utils.PlaybackRepository
-import top.cyixlq.cymusic.utils.getString
-import top.cyixlq.cymusic.utils.toastShort
+import top.cyixlq.cymusic.ui.LocalCapabilities
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.LocalSongActionHost
+import top.cyixlq.cymusic.ui.LocalToaster
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.res.uiString
 
 @Composable
 fun SongCollectionActions(
@@ -60,12 +59,12 @@ fun SongCollectionActions(
             modifier = Modifier.weight(1f)
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_play_circle_fill),
+                painter = uiIcon("ic_play_circle_fill"),
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text(text = stringResource(R.string.play_all), maxLines = 1)
+            Text(text = uiString("play_all"), maxLines = 1)
         }
         OutlinedButton(
             onClick = onAddToPlaylist,
@@ -73,13 +72,13 @@ fun SongCollectionActions(
             contentPadding = PaddingValues(horizontal = 8.dp)
         ) {
             Icon(
-                painter = painterResource(R.drawable.outline_playlist_add_24),
+                painter = uiIcon("outline_playlist_add_24"),
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = stringResource(R.string.add_to_play_list),
+                text = uiString("add_to_play_list"),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -106,10 +105,11 @@ fun SongListItem(
     /** 榜单等需要排名的场景传入，显示在最左侧。 */
     index: Int? = null,
     /** 已在下载列表中的歌曲不需要再显示下载入口；Std 渠道整体关闭下载。 */
-    showDownload: Boolean = ChannelConfig.downloadsEnabled,
+    showDownload: Boolean? = null,
     /** 从自建歌单进入时传入；换源后歌单里的这一条也要跟着换。 */
     playlistId: Long? = null,
 ) {
+    val downloadEnabled = showDownload ?: LocalCapabilities.current.downloadsEnabled
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -173,14 +173,14 @@ fun SongListItem(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             onRemoveFromPlaylist = onRemoveFromPlaylist,
             menuExtras = menuExtras,
-            showDownload = showDownload,
+            showDownload = downloadEnabled,
             playlistId = playlistId,
         )
     }
 }
 
 @Composable
-internal fun PlatformTag(platform: Platform) {
+fun PlatformTag(platform: Platform) {
     val textColor = platformTagColor(platform)
     Text(
         text = platformTagLabel(platform),
@@ -229,10 +229,17 @@ fun SongOverflowMenu(
     onRemoveFromPlaylist: (() -> Unit)? = null,
     menuExtras: (@Composable (dismiss: () -> Unit) -> Unit)? = null,
     /** 已在下载列表中的歌曲不需要再显示下载入口；Std 渠道整体关闭下载。 */
-    showDownload: Boolean = ChannelConfig.downloadsEnabled,
+    showDownload: Boolean? = null,
     /** 从自建歌单进入时传入；换源后歌单里的这一条也要跟着换。 */
     playlistId: Long? = null,
 ) {
+    val playbackUi = LocalPlaybackUi.current
+    val toaster = LocalToaster.current
+    val songActionHost = LocalSongActionHost.current
+    val downloadEnabled = showDownload ?: LocalCapabilities.current.downloadsEnabled
+    // 非 Composable 的 onClick 里取不到 uiString，提前算好
+    val addedToNextText = uiString("added_to_next")
+    val addedToPlayListText = uiString("added_to_play_list")
     var isMenuExpanded by remember(song.platform, song.id) { mutableStateOf(false) }
     var showDownloadSheet by remember(song.platform, song.id) { mutableStateOf(false) }
     var showSwitchSource by remember(song.platform, song.id) { mutableStateOf(false) }
@@ -240,8 +247,8 @@ fun SongOverflowMenu(
     Box(modifier = modifier) {
         IconButton(onClick = { isMenuExpanded = true }) {
             Icon(
-                painter = painterResource(R.drawable.baseline_more_vert_24),
-                contentDescription = stringResource(R.string.more_options_for_song, song.name),
+                painter = uiIcon("baseline_more_vert_24"),
+                contentDescription = uiString("more_options_for_song", song.name),
                 tint = tint
             )
         }
@@ -250,43 +257,43 @@ fun SongOverflowMenu(
             onDismissRequest = { isMenuExpanded = false }
         ) {
             DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.play)) },
+                text = { Text(text = uiString("play")) },
                 onClick = {
                     isMenuExpanded = false
                     onPlay()
                 }
             )
             DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.play_next)) },
+                text = { Text(text = uiString("play_next")) },
                 onClick = {
                     isMenuExpanded = false
-                    PlaybackRepository.playNext(song)
-                    R.string.added_to_next.getString().toastShort()
+                    playbackUi.playNext(song)
+                    toaster.show(addedToNextText)
                 }
             )
             DropdownMenuItem(
-                text = { Text(text = stringResource(R.string.add_to_queue)) },
+                text = { Text(text = uiString("add_to_queue")) },
                 onClick = {
                     isMenuExpanded = false
-                    PlaybackRepository.addSongs(listOf(song))
-                    R.string.added_to_play_list.getString().toastShort()
+                    playbackUi.addSongs(listOf(song))
+                    toaster.show(addedToPlayListText)
                 }
             )
             // 歌单表不保存 localUri，本地/已下载歌曲收藏进歌单后会变成无法播放的条目，
             // 因此这两类歌曲不提供收藏入口。
             if (!song.isLocalFile) {
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.batch_add_to_playlist)) },
+                    text = { Text(text = uiString("batch_add_to_playlist")) },
                     onClick = {
                         isMenuExpanded = false
                         // 独立页面取代底部弹框：这里只负责跳转，返回时回到当前列表。
-                        top.cyixlq.cymusic.ui.mylist.openAddToPlaylist(listOf(song))
+                        songActionHost.openAddToPlaylist(listOf(song))
                     }
                 )
             }
-            if (showDownload && !song.isLocalFile) {
+            if (downloadEnabled && !song.isLocalFile) {
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.download)) },
+                    text = { Text(text = uiString("download")) },
                     onClick = {
                         isMenuExpanded = false
                         showDownloadSheet = true
@@ -295,7 +302,7 @@ fun SongOverflowMenu(
             }
             if (onRemoveFromPlaylist != null) {
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.remove_from_playlist)) },
+                    text = { Text(text = uiString("remove_from_playlist")) },
                     onClick = {
                         isMenuExpanded = false
                         onRemoveFromPlaylist()
@@ -307,7 +314,7 @@ fun SongOverflowMenu(
             // 换了源无处落地，下次点进去还是原来那首。
             if (!song.isLocalFile && playlistId != null) {
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.switch_source)) },
+                    text = { Text(text = uiString("switch_source")) },
                     onClick = {
                         isMenuExpanded = false
                         showSwitchSource = true
@@ -320,14 +327,14 @@ fun SongOverflowMenu(
 
 
     if (showDownloadSheet) {
-        top.cyixlq.cymusic.ui.download.DownloadQualitySheet(
+        songActionHost.DownloadSheet(
             song = song,
             onDismiss = { showDownloadSheet = false },
         )
     }
 
     if (showSwitchSource) {
-        top.cyixlq.cymusic.ui.switchsource.SwitchSourceSheet(
+        songActionHost.SwitchSourceSheet(
             song = song,
             playlistId = playlistId,
             onDismiss = { showSwitchSource = false },
