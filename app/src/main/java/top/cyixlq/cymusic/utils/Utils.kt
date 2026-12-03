@@ -9,18 +9,6 @@ import android.provider.Settings
 import android.provider.Settings.EXTRA_APP_PACKAGE
 import android.provider.Settings.EXTRA_CHANNEL_ID
 import androidx.activity.ComponentActivity
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastRoundToInt
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -104,53 +92,4 @@ object Utils {
             activity.getString(R.string.go_setting_notification_error).toastShort()
         }
     }
-
-
-    fun materialSharedAxisXIn(
-        forward: Boolean,
-        slideDistance: Int = 30.dp2px(),
-        durationMillis: Int = 325,
-    ): EnterTransition =
-        slideInHorizontally(
-            animationSpec =
-                tween(
-                    durationMillis = durationMillis,
-                    easing = FastOutSlowInEasing,
-                ),
-            initialOffsetX = {
-                if (forward) slideDistance else -slideDistance
-            },
-        ) +
-                fadeIn(
-                    animationSpec =
-                        tween(
-                            durationMillis = durationMillis.ForIncoming,
-                            delayMillis = durationMillis.ForOutgoing,
-                            easing = LinearOutSlowInEasing,
-                        ),
-                )
-
-    fun materialSharedAxisXOut(
-        forward: Boolean,
-        slideDistance: Int = 30.dp2px(),
-        durationMillis: Int = 325,
-    ): ExitTransition =
-        slideOutHorizontally(
-            animationSpec =
-                tween(
-                    durationMillis = durationMillis,
-                    easing = FastOutSlowInEasing,
-                ),
-            targetOffsetX = {
-                if (forward) -slideDistance else slideDistance
-            },
-        ) +
-                fadeOut(
-                    animationSpec =
-                        tween(
-                            durationMillis = durationMillis.ForOutgoing,
-                            delayMillis = 0,
-                            easing = FastOutLinearInEasing,
-                        ),
-                )
 }

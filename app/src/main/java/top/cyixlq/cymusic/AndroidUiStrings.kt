@@ -39,6 +39,7 @@ object AndroidStringTable : StringTable {
         "remove" -> R.string.remove
         "song_cover" -> R.string.song_cover
         "playlist_song_count" -> R.string.playlist_song_count
+        "target_this_row" -> R.string.target_this_row
         else -> error("未映射的字符串: $name")
     }
 }
@@ -58,6 +59,7 @@ object AndroidIconTable : IconTable {
             "clear" -> R.drawable.clear
             "baseline_clear_24" -> R.drawable.baseline_clear_24
             "ic_thumb_placeholder" -> R.drawable.ic_thumb_placeholder
+            "baseline_play_circle_outline_24" -> R.drawable.baseline_play_circle_outline_24
             else -> error("未映射的图标: $name")
         }
     )

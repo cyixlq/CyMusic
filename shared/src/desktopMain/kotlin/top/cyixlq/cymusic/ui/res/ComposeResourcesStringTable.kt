@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import cymusic.shared.generated.resources.Res
 import cymusic.shared.generated.resources.back
 import cymusic.shared.generated.resources.baseline_clear_24
+import cymusic.shared.generated.resources.baseline_play_circle_outline_24
 import cymusic.shared.generated.resources.batch_mode
 import cymusic.shared.generated.resources.cancel
 import cymusic.shared.generated.resources.clear
@@ -25,6 +26,7 @@ import cymusic.shared.generated.resources.playlist_song_count
 import cymusic.shared.generated.resources.remove
 import cymusic.shared.generated.resources.search
 import cymusic.shared.generated.resources.song_cover
+import cymusic.shared.generated.resources.target_this_row
 import cymusic.shared.generated.resources.toggle_play_mode
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -59,6 +61,7 @@ object ComposeResourcesStringTable : StringTable {
         "remove" -> Res.string.remove
         "song_cover" -> Res.string.song_cover
         "playlist_song_count" -> Res.string.playlist_song_count
+        "target_this_row" -> Res.string.target_this_row
         else -> error("未映射的字符串: $name")
     }
 }
@@ -78,6 +81,7 @@ object ComposeResourcesIconTable : IconTable {
             "clear" -> Res.drawable.clear
             "baseline_clear_24" -> Res.drawable.baseline_clear_24
             "ic_thumb_placeholder" -> Res.drawable.ic_thumb_placeholder
+            "baseline_play_circle_outline_24" -> Res.drawable.baseline_play_circle_outline_24
             else -> error("未映射的图标: $name")
         }
     )

@@ -55,8 +55,6 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -67,12 +65,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.LyricItem
 import top.cyixlq.cymusic.model.bean.findPlayingIndex
-import top.cyixlq.cymusic.utils.Utils.materialSharedAxisXIn
-import top.cyixlq.cymusic.utils.Utils.materialSharedAxisXOut
-import java.util.Locale
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.res.uiString
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -320,7 +316,7 @@ fun LyricsUI(
 private fun EmptyLyricState(modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Text(
-            text = stringResource(R.string.no_lyric),
+            text = uiString("no_lyric"),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
         )
@@ -710,8 +706,8 @@ private fun SeekPreview(
             colors = IconButtonDefaults.iconButtonColors().copy(containerColor = Color(0xff3399ff))
         ) {
             Icon(
-                painter = painterResource(R.drawable.baseline_play_circle_outline_24),
-                contentDescription = stringResource(R.string.target_this_row),
+                painter = uiIcon("baseline_play_circle_outline_24"),
+                contentDescription = uiString("target_this_row"),
                 tint = Color.White
             )
         }
@@ -759,7 +755,9 @@ private fun formatLyricTime(time: Long): String {
     val totalSeconds = (time / 1000).coerceAtLeast(0)
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
-    return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+    // 不用 String.format(Locale)：commonMain 没有 java.util.Locale。
+    // 分钟/秒都是非负整数，两位补零与 %02d 等价。
+    return "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
 }
 
 // ==================== 计算辅助函数 ====================
