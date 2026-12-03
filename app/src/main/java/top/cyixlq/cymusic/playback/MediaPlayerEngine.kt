@@ -90,6 +90,12 @@ class Media3PlayerEngine(
     }
 
     override fun play() {
+        // 失败/播完后播放器停在 STATE_IDLE / STATE_ENDED，此时 play() 只置 playWhenReady，
+        // 不会重新加载曲目——不补 prepare 就是「点了播放没反应」。原 `PlaybackRepository.togglePlayState`
+        // 在调用侧做了这一步；正确的位置是引擎自己：调用方不该知道 Media3 的加载状态机。
+        if (controller.playbackState == Player.STATE_IDLE || controller.playbackState == Player.STATE_ENDED) {
+            controller.prepare()
+        }
         controller.play()
     }
 
