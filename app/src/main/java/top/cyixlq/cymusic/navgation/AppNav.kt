@@ -45,17 +45,38 @@ import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.data.LocalAppDependencies
 import top.cyixlq.cymusic.ui.res.LocalIconTable
 import top.cyixlq.cymusic.ui.res.LocalStringTable
+import androidx.compose.ui.platform.LocalContext
+import top.cyixlq.cymusic.ChannelConfig
+import top.cyixlq.cymusic.playback.AndroidPlaybackUi
+import top.cyixlq.cymusic.ui.AppCapabilities
+import top.cyixlq.cymusic.ui.DownloadEnqueuer
+import top.cyixlq.cymusic.ui.LocalCapabilities
+import top.cyixlq.cymusic.ui.LocalDownloadEnqueuer
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.LocalToaster
+import top.cyixlq.cymusic.ui.Toaster
+import top.cyixlq.cymusic.ui.widget.enqueueBatchDownload
 
 @Composable
 fun AppNav(hooks: AppNavPlatformHooks) {
     val backStack = rememberNavBackStack(Route.Home)
     LocalNavController.set(backStack)
+    val context = LocalContext.current
     CyMusicTheme {
         CompositionLocalProvider(
             LocalStringTable provides AndroidStringTable,
             LocalIconTable provides AndroidIconTable,
             // 阶段 6 Task 2：界面层从这里取应用级依赖。桌面端在 Task 7 接自己的容器。
             LocalAppDependencies provides AppContainer.dependencies(),
+            // 共享 UI 的播放 / 提示 / 能力开关注入
+            LocalPlaybackUi provides AndroidPlaybackUi,
+            LocalToaster provides Toaster { message ->
+                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+            },
+            LocalCapabilities provides AppCapabilities(downloadsEnabled = ChannelConfig.downloadsEnabled),
+            LocalDownloadEnqueuer provides DownloadEnqueuer { songs ->
+                enqueueBatchDownload(context, songs)
+            },
         ) {
         // 启动时检查更新：有更新或请求失败时弹框（见 UpdateCheckDialog）。
         // 平台细节（读 versionCode / 发请求 / 跳链接）都在 AppNavPlatformHooks 后面。

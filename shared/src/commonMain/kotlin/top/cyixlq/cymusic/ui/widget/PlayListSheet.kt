@@ -21,13 +21,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import top.cyixlq.cymusic.R
-import top.cyixlq.cymusic.utils.PlaybackRepository
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.res.uiString
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,7 +36,8 @@ fun PlayListSheet(
 ) {
     if (isExpand) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-        val queueState by PlaybackRepository.queueState.collectAsStateWithLifecycle()
+        val playbackUi = LocalPlaybackUi.current
+        val queueState by playbackUi.queueState.collectAsStateWithLifecycle()
         val currentPlayInfo = queueState.currentPlayInfo
         val playList = queueState.playlist
         ModalBottomSheet(
@@ -52,17 +52,17 @@ fun PlayListSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(
-                        onClick = { PlaybackRepository.clearPlaylist() },
+                        onClick = { playbackUi.clearPlaylist() },
                         enabled = playList.isNotEmpty(),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.baseline_clear_24),
+                            painter = uiIcon("baseline_clear_24"),
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = stringResource(R.string.clear_play_list), fontSize = 12.sp)
+                        Text(text = uiString("clear_play_list"), fontSize = 12.sp)
                     }
                 }
                 LazyColumn(modifier = Modifier.weight(1f)) {
@@ -74,10 +74,10 @@ fun PlayListSheet(
                             song = playList[it].song,
                             isActive = currentPlayInfo?.key == playList[it].key,
                             onItemClick = {
-                                PlaybackRepository.replaceSong(it)
+                                playbackUi.replaceSong(it)
                             },
                             onClearClick = {
-                                PlaybackRepository.removeSong(it)
+                                playbackUi.removeSong(it)
                             }
                         )
                     }

@@ -17,14 +17,12 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Song
-import top.cyixlq.cymusic.utils.PlaybackRepository
-import top.cyixlq.cymusic.utils.getString
-import top.cyixlq.cymusic.utils.toastShort
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.LocalToaster
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.res.uiString
 
 @Composable
 fun RefreshSongList(
@@ -42,10 +40,14 @@ fun RefreshSongList(
 ) {
     val hasFeaturedSong = featuredContent != null && songList.isNotEmpty()
     val firstSongIndex = if (hasFeaturedSong) 1 else 0
-    val onPlayAll = { PlaybackRepository.playSongs(songList) }
+    val playbackUi = LocalPlaybackUi.current
+    val toaster = LocalToaster.current
+    val onPlayAll = { playbackUi.playSongs(songList) }
+    // uiString 是 @Composable，lambda 里调不到，先取出来
+    val addedToPlaylistMessage = uiString("added_to_play_list")
     val onAddToPlaylist = {
-        PlaybackRepository.addSongs(songList)
-        R.string.added_to_play_list.getString().toastShort()
+        playbackUi.addSongs(songList)
+        toaster.show(addedToPlaylistMessage)
     }
 
     PullToRefreshBox(
@@ -87,7 +89,7 @@ fun RefreshSongList(
                     item(key = "collection_actions") {
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Button(onClick = onPlayAll) {
-                                Text(text = stringResource(R.string.play_all))
+                                Text(text = uiString("play_all"))
                             }
                             Spacer(modifier = Modifier.weight(1f))
                             IconButton(
@@ -96,8 +98,8 @@ fun RefreshSongList(
                             ) {
                                 Icon(
                                     modifier = Modifier.size(30.dp),
-                                    painter = painterResource(R.drawable.outline_playlist_add_24),
-                                    contentDescription = stringResource(R.string.add_to_play_list)
+                                    painter = uiIcon("outline_playlist_add_24"),
+                                    contentDescription = uiString("add_to_play_list")
                                 )
                             }
                         }
@@ -110,7 +112,7 @@ fun RefreshSongList(
                     contentType = { "song" }
                 ) { index ->
                     val song = songList[index + firstSongIndex]
-                    val onSongClick = { PlaybackRepository.playSong(song) }
+                    val onSongClick = { playbackUi.playSong(song) }
                     if (songContent != null) {
                         songContent(song, index + firstSongIndex + 1, onSongClick)
                     } else {
