@@ -63,6 +63,7 @@ import cymusic.shared.generated.resources.playlist_tag_empty
 import cymusic.shared.generated.resources.playlist_tag_load_failed
 import cymusic.shared.generated.resources.playlist_tags_tab
 import cymusic.shared.generated.resources.tab_playlists
+import cymusic.shared.generated.resources.pls_select_playlist
 import cymusic.shared.generated.resources.comments
 import cymusic.shared.generated.resources.playlist_tag_collapse
 import cymusic.shared.generated.resources.playlist_tag_expand
@@ -316,6 +317,7 @@ object ComposeResourcesStringTable : StringTable {
         "playlist_tag_load_failed" -> Res.string.playlist_tag_load_failed
         "playlist_tags_tab" -> Res.string.playlist_tags_tab
         "tab_playlists" -> Res.string.tab_playlists
+        "pls_select_playlist" -> Res.string.pls_select_playlist
         "comments" -> Res.string.comments
         "playlist_tag_collapse" -> Res.string.playlist_tag_collapse
         "playlist_tag_expand" -> Res.string.playlist_tag_expand

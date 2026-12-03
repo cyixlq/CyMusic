@@ -66,6 +66,8 @@ kotlin {
             // Material3 Adaptive：SceneStrategy 多窗格 + NavigationSuiteScaffold
             implementation(libs.adaptive.navigation3)
             implementation(libs.adaptive.layout)
+            // NavigationSuiteScaffold 单独一个制品：手机底部栏 / 平板侧栏 / 桌面常驻
+            implementation(libs.material3.adaptive.navigation.suite)
 
             // 图片加载：coil3 是 KMP 库，共享 UI 的封面/头像都用它
             implementation(libs.coil)

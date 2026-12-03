@@ -70,6 +70,7 @@ object AndroidStringTable : StringTable {
         "playlist_tag_load_failed" -> R.string.playlist_tag_load_failed
         "playlist_tags_tab" -> R.string.playlist_tags_tab
         "tab_playlists" -> R.string.tab_playlists
+        "pls_select_playlist" -> R.string.pls_select_playlist
         "comments" -> R.string.comments
         "playlist_tag_collapse" -> R.string.playlist_tag_collapse
         "playlist_tag_expand" -> R.string.playlist_tag_expand

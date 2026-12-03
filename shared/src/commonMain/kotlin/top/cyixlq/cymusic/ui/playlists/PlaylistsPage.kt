@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -411,28 +413,48 @@ private fun SortGrid(
         sortState.items.isEmpty() && sortState.loaded ->
             LocalStateMessage(text = uiString("home_no_songs"))
         sortState.items.isEmpty() -> CenterProgress()
-        else -> LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Fixed(3),
-            // 底部留出迷你播放器高度：内容绘制到播放器下方供玻璃折射，
-            // 同时保证最后一排能滚到播放器上方。
-            contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = 8.dp,
-                bottom = bottomContentPadding + 8.dp,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(sortState.items, key = { it.id }) { playlist ->
-                PlaylistCard(playlist = playlist, onClick = { onOpenPlaylist(playlist) })
-            }
-            if (sortState.loadingMore) {
-                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(3) }) {
-                    Box(modifier = Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(modifier = Modifier.padding(4.dp))
+        else -> {
+            // 自适应列数：手机竖屏 3 列（既有设计基线），平板与桌面窗口变宽后自动增列。
+            // 用 BoxWithConstraints 拿实际可用宽度，而不是读屏幕尺寸——
+            // 桌面端没有「屏幕宽度」概念，只有窗口宽度，且侧栏会吃掉一部分。
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val columns = remember(maxWidth) {
+                    // 104dp 是「3 列 @ 360dp 手机」的卡片宽度，也就是这个页面一直以来的
+                    // 视觉基线。**不要照抄 spec 里的 160dp**：360dp 手机上 160dp 只能算出
+                    // 1 列，方图卡片会被撑成占满整屏的巨图（Roborazzi 基线抓到过）。
+                    // 下限 3 保证窄窗口不会退化成 1–2 列；上限 8 避免超宽窗口里卡片过小。
+                    val available = maxWidth - 24.dp // 左右 contentPadding 各 12dp
+                    ((available + 10.dp) / (104.dp + 10.dp)).toInt().coerceIn(3, 8)
+                }
+                LazyVerticalGrid(
+                    state = gridState,
+                    // 用 Fixed 而不是 Adaptive：列数已经手算好，两者叠加会让卡片尺寸失控。
+                    columns = GridCells.Fixed(columns),
+                    // 底部留出迷你播放器高度：内容绘制到播放器下方供玻璃折射，
+                    // 同时保证最后一排能滚到播放器上方。
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 8.dp,
+                        bottom = bottomContentPadding + 8.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(sortState.items, key = { it.id }) { playlist ->
+                        PlaylistCard(playlist = playlist, onClick = { onOpenPlaylist(playlist) })
+                    }
+                    if (sortState.loadingMore) {
+                        // span 必须用实际列数：写死 3 在宽窗口下会让加载指示器只占三分之一宽。
+                        item(span = { GridItemSpan(columns) }) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.padding(4.dp))
+                            }
+                        }
                     }
                 }
             }

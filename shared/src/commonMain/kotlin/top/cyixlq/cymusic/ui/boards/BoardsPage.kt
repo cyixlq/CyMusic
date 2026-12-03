@@ -3,6 +3,7 @@ package top.cyixlq.cymusic.ui.boards
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -20,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,35 +63,50 @@ fun BoardsPage(
         state.groups.isEmpty() ->
             LocalStateMessage(text = uiString("home_no_songs"))
 
-        else -> LazyColumn(
-            modifier = modifier.fillMaxSize(),
-            // 底部预留迷你播放器高度：内容延伸到其下方供玻璃折射，最后一排仍可滚到上方。
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 16.dp,
-                bottom = bottomContentPadding + 8.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // key 必须在整个列表内唯一：分组名可能重复、不同分组下的榜单 id 也可能重复，
-            // 因此统一加序号前缀，避免重复 key 导致 Compose 抛异常。
-            state.groups.forEachIndexed { groupIndex, group ->
-                group.name?.let { name ->
-                    item(key = "group_${groupIndex}_$name") {
-                        Text(
-                            text = name,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp, start = 4.dp),
-                        )
+        else -> BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            // 自适应列数：手机竖屏 1 列（卡片占满一行，信息最清楚），
+            // 平板与桌面窗口变宽后自动增列。200dp 是卡片里「72dp 封面 + 两行文字」
+            // 能不被挤压的最小宽度。
+            val columns = remember(maxWidth) {
+                val available = maxWidth - 32.dp // 左右 contentPadding 各 16dp
+                ((available + 8.dp) / (200.dp + 8.dp)).toInt().coerceIn(1, 6)
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(200.dp),
+                // 底部预留迷你播放器高度：内容延伸到其下方供玻璃折射，最后一排仍可滚到上方。
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 16.dp,
+                    bottom = bottomContentPadding + 8.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                // key 必须在整个列表内唯一：分组名可能重复、不同分组下的榜单 id 也可能重复，
+                // 因此统一加序号前缀，避免重复 key 导致 Compose 抛异常。
+                state.groups.forEachIndexed { groupIndex, group ->
+                    group.name?.let { name ->
+                        // 分组标题横跨整行，否则宽窗口下会被挤进某一列。
+                        item(
+                            key = "group_${groupIndex}_$name",
+                            span = { GridItemSpan(columns) },
+                        ) {
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp, start = 4.dp),
+                            )
+                        }
                     }
-                }
-                items(
-                    group.boards,
-                    key = { board -> "board_${groupIndex}_${board.platform.id}_${board.id}" },
-                ) { board ->
-                    BoardCard(board = board, onClick = { onOpenBoard(board) })
+                    items(
+                        group.boards,
+                        key = { board -> "board_${groupIndex}_${board.platform.id}_${board.id}" },
+                    ) { board ->
+                        BoardCard(board = board, onClick = { onOpenBoard(board) })
+                    }
                 }
             }
         }

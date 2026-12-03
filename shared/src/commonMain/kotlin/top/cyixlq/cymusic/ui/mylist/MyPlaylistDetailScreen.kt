@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
 import top.cyixlq.cymusic.ui.songfilter.openSongFilter
+import top.cyixlq.cymusic.navgation.isDetailPane
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.CollapsingCoverHeader
 import top.cyixlq.cymusic.ui.widget.FloatingToolbarPlayerScaffold
@@ -88,6 +89,8 @@ fun MyPlaylistDetailScreen(
                 collapsedFraction = fraction,
                 titleOnCollapseOnly = true,
                 onBack = onBack,
+                // 双窗格下左侧列表常驻，返回箭头多余。
+                showBackButton = !isDetailPane(),
                 actions = {
                     Box {
                         ToolbarCircleButton(onClick = { showActions = true }) {

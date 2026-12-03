@@ -15,6 +15,7 @@ quickjsKt = "1.0.19"
 nav3Multiplatform = "1.2.0"
 lifecycleMultiplatform = "2.10.0"
 adaptive = "1.3.0"
+material3AdaptiveNavigationSuite = "1.9.0"
 nav3Core = "1.0.1"
 lifecycleViewmodelNav3 = "2.10.0"
 kotlinxSerializationCore = "1.10.0"
@@ -96,6 +97,8 @@ lifecycle-multiplatform-runtime-compose = { module = "org.jetbrains.androidx.lif
 lifecycle-multiplatform-viewmodel-navigation3 = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycleMultiplatform" }
 adaptive-navigation3 = { module = "org.jetbrains.compose.material3.adaptive:adaptive-navigation3", version.ref = "adaptive" }
 adaptive-layout = { module = "org.jetbrains.compose.material3.adaptive:adaptive-layout", version.ref = "adaptive" }
+# NavigationSuiteScaffold（底部栏/侧栏/抽屉自动切换）在这个制品里，不在 adaptive-layout
+material3-adaptive-navigation-suite = { module = "org.jetbrains.compose.material3:material3-adaptive-navigation-suite", version.ref = "material3AdaptiveNavigationSuite" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -13,13 +13,21 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.savedstate.serialization.SavedStateConfiguration
 import kotlinx.serialization.modules.SerializersModule
@@ -31,6 +39,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import top.cyixlq.cymusic.ui.batch.BatchSongsScreen
+import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.batch.BatchSwitchScreen
 import top.cyixlq.cymusic.ui.boards.BoardDetailScreen
 import top.cyixlq.cymusic.ui.home.HomeScreen
@@ -80,10 +89,15 @@ private val routeSavedStateConfiguration: SavedStateConfiguration =
         }
     }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun AppNav(hooks: AppNavPlatformHooks) {
     val backStack = rememberNavBackStack(routeSavedStateConfiguration, Route.Home)
     LocalNavController.set(backStack)
+
+    // 列表-详情双窗格：窗口够宽（平板横屏 / 桌面）时左右并排，窄屏退回单栏。
+    // 断点由 Material3 Adaptive 依据窗口宽度决定，不手写。
+    val listDetailStrategy = rememberListDetailSceneStrategy<NavKey>()
 
     // 启动时检查更新：有更新或请求失败时弹框（见 UpdateCheckDialog）。
     // 平台细节（读 versionCode / 发请求 / 跳链接）都在 AppNavPlatformHooks 后面。
@@ -98,13 +112,14 @@ fun AppNav(hooks: AppNavPlatformHooks) {
             onUpdate = { url -> hooks.openUpdateUrl(url) },
         )
     }
-        NavDisplay(
+        NavDisplay<NavKey>(
             entryDecorators = listOf(
                 // Add the default decorators for managing scenes and saving state
                 rememberSaveableStateHolderNavEntryDecorator(),
                 // Then add the view model store decorator
                 rememberViewModelStoreNavEntryDecorator()
             ),
+            sceneStrategies = listOf(listDetailStrategy),
             backStack = backStack,
             onBack = { backStack.removeLastOrNull() },
             transitionSpec = {
@@ -119,20 +134,44 @@ fun AppNav(hooks: AppNavPlatformHooks) {
             },
             entryProvider = { key ->
                 when(key) {
-                    is Route.Home -> NavEntry(key) {
+                    is Route.Home -> NavEntry(
+                        key = key,
+                        // 列表窗格。detailPlaceholder 是宽屏下右侧还没选歌单时显示的占位，
+                        // 不做的话右侧会是一块空白。
+                        metadata = ListDetailSceneStrategy.listPane(
+                            detailPlaceholder = {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = uiString("pls_select_playlist"),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                        ),
+                    ) {
                         HomeScreen()
                     }
                     is Route.Search -> NavEntry(key) {
                         SearchScreen()
                     }
-                    is Route.PlaylistDetail -> NavEntry(key) {
+                    is Route.PlaylistDetail -> NavEntry(
+                        key = key,
+                        metadata = ListDetailSceneStrategy.detailPane(),
+                    ) {
                         PlaylistDetailScreen(
                             platform = key.platform,
                             playlistId = key.playlistId,
                             onBack = { backStack.removeLastOrNull() },
                         )
                     }
-                    is Route.MyPlaylistDetail -> NavEntry(key) {
+                    is Route.MyPlaylistDetail -> NavEntry(
+                        key = key,
+                        metadata = ListDetailSceneStrategy.detailPane(),
+                    ) {
                         MyPlaylistDetailScreen(
                             playlistId = key.playlistId,
                             onBack = { backStack.removeLastOrNull() },
@@ -150,7 +189,10 @@ fun AppNav(hooks: AppNavPlatformHooks) {
                             onBack = { backStack.removeLastOrNull() },
                         )
                     }
-                    is Route.BoardDetail -> NavEntry(key) {
+                    is Route.BoardDetail -> NavEntry(
+                        key = key,
+                        metadata = ListDetailSceneStrategy.detailPane(),
+                    ) {
                         BoardDetailScreen(
                             platform = key.platform,
                             boardId = key.boardId,

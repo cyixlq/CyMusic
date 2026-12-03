@@ -338,11 +338,55 @@ implementation(libs.adaptive.layout)       // org.jetbrains.compose.material3.ad
 2. **导航区自适应**：`HomeScreen` 的 `NavigationBar` → `NavigationSuiteScaffold`
 3. **列表-详情窗格**：
    - `AppNav` 的 `NavDisplay` 加 `sceneStrategies = listOf(rememberListDetailSceneStrategy())`
-   - `Route.Playlists` 条目加 `ListDetailSceneStrategy.listPane(detailPlaceholder = ...)`
-   - `Route.PlaylistDetail` 条目加 `ListDetailSceneStrategy.detailPane()`
-   - 同理处理 `Boards` → `BoardDetail`、`Search` → 歌曲详情
-4. **辅助窗格**：播放页的队列面板用 `SupportingPaneSceneStrategy`
-5. **列表网格化**：歌单列表改 `LazyVerticalGrid(GridCells.Adaptive(160.dp))`
+   - `Route.Home` 条目加 `ListDetailSceneStrategy.listPane(detailPlaceholder = ...)`
+   - `Route.PlaylistDetail` / `BoardDetail` / `MyPlaylistDetail` 条目加 `ListDetailSceneStrategy.detailPane()`
+   - 搜索页不做列表-详情：搜索结果点进去就是播放，没有「详情」这一层
+4. **辅助窗格**：播放页的队列面板用 `SupportingPaneSceneStrategy`（**未做**，见下）
+5. **列表网格化**：歌单列表改自适应网格
+
+**已完成（2026-12-04）**
+
+| 项 | 实现 |
+|---|---|
+| 导航区 | `NavigationSuiteScaffold` + `NavigationSuiteItem`，底部栏/侧栏/抽屉由窗口宽度自动选 |
+| 列表-详情 | `rememberListDetailSceneStrategy<NavKey>()` + 三个详情路由的 `detailPane()` |
+| 返回箭头 | `AppToolBar(showBackButton = ...)`，由 `isDetailPane()` 判定；判定读 scaffold 的 `targetState`，转场期间就隐藏 |
+| 歌单网格 | `GridCells.Fixed(手算列数)`，见下方踩坑 |
+| 榜单网格 | `GridCells.Adaptive(200.dp)`，分组标题 `GridItemSpan(columns)` 横跨整行 |
+
+**`NavigationSuiteScaffold` 不在 `adaptive-layout` 里**：它在单独的制品
+`org.jetbrains.compose.material3:material3-adaptive-navigation-suite:1.9.0`。
+版本号跟 Material3（1.9.0），不跟 adaptive（1.3.0）——两个制品版本线不同。
+
+**`navigation3-ui` 1.2.0 没有单数的 `sceneStrategy` 参数**，只有
+`sceneStrategies: List<SceneStrategy<T>>`，且 `T : Any`。写成
+`NavDisplay<NavKey>(sceneStrategies = listOf(strategy), ...)`。
+
+**踩坑：`GridCells.Adaptive(160.dp)` 会毁掉手机端**
+
+spec 原写的 160dp 是拍脑袋值。360dp 手机竖屏减去 24dp padding 只有 336dp，
+`Adaptive(160.dp)` 算出 **1 列**——方图卡片被撑成占满整屏的巨图，比原来的固定 3 列差得多。
+Roborazzi 基线（画布约 340dp）当场抓到。
+
+正确做法是**从既有视觉基线反推最小列宽**：3 列 @ 360dp ≈ 104dp/列。
+因此用 `GridCells.Fixed(手算列数)`，列数 = `(可用宽 + 间距) / (104dp + 间距)`，
+`coerceIn(3, 8)`——下限 3 保证窄窗口不退化成 1–2 列，上限 8 避免超宽窗口卡片过小。
+改回 3 列下限后 Roborazzi 基线**零变化**，证明与既有设计一致。
+
+**未做（明确记录）**
+
+- **辅助窗格**（`SupportingPaneSceneStrategy`）：播放页队列面板。播放页是整屏覆盖式路由，
+  改成辅助窗格要重排整页，收益不抵风险，本期不做。
+- **四形态截图基线**：项目用 Roborazzi（`@Config(qualifiers=...)`），不是 skill 里的
+  Compose Preview Screenshot Testing 工具。四形态基线需要另起一套配置，本期用桌面实机截图
+  验证双窗格（`scripts/capture-desktop-ui.ps1`），未扩展 Roborazzi 预设。
+
+**已知结构问题**
+
+导航 rail 由 `HomeScreen` 持有，而 `HomeScreen` 是列表窗格的入口——因此双窗格下
+rail 落在**列表窗格内部**，详情窗格没有导航。桌面截图可见（rail | 列表 | 详情 三栏，
+但 rail 高度只到列表窗格）。要修得把 `NavigationSuiteScaffold` 提到 `AppNav` 层，
+涉及「导航状态在 HomeScreen 的 pager 里」的重构，本期不做。
 
 **关键约束**
 
@@ -354,7 +398,7 @@ implementation(libs.adaptive.layout)       // org.jetbrains.compose.material3.ad
 - 手机：单栏 + 底部导航，行为与现在一致
 - 平板/折叠屏：左列表右详情，无返回箭头
 - 桌面宽窗：三栏，导航常驻
-- Roborazzi 四形态基线通过
+- Roborazzi 基线通过（已确认零变化）
 
 **依赖兼容性（已验证）**：
 
@@ -460,7 +504,7 @@ implementation(libs.adaptive.layout)       // org.jetbrains.compose.material3.ad
 | 桌面歌词（置顶透明窗口） | 完成 | `ui/DesktopLyricWindow.kt` + 共享 `LyricLineLocator` |
 | 下载直写文件系统 | 完成 | `download/DesktopDownloader.kt` + 共享 `DownloadCore` |
 | 全屏（F11 切换 / Esc 退出） | 完成 | `ui/FullscreenController.kt` |
-| 任务栏进度 | 未做 | 需要 AWT `Taskbar` + 平台差异处理 |
+| 任务栏进度 | **暂缓（2026-12-03 决定）** | 需要 AWT `Taskbar` + 平台差异处理；用户明确暂不做 |
 
 **踩坑记录**
 

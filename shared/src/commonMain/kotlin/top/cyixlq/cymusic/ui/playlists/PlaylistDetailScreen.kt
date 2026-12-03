@@ -28,6 +28,7 @@ import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
 import top.cyixlq.cymusic.ui.widget.LocalStateMessage
+import top.cyixlq.cymusic.navgation.isDetailPane
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.CollapsingCoverHeader
 import top.cyixlq.cymusic.ui.widget.FloatingToolbarPlayerScaffold
@@ -92,6 +93,8 @@ fun PlaylistDetailScreen(
                 // 折叠标题栏：展开时由封面大图承担标题，收起后才显示工具栏标题。
                 titleOnCollapseOnly = true,
                 onBack = onBack,
+                // 双窗格下左侧列表常驻，返回箭头多余。
+                showBackButton = !isDetailPane(),
                 // 「多选」移到列表头部那一行（与参考 UI 一致），工具栏不再放重复入口。
             )
         },

@@ -43,6 +43,11 @@ fun AppToolBar(
     collapsedFraction: Float = 0f,
     /** 为 true 时标题只在收起后出现（折叠标题栏：展开态由封面大图承担标题作用）。 */
     titleOnCollapseOnly: Boolean = false,
+    /**
+     * 是否显示返回箭头。双窗格（宽屏）下详情页的左侧列表一直可见，
+     * 返回箭头既多余又误导，此时传 false。
+     */
+    showBackButton: Boolean = true,
     actions: @Composable () -> Unit = {},
 ) {
     // 折叠标题栏：展开时标题透明（让位给封面），滚动后淡入。
@@ -58,11 +63,13 @@ fun AppToolBar(
             .padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ToolbarCircleButton(onClick = onBack) {
-            Icon(
-                painter = uiIcon("outline_arrow_back_24"),
-                contentDescription = uiString("back"),
-            )
+        if (showBackButton) {
+            ToolbarCircleButton(onClick = onBack) {
+                Icon(
+                    painter = uiIcon("outline_arrow_back_24"),
+                    contentDescription = uiString("back"),
+                )
+            }
         }
         Column(
             modifier = Modifier
