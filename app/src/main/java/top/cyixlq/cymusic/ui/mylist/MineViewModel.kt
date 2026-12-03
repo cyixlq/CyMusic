@@ -9,8 +9,9 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.R
-import top.cyixlq.cymusic.data.AppContainer
+import top.cyixlq.cymusic.data.LibraryStore
 import top.cyixlq.cymusic.data.repository.LocalPlaylist
+import top.cyixlq.cymusic.data.repository.PlaylistImporter
 import top.cyixlq.cymusic.data.repository.PlaylistLinkParser
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
@@ -18,10 +19,10 @@ import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.utils.getString
 import top.cyixlq.cymusic.utils.toastShort
 
-class MineViewModel : ViewModel() {
-
-    private val library = AppContainer.library()
-    private val importer = AppContainer.playlistImporter()
+class MineViewModel(
+    private val library: LibraryStore,
+    private val importer: PlaylistImporter,
+) : ViewModel() {
 
     private val _error = MutableStateFlow<Throwable?>(null)
     val error: StateFlow<Throwable?> = _error

@@ -15,6 +15,7 @@ import top.cyixlq.cymusic.data.settings.CacheLimit
 import top.cyixlq.cymusic.data.settings.DesktopLyricSettings
 import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 import top.cyixlq.cymusic.data.settings.SettingsStore
+import top.cyixlq.cymusic.desktoplyric.DesktopLyricCoordinator
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Quality
 
@@ -30,7 +31,19 @@ data class SettingsUiState(
     val lyricStyle: DesktopLyricStyle = DesktopLyricStyle(),
 )
 
-class SettingsViewModel(private val app: Context) : ViewModel() {
+/**
+ * 设置页。
+ *
+ * 这是 12 个 ViewModel 里唯一不拿 `AppDependencies` 的一个：它要的东西
+ * （缓存目录大小、悬浮窗权限、桌面歌词协调器）全是 Android 特化能力，
+ * 不属于容器里的六项数据依赖。因此仍然接收 `Context`，但**不再自己从全局单例取协调器**
+ * ——那个对象由界面层传进来，阶段 6 Task 5 会把这两项一起换成平台切口。
+ */
+class SettingsViewModel(
+    private val app: Context,
+    /** 桌面歌词悬浮窗协调器；由界面层提供（Android 侧目前是应用级单例）。 */
+    private val lyricCoordinator: DesktopLyricCoordinator,
+) : ViewModel() {
 
     private val store = SettingsStore(PreferenceStringStore)
 
@@ -107,15 +120,14 @@ class SettingsViewModel(private val app: Context) : ViewModel() {
     fun setDesktopLyric(enabled: Boolean) {
         DesktopLyricSettings.setEnabled(enabled)
         _state.value = _state.value.copy(desktopLyric = enabled)
-        val coordinator = top.cyixlq.cymusic.data.AppContainer.desktopLyric(app)
         if (enabled) {
             // 权限已由调用方校验；启动失败时回滚开关，避免状态与实际情况不一致。
-            if (!coordinator.start()) {
+            if (!lyricCoordinator.start()) {
                 DesktopLyricSettings.setEnabled(false)
                 _state.value = _state.value.copy(desktopLyric = false)
             }
         } else {
-            coordinator.stop()
+            lyricCoordinator.stop()
         }
     }
 
@@ -126,7 +138,7 @@ class SettingsViewModel(private val app: Context) : ViewModel() {
     fun setLyricStyle(style: DesktopLyricStyle) {
         DesktopLyricSettings.setStyle(style)
         _state.value = _state.value.copy(lyricStyle = DesktopLyricSettings.style.value)
-        top.cyixlq.cymusic.data.AppContainer.desktopLyric(app).applyStyle(DesktopLyricSettings.style.value)
+        lyricCoordinator.applyStyle(DesktopLyricSettings.style.value)
     }
 
     suspend fun clearCache() {

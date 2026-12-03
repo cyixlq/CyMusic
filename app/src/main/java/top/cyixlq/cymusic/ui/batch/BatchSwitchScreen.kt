@@ -45,10 +45,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import top.cyixlq.cymusic.R
+import top.cyixlq.cymusic.data.repository.BatchSourceSwitcher
 import top.cyixlq.cymusic.data.repository.SwitchProposalState
 import top.cyixlq.cymusic.model.bean.Platform
+import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.switchsource.SourceCandidatePicker
 import top.cyixlq.cymusic.ui.switchsource.platformLabelId
 import top.cyixlq.cymusic.ui.widget.PlatformTag
@@ -81,7 +82,14 @@ fun BatchSwitchScreen(
     songs: List<top.cyixlq.cymusic.model.bean.Song>,
     onBack: () -> Unit,
 ) {
-    val viewModel: BatchSwitchViewModel = viewModel { BatchSwitchViewModel(playlistId, songs) }
+    val viewModel: BatchSwitchViewModel = appViewModel { deps ->
+        BatchSwitchViewModel(
+            playlistId = playlistId,
+            songs = songs,
+            switcher = BatchSourceSwitcher(deps.sourceSwitcher),
+            replaceSongs = { id, pairs -> deps.library.replaceSongs(id, pairs) },
+        )
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf<BatchSwitchRow?>(null) }
 

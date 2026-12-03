@@ -8,13 +8,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.data.AppContainer
+import top.cyixlq.cymusic.data.LibraryStore
+import top.cyixlq.cymusic.data.repository.PlaylistImporter
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
 
-class MyPlaylistDetailViewModel(private val playlistId: Long) : ViewModel() {
-
-    private val library = AppContainer.library()
+class MyPlaylistDetailViewModel(
+    private val playlistId: Long,
+    private val library: LibraryStore,
+    private val importer: PlaylistImporter,
+) : ViewModel() {
 
     private val _name = MutableStateFlow<String?>(null)
     val name: StateFlow<String?> = _name
@@ -101,7 +104,7 @@ class MyPlaylistDetailViewModel(private val playlistId: Long) : ViewModel() {
             _syncing.value = true
             try {
                 val online = runCatching {
-                    AppContainer.playlistImporter().fetchAllSongs(platform, onlineId)
+                    importer.fetchAllSongs(platform, onlineId)
                 }.getOrNull()
                 if (online == null) {
                     onResult(-1)

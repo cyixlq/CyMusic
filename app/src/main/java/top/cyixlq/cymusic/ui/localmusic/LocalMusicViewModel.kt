@@ -18,12 +18,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.cyixlq.cymusic.R
-import top.cyixlq.cymusic.data.AppContainer
-import top.cyixlq.cymusic.data.local.DownloadStatus
+import top.cyixlq.cymusic.data.DownloadStoreApi
 import top.cyixlq.cymusic.data.DownloadTask
-import top.cyixlq.cymusic.data.toSong
-import top.cyixlq.cymusic.data.repository.LocalMusicRepository
 import top.cyixlq.cymusic.data.LocalMusicStoreApi
+import top.cyixlq.cymusic.data.local.DownloadStatus
+import top.cyixlq.cymusic.data.repository.LocalMusicRepository
+import top.cyixlq.cymusic.data.toSong
 import top.cyixlq.cymusic.download.DownloadFileRemover
 import top.cyixlq.cymusic.download.DownloadScheduler
 import top.cyixlq.cymusic.model.bean.Quality
@@ -39,12 +39,12 @@ import top.cyixlq.cymusic.model.bean.Song
  * 这样进程重启、来回切页都不会反复扫盘。
  */
 class LocalMusicViewModel(
+    /** Android 侧的平台切口（媒体库扫描、权限、文件删除都只能在本端做）。 */
     private val app: Context,
-    private val localMusic: LocalMusicRepository = LocalMusicRepository(app),
-    private val localStore: LocalMusicStoreApi = AppContainer.localMusic(),
+    private val localMusic: LocalMusicRepository,
+    private val localStore: LocalMusicStoreApi,
+    private val store: DownloadStoreApi,
 ) : ViewModel() {
-
-    private val store = AppContainer.download()
 
     /** 下载任务（含排队/下载中/已完成/失败），与下载页签同源。 */
     val tasks: StateFlow<List<DownloadTask>?> = store.observeAll()

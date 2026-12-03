@@ -6,7 +6,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.data.repository.PlaylistTagStore
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
@@ -52,21 +51,20 @@ data class PlaylistsUiState(
 }
 
 class PlaylistsViewModel(
-    /** 为空时每次刷新都读取设置中的当前平台（Q5：切平台后列表随之刷新）。 */
-    private val fixedPlatform: top.cyixlq.cymusic.model.bean.Platform? = null,
-    /** 测试注入用；默认走 [AppContainer]（与 CommentViewModel 的 apiProvider 同一写法）。 */
+    /** 歌单列表来源；界面层用 `AppDependencies.platform` 装配，测试注入替身。 */
     private val playlistsProvider: suspend (
         top.cyixlq.cymusic.model.bean.Platform,
         PlaylistSort,
         PlaylistTag?,
         Int,
-    ) -> PageResult<PlaylistSummary> = { p, s, t, page ->
-        AppContainer.platform().playlists(p, s, t, page)
-    },
+    ) -> PageResult<PlaylistSummary>,
+    /** 分类标签来源；同上。 */
     private val tagsProvider: suspend (
         top.cyixlq.cymusic.model.bean.Platform,
         PlaylistSort,
-    ) -> List<PlaylistTag> = { p, s -> AppContainer.platform().playlistTags(p, s) },
+    ) -> List<PlaylistTag>,
+    /** 为空时每次刷新都读取设置中的当前平台（Q5：切平台后列表随之刷新）。 */
+    private val fixedPlatform: top.cyixlq.cymusic.model.bean.Platform? = null,
     /** 平台能力来源；测试可覆盖，避免依赖注册表全局状态。 */
     private val sortsProvider: (top.cyixlq.cymusic.model.bean.Platform) -> List<PlaylistSort> = { p ->
         PlatformRegistry.find(p)?.playlistSorts?.toList().orEmpty()

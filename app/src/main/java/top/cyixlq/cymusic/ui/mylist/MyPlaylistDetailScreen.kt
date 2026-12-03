@@ -28,8 +28,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import top.cyixlq.cymusic.R
+import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
 import top.cyixlq.cymusic.ui.songfilter.openSongFilter
 import top.cyixlq.cymusic.ui.widget.AppToolBar
@@ -50,7 +50,9 @@ fun MyPlaylistDetailScreen(
     playlistId: Long,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: MyPlaylistDetailViewModel = viewModel { MyPlaylistDetailViewModel(playlistId) },
+    viewModel: MyPlaylistDetailViewModel = appViewModel { deps ->
+        MyPlaylistDetailViewModel(playlistId, deps.library, deps.playlistImporter)
+    },
 ) {
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val name by viewModel.name.collectAsStateWithLifecycle()

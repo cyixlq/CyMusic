@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.data.AppContainer
+import top.cyixlq.cymusic.data.repository.PlatformRepository
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.model.bean.Board
@@ -21,6 +21,7 @@ data class BoardsUiState(
 data class BoardGroup(val name: String?, val boards: List<Board>)
 
 class BoardsViewModel(
+    private val repository: PlatformRepository,
     private val fixedPlatform: Platform? = null,
 ) : ViewModel() {
 
@@ -50,7 +51,7 @@ class BoardsViewModel(
         if (_state.value.loading) return
         _state.value = _state.value.copy(loading = true, error = null)
         viewModelScope.launch {
-            runCatching { AppContainer.platform().boards(platform) }
+            runCatching { repository.boards(platform) }
                 .onSuccess { boards ->
                     _state.value = BoardsUiState(
                         groups = boards.groupBy { it.group }

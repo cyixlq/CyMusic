@@ -32,9 +32,9 @@ import androidx.navigation3.ui.NavDisplay
 import top.cyixlq.cymusic.ui.batch.BatchSongsScreen
 import top.cyixlq.cymusic.ui.batch.BatchSwitchScreen
 import top.cyixlq.cymusic.ui.boards.BoardDetailScreen
-import top.cyixlq.cymusic.ui.player.PlayerScreen
 import top.cyixlq.cymusic.ui.home.HomeScreen
 import top.cyixlq.cymusic.ui.mylist.MyPlaylistDetailScreen
+import top.cyixlq.cymusic.ui.player.PlayerScreen
 import top.cyixlq.cymusic.ui.playlists.PlaylistDetailScreen
 import top.cyixlq.cymusic.ui.search.SearchScreen
 import top.cyixlq.cymusic.ui.settings.AboutScreen
@@ -46,6 +46,8 @@ import top.cyixlq.cymusic.update.UpdateChecker
 import androidx.compose.runtime.CompositionLocalProvider
 import top.cyixlq.cymusic.AndroidIconTable
 import top.cyixlq.cymusic.AndroidStringTable
+import top.cyixlq.cymusic.data.AppContainer
+import top.cyixlq.cymusic.data.LocalAppDependencies
 import top.cyixlq.cymusic.ui.res.LocalIconTable
 import top.cyixlq.cymusic.ui.res.LocalStringTable
 
@@ -57,6 +59,8 @@ fun AppNav() {
         CompositionLocalProvider(
             LocalStringTable provides AndroidStringTable,
             LocalIconTable provides AndroidIconTable,
+            // 阶段 6 Task 2：界面层从这里取应用级依赖。桌面端在 Task 7 接自己的容器。
+            LocalAppDependencies provides AppContainer.dependencies(),
         ) {
         // 启动时检查更新：有更新或请求失败时弹框（见 UpdateCheckDialog）。
         val context = LocalContext.current

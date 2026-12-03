@@ -5,7 +5,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.data.AppContainer
+import top.cyixlq.cymusic.data.LibraryStore
+import top.cyixlq.cymusic.data.repository.SongSourceSwitcher
 import top.cyixlq.cymusic.data.repository.SourceGroup
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
@@ -31,9 +32,10 @@ class SwitchSourceViewModel(
     private val origin: Song,
     /** 从自建歌单进入时带上歌单 ID，换源后歌单里的那一条也要换。 */
     private val playlistId: Long?,
+    private val switcher: SongSourceSwitcher,
+    /** 落库入口：歌单里也要换掉那一条（[playlistId] 为空时用不到）。 */
+    private val library: LibraryStore,
 ) : ViewModel() {
-
-    private val switcher = AppContainer.sourceSwitcher()
 
     private val _state = MutableStateFlow(SwitchSourceUiState())
     val state: StateFlow<SwitchSourceUiState> = _state
@@ -92,7 +94,7 @@ class SwitchSourceViewModel(
             return onDone(true)
         }
         viewModelScope.launch {
-            val replaced = runCatching { AppContainer.library().replaceSong(id, origin, target) }
+            val replaced = runCatching { library.replaceSong(id, origin, target) }
                 .getOrDefault(false)
             if (!switched && !replaced) {
                 PlaybackRepository.playSong(target)

@@ -50,12 +50,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.ChannelConfig
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.DownloadTask
+import top.cyixlq.cymusic.data.repository.LocalMusicRepository
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
 import top.cyixlq.cymusic.ui.download.DownloadTaskList
 import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
@@ -88,7 +89,15 @@ fun LocalMusicScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val viewModel: LocalMusicViewModel = viewModel { LocalMusicViewModel(context.applicationContext) }
+    val viewModel: LocalMusicViewModel = appViewModel { deps ->
+        val appContext = context.applicationContext
+        LocalMusicViewModel(
+            app = appContext,
+            localMusic = LocalMusicRepository(appContext),
+            localStore = deps.localMusic,
+            store = deps.download,
+        )
+    }
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val scanning by viewModel.scanning.collectAsStateWithLifecycle()

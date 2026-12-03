@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.data.AppContainer
+import top.cyixlq.cymusic.data.repository.PlatformRepository
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.Song
@@ -21,6 +21,7 @@ data class PlaylistDetailUiState(
 )
 
 class PlaylistDetailViewModel(
+    private val repository: PlatformRepository,
     private val platform: Platform,
     private val playlistId: String,
 ) : ViewModel() {
@@ -36,7 +37,6 @@ class PlaylistDetailViewModel(
         if (_state.value.loading) return
         _state.value = _state.value.copy(loading = true, error = null)
         viewModelScope.launch {
-            val repository = AppContainer.platform()
             val summaryResult = runCatching { repository.api(platform).playlistInfo(playlistId) }
             val pageResult = runCatching { repository.playlistSongs(platform, playlistId, 1) }
             val error = summaryResult.exceptionOrNull() ?: pageResult.exceptionOrNull()
@@ -56,7 +56,7 @@ class PlaylistDetailViewModel(
         if (current.loading || current.loadingMore) return
         _state.value = current.copy(loadingMore = true)
         viewModelScope.launch {
-            runCatching { AppContainer.platform().playlistSongs(platform, playlistId, next) }
+            runCatching { repository.playlistSongs(platform, playlistId, next) }
                 .onSuccess { page ->
                     _state.value = _state.value.copy(
                         songs = (_state.value.songs + page.items).distinctBy { "${it.platform.id}:${it.id}" },

@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.data.AppContainer
+import top.cyixlq.cymusic.data.repository.PlatformRepository
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
 
@@ -25,6 +25,7 @@ data class BoardDetailUiState(
  * 歌曲由各平台 `boardSongs` 分页获取。
  */
 class BoardDetailViewModel(
+    private val repository: PlatformRepository,
     private val platform: Platform,
     private val boardId: String,
 ) : ViewModel() {
@@ -40,7 +41,7 @@ class BoardDetailViewModel(
         if (_state.value.loading) return
         _state.value = _state.value.copy(loading = true, error = null)
         viewModelScope.launch {
-            runCatching { AppContainer.platform().boardSongs(platform, boardId, 1) }
+            runCatching { repository.boardSongs(platform, boardId, 1) }
                 .onSuccess { page ->
                     _state.value = _state.value.copy(
                         songs = page.items,
@@ -60,7 +61,7 @@ class BoardDetailViewModel(
         if (current.loading || current.loadingMore) return
         _state.value = current.copy(loadingMore = true)
         viewModelScope.launch {
-            runCatching { AppContainer.platform().boardSongs(platform, boardId, next) }
+            runCatching { repository.boardSongs(platform, boardId, next) }
                 .onSuccess { page ->
                     _state.value = _state.value.copy(
                         songs = (_state.value.songs + page.items).distinctBy { "${it.platform.id}:${it.id}" },

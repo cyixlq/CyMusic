@@ -28,10 +28,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Board
+import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 import top.cyixlq.cymusic.utils.getString
@@ -43,7 +43,7 @@ fun BoardsPage(
     /** 底部栏（迷你播放器 + 导航栏）实测高度；列表要预留这么多，否则最后一项被盖住。 */
     bottomContentPadding: androidx.compose.ui.unit.Dp = PLAYER_CARD_RESERVED_HEIGHT,
     onOpenBoard: (Board) -> Unit = {},
-    viewModel: BoardsViewModel = viewModel(),
+    viewModel: BoardsViewModel = appViewModel { deps -> BoardsViewModel(deps.platform) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 

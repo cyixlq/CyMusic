@@ -8,13 +8,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.data.AppContainer
+import top.cyixlq.cymusic.data.LibraryStore
 import top.cyixlq.cymusic.data.repository.LocalPlaylist
 import top.cyixlq.cymusic.model.bean.Song
 
-class PlaylistPickerViewModel(private val songs: List<Song>) : ViewModel() {
-
-    private val library = AppContainer.library()
+class PlaylistPickerViewModel(
+    private val songs: List<Song>,
+    private val library: LibraryStore,
+) : ViewModel() {
 
     private val _error = MutableStateFlow<Throwable?>(null)
     val error: StateFlow<Throwable?> = _error

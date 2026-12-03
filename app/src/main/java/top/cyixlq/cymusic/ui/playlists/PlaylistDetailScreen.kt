@@ -25,10 +25,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
+import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
 import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.AppToolBar
@@ -47,8 +47,9 @@ fun PlaylistDetailScreen(
     playlistId: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: PlaylistDetailViewModel = viewModel {
+    viewModel: PlaylistDetailViewModel = appViewModel { deps ->
         PlaylistDetailViewModel(
+            deps.platform,
             Platform.entries.firstOrNull { it.id == platform } ?: Platform.KW,
             playlistId,
         )

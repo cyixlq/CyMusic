@@ -53,13 +53,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
+import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 
@@ -70,7 +70,12 @@ fun PlaylistsPage(
     modifier: Modifier = Modifier,
     /** 底部栏（迷你播放器 + 导航栏）实测高度；列表在它下方仍绘制，但要预留可滚动空间。 */
     bottomContentPadding: androidx.compose.ui.unit.Dp = PLAYER_CARD_RESERVED_HEIGHT,
-    viewModel: PlaylistsViewModel = viewModel(),
+    viewModel: PlaylistsViewModel = appViewModel { deps ->
+        PlaylistsViewModel(
+            playlistsProvider = { p, s, t, page -> deps.platform.playlists(p, s, t, page) },
+            tagsProvider = { p, s -> deps.platform.playlistTags(p, s) },
+        )
+    },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 

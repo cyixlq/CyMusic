@@ -34,13 +34,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.repository.LocalPlaylist
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
+import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.utils.getString
 import top.cyixlq.cymusic.utils.toastShort
 
@@ -69,8 +69,8 @@ fun openAddToPlaylist(songs: List<Song>) {
 @Composable
 fun AddToPlaylistScreen(
     onBack: () -> Unit,
-    viewModel: PlaylistPickerViewModel = viewModel {
-        PlaylistPickerViewModel(AddToPlaylistSnapshot.songs)
+    viewModel: PlaylistPickerViewModel = appViewModel { deps ->
+        PlaylistPickerViewModel(AddToPlaylistSnapshot.songs, deps.library)
     },
 ) {
     val songs = remember { AddToPlaylistSnapshot.songs }

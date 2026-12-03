@@ -39,12 +39,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Comment
 import top.cyixlq.cymusic.model.bean.CommentKind
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.ui.appViewModel
 
 /** 页签顺序与 Pager 页序一致：热门在前、最新在后。 */
 private val COMMENT_KINDS = listOf(CommentKind.HOT, CommentKind.LATEST)
@@ -55,8 +55,8 @@ fun CommentSheet(
     song: Song,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: CommentViewModel = viewModel(key = "comment:${song.platform.id}:${song.id}") {
-        CommentViewModel(song)
+    viewModel: CommentViewModel = appViewModel(key = "comment:${song.platform.id}:${song.id}") { deps ->
+        CommentViewModel(song, apiProvider = { target -> deps.platform.api(target.platform) })
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()

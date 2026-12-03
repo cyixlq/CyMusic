@@ -7,7 +7,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.model.bean.Comment
 import top.cyixlq.cymusic.model.bean.CommentKind
 import top.cyixlq.cymusic.model.bean.Song
@@ -55,9 +54,8 @@ data class CommentUiState(
  */
 class CommentViewModel(
     private val song: Song,
-    private val apiProvider: (Song) -> top.cyixlq.cymusic.platform.PlatformApi = { target ->
-        AppContainer.platform().api(target.platform)
-    },
+    /** 平台 API 来源；由界面层用 `AppDependencies.platform` 装配，测试注入替身。 */
+    private val apiProvider: (Song) -> top.cyixlq.cymusic.platform.PlatformApi,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CommentUiState())

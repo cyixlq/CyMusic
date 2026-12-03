@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,7 +58,9 @@ fun SettingsScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val appContext = context.applicationContext
-    val viewModel: SettingsViewModel = viewModel { SettingsViewModel(appContext) }
+    val viewModel: SettingsViewModel = viewModel {
+        SettingsViewModel(appContext, AppContainer.desktopLyric(appContext))
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var showLimitPicker by remember { mutableStateOf(false) }

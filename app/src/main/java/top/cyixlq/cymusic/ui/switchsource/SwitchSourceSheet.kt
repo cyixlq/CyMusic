@@ -25,9 +25,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.utils.getString
 import top.cyixlq.cymusic.utils.toastShort
 
@@ -45,8 +45,13 @@ fun SwitchSourceSheet(
     modifier: Modifier = Modifier,
     playlistId: Long? = null,
 ) {
-    val viewModel: SwitchSourceViewModel = viewModel(key = "switch:${song.platform.id}:${song.id}") {
-        SwitchSourceViewModel(song, playlistId)
+    val viewModel: SwitchSourceViewModel = appViewModel(key = "switch:${song.platform.id}:${song.id}") { deps ->
+        SwitchSourceViewModel(
+            origin = song,
+            playlistId = playlistId,
+            switcher = deps.sourceSwitcher,
+            library = deps.library,
+        )
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

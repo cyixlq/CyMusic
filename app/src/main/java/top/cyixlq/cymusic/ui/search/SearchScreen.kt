@@ -51,7 +51,11 @@ import top.cyixlq.cymusic.ui.widget.SearchInput
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalCoroutinesApi::class)
 @Composable
 fun SearchScreen() {
-    val searchViewModel = viewModel(SearchViewModel::class.java)
+    // 用 lambda 工厂而不是 `viewModel(SearchViewModel::class.java)`：后者依赖 Kotlin
+    // 为「参数全带默认值」生成的合成无参构造，构造函数一改就静默失效。
+    // SearchViewModel 目前不读 AppDependencies（它只碰 SettingsStore / PlatformRegistry），
+    // 那两项随平台切口在 Task 5 / Task 7 处理。
+    val searchViewModel: SearchViewModel = viewModel { SearchViewModel() }
 
     // 输入框文字由 ViewModel 持有：进入歌单详情再返回时页面会重组，
     // 放在 remember 里会丢，导致返回后搜索框空白。

@@ -6,7 +6,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.data.repository.BatchSourceSwitcher
 import top.cyixlq.cymusic.data.repository.BatchSwitchPlanner
 import top.cyixlq.cymusic.data.repository.SourceGroup
@@ -112,12 +111,10 @@ data class BatchSwitchUiState(
 class BatchSwitchViewModel(
     private val playlistId: Long,
     songs: List<Song>,
-    /** 搜索器；测试注入假实现，生产走 [AppContainer]。 */
-    private val switcher: BatchSourceSwitcher = BatchSourceSwitcher(AppContainer.sourceSwitcher()),
+    /** 搜索器；由界面层用 `AppDependencies.sourceSwitcher` 装配，测试注入假实现。 */
+    private val switcher: BatchSourceSwitcher,
     /** 落库入口；抽成函数是为了让测试能验证「只提交勾选的行」而不碰数据库。 */
-    private val replaceSongs: suspend (Long, List<Pair<Song, Song>>) -> Int = { id, pairs ->
-        AppContainer.library().replaceSongs(id, pairs)
-    },
+    private val replaceSongs: suspend (Long, List<Pair<Song, Song>>) -> Int,
 ) : ViewModel() {
 
     private var searchJob: Job? = null

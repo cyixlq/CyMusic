@@ -42,12 +42,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.data.repository.LocalPlaylist
-import top.cyixlq.cymusic.ui.widget.PlatformTag
+import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
+import top.cyixlq.cymusic.ui.widget.PlatformTag
 
 @Composable
 fun MinePage(
@@ -57,7 +57,9 @@ fun MinePage(
     modifier: Modifier = Modifier,
     /** 底部栏（迷你播放器 + 导航栏）实测高度；列表要预留这么多，否则最后一项被盖住。 */
     bottomContentPadding: androidx.compose.ui.unit.Dp = PLAYER_CARD_RESERVED_HEIGHT,
-    viewModel: MineViewModel = viewModel(),
+    viewModel: MineViewModel = appViewModel { deps ->
+        MineViewModel(library = deps.library, importer = deps.playlistImporter)
+    },
 ) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()

@@ -50,7 +50,9 @@ fun DesktopLyricSettingsScreen(
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
-    val viewModel: SettingsViewModel = viewModel { SettingsViewModel(appContext) }
+    val viewModel: SettingsViewModel = viewModel {
+        SettingsViewModel(appContext, AppContainer.desktopLyric(appContext))
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val style = state.lyricStyle
 
