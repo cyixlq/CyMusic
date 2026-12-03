@@ -20,13 +20,13 @@ lifecycleViewmodelNav3 = "2.10.0"
 kotlinxSerializationCore = "1.10.0"
 kotlinSerialization = "2.3.10"
 okhttp = "4.12.0"
-coil = "3.3.0"
-palette = "1.0.0"
+coil = "3.6.3"
 media3Session = "1.9.2"
 media3Exoplayer = "1.9.2"
 roborazzi = "1.74.0"
 robolectric = "4.16.1"
 backdrop = "2.0.2"
+kmpalette = "4.0.0"
 room = "2.8.5"
 ksp = "2.3.10"
 work = "2.12.0"
@@ -56,8 +56,9 @@ androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecy
 kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "kotlinxSerializationCore" }
 coil = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
-androidx-palette = { module = "androidx.palette:palette-ktx", version.ref = "palette" }
 backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
+# 4.0.0 起 groupId 从 com.kmpalette 迁到 com.materialkolor.palette
+kmpalette-core = { module = "com.materialkolor.palette:core", version.ref = "kmpalette" }
 androidx-media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3Session" }
 androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3Exoplayer" }
 androidx-media3-datasource = { group = "androidx.media3", name = "media3-datasource", version.ref = "media3Exoplayer" }

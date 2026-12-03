@@ -46,7 +46,7 @@ private const val COLLAPSED_HISTORY_COUNT = 4
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SearchHistoryPanel(
+fun SearchHistoryPanel(
     history: List<String>,
     onSelect: (String) -> Unit,
     onRemove: (String) -> Unit,

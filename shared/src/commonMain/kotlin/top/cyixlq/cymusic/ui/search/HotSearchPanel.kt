@@ -29,7 +29,7 @@ private const val VISIBLE_HOT_WORD_COUNT = 10
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun HotSearchPanel(
+fun HotSearchPanel(
     hotWords: List<String>,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,

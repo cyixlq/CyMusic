@@ -34,7 +34,7 @@ import top.cyixlq.cymusic.ui.res.uiString
  * 右侧只保留三点菜单。滚动到接近底部时回调 [onLoadMore] 继续拉取下一页。
  */
 @Composable
-internal fun SearchSongResults(
+fun SearchSongResults(
     modifier: Modifier = Modifier,
     isRefreshing: Boolean,
     songs: List<Song>,

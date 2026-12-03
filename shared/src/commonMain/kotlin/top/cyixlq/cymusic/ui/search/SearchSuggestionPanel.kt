@@ -30,7 +30,7 @@ import top.cyixlq.cymusic.ui.res.uiIcon
  * 用次要色显示（如歌手名、专辑），点击整行即用该候选去搜索。
  */
 @Composable
-internal fun SearchSuggestionPanel(
+fun SearchSuggestionPanel(
     suggestions: List<SearchSuggestion>,
     onSelect: (SearchSuggestion) -> Unit,
     modifier: Modifier = Modifier,
@@ -86,7 +86,7 @@ internal fun SearchSuggestionPanel(
  * 首位固定为「搜索“xxx”」：用户输入完整歌名时可以直接搜，不必等联想结果点选。
  */
 @Composable
-internal fun SearchSuggestionSheet(
+fun SearchSuggestionSheet(
     query: String,
     suggestions: List<SearchSuggestion>,
     onSearchRaw: () -> Unit,

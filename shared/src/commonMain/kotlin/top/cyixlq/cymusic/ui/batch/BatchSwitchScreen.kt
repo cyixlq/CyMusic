@@ -296,7 +296,7 @@ private fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Unit
  * 批量场景下用户就是要靠「原唱者 vs 目标演唱者」判断这一行该不该要。
  */
 @Composable
-internal fun BatchSwitchRowItem(
+fun BatchSwitchRowItem(
     row: BatchSwitchRow,
     onToggle: () -> Unit,
     onPick: () -> Unit,

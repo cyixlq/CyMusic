@@ -304,7 +304,7 @@ private fun TabLabel(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun LocalSongsTab(
+fun LocalSongsTab(
     songs: List<Song>,
     scanning: Boolean,
     onScan: () -> Unit,

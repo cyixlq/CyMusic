@@ -40,7 +40,7 @@ import top.cyixlq.cymusic.ui.res.uiString
 
 /** 搜索页签：单曲 / 歌单。 */
 @Composable
-internal fun SearchTabRow(selected: SearchTab, onSelect: (SearchTab) -> Unit) {
+fun SearchTabRow(selected: SearchTab, onSelect: (SearchTab) -> Unit) {
     PrimaryTabRow(selectedTabIndex = selected.ordinal) {
         SearchTab.entries.forEach { tab ->
             Tab(
@@ -67,7 +67,7 @@ internal fun SearchTabRow(selected: SearchTab, onSelect: (SearchTab) -> Unit) {
  * 歌单不支持多选，因此这里没有选择状态。
  */
 @Composable
-internal fun SearchPlaylistResults(
+fun SearchPlaylistResults(
     modifier: Modifier = Modifier,
     loading: Boolean,
     playlists: List<PlaylistSummary>,

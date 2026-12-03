@@ -1,9 +1,15 @@
 package top.cyixlq.cymusic.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.ImageBitmap
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
+import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -13,12 +19,19 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import com.kmpalette.extensions.painter.rememberPainterPaletteState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.res.uiString
 
 /**
  * 从封面图提取的配色。
  *
- * 只承载最终两个颜色，不含位图类型——解码与取色都在平台侧完成。
+ * 只承载最终颜色，不含位图类型——解码与取色都由共享层用跨平台库完成。
  */
 data class ArtworkPalette(
     /** 播放页背景渐变的两端。已按「白字可读」压暗。 */
@@ -28,10 +41,11 @@ data class ArtworkPalette(
 )
 
 /**
- * 播放页的平台能力。
+ * 播放页里只能由平台提供的那两件事。
  *
- * 两个共 6 个界面里只有它需要这些：取色要解码位图、沉浸式只有 Android 有
- * systemBars、横屏判定原来读 `LocalConfiguration`（Android 专有 API）。
+ * 取色原本也在这里，但 `kmpalette` 提供了 `ImageBitmap` 级的跨平台实现，
+ * 因此已收回共享层（见 [AlbumArt]）。剩下这两项确实是平台语义：
+ * 沉浸式只有 Android 有 systemBars，横屏判定原来读 `LocalConfiguration`。
  */
 interface PlayerPlatform {
     /** 当前是否横屏。 */
@@ -41,55 +55,31 @@ interface PlayerPlatform {
     /** 进入 / 退出播放页时的系统栏处理；实现自行记住并恢复原状态。 */
     @Composable
     fun ImmersiveEffect(landscape: Boolean)
-
-    /**
-     * 封面组件。平台侧负责解码、取色，并用 [onPalette] 把结果交回来。
-     *
-     * 为什么不让共享层拿位图：`coil3.toBitmap` 与 `androidx.palette` 都没有
-     * 跨平台实现，位图类型一旦进入 commonMain 就编译不过。
-     */
-    @Composable
-    fun AlbumArt(
-        pic: String?,
-        modifier: Modifier,
-        size: Dp,
-        onPalette: (ArtworkPalette) -> Unit,
-    )
 }
 
-/**
- * 默认实现：只画占位图，不取色。
- *
- * 截图测试会以 `pic = null` 直接渲染播放页组件，那里没有平台注入，
- * 也不该为了一个封面去要求整套应用装配。占位图走 `uiIcon`，与真实实现
- * 的 placeholder 是同一张资源，因此基线与线上表现一致。
- */
-private object PlaceholderPlayerPlatform : PlayerPlatform {
+/** 默认实现：预览与测试用，横屏恒 false、不碰系统栏。 */
+private object NoopPlayerPlatform : PlayerPlatform {
     @Composable
     override fun isLandscape(): Boolean = false
 
     @Composable
     override fun ImmersiveEffect(landscape: Boolean) = Unit
-
-    @Composable
-    override fun AlbumArt(
-        pic: String?,
-        modifier: Modifier,
-        size: Dp,
-        onPalette: (ArtworkPalette) -> Unit,
-    ) {
-        Image(
-            painter = uiIcon("ic_thumb_placeholder"),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier.size(size).clip(RoundedCornerShape(10.dp)),
-        )
-    }
 }
 
-val LocalPlayerPlatform = staticCompositionLocalOf<PlayerPlatform> { PlaceholderPlayerPlatform }
 
-/** 封面组件。平台未注入时退化为占位图（见 [PlaceholderPlayerPlatform]）。 */
+val LocalPlayerPlatform = staticCompositionLocalOf<PlayerPlatform> { NoopPlayerPlatform }
+
+/**
+ * 封面组件：加载 + 取色，两端同一份实现，零 expect/actual。
+ *
+ * 路径：Coil 的 `rememberAsyncImagePainter` 给出一个跨平台的 `Painter`，
+ * 再交给 kmpalette 的 `PainterLoader` 画成 `ImageBitmap` 取色。
+ *
+ * 为什么不用更直觉的 `Image.toBitmap()`：它两端返回不同类型（Android 是
+ * `android.graphics.Bitmap`，桌面是 Skia bitmap），一旦引入就得写两套。
+ * 而 `Image` 接口本身只暴露 `draw()`，导不出字节，所以走 `Painter` 是最小的
+ * 公共分母——`Painter` 恰好被 kmpalette 直接支持。
+ */
 @Composable
 fun AlbumArt(
     pic: String?,
@@ -97,11 +87,52 @@ fun AlbumArt(
     size: Dp = 140.dp,
     onPalette: (ArtworkPalette) -> Unit = {},
 ) {
-    LocalPlayerPlatform.current.AlbumArt(
-        pic = pic,
-        modifier = modifier,
-        size = size,
-        onPalette = onPalette,
+    val context = LocalPlatformContext.current
+    val request = remember(pic, context) {
+        ImageRequest.Builder(context).data(pic).build()
+    }
+    val painter = rememberAsyncImagePainter(
+        model = request,
+        // 与迁移前的实现保持一致：本地无图或加载失败时显示同一张占位图。
+        // 截图基线依赖这一点（albumArt_default_placeholder 用例传 pic = null）。
+        placeholder = uiIcon("ic_thumb_placeholder"),
+        error = uiIcon("ic_thumb_placeholder"),
+        fallback = uiIcon("ic_thumb_placeholder"),
+    )
+    val paletteState = rememberPainterPaletteState()
+
+    // 图加载成功后再取色：`generate` 内部会把 Painter 画成位图并缩放到
+    // 采样面积，不必自己管尺寸。
+    val state = painter.state
+    val success = state is AsyncImagePainter.State.Success
+    LaunchedEffect(pic, success) {
+        if (!success) return@LaunchedEffect
+        paletteState.generate(painter)
+    }
+    // 换封面时先清空，避免把上一首的颜色带过来。
+    LaunchedEffect(pic) { paletteState.reset() }
+
+    LaunchedEffect(paletteState.state) {
+        val palette = paletteState.palette ?: return@LaunchedEffect
+        val dominant = palette.dominantSwatch?.rgb
+            ?: palette.mutedSwatch?.rgb
+            ?: return@LaunchedEffect
+        val secondary = listOfNotNull(
+            palette.vibrantSwatch,
+            palette.lightVibrantSwatch,
+            palette.darkVibrantSwatch,
+            palette.mutedSwatch,
+            palette.lightMutedSwatch,
+            palette.darkMutedSwatch,
+        ).map { it.rgb }.firstOrNull { it != dominant } ?: dominant
+        onPalette(paletteFromColors(Color(dominant), Color(secondary)))
+    }
+
+    Image(
+        painter = painter,
+        contentDescription = uiString("song_cover"),
+        contentScale = ContentScale.Crop,
+        modifier = modifier.size(size).clip(RoundedCornerShape(10.dp)),
     )
 }
 
@@ -111,7 +142,7 @@ fun AlbumArt(
  * WCAG 相对亮度对比度。
  *
  * `androidx.core.graphics.ColorUtils.calculateContrast` 是 Android 专有；
- * 公式本身只涉及幂运算与权重，任何平台都能算，因此搬进 commonMain。
+ * 公式本身只涉及幂运算与权重，任何平台都能算，因此放在 commonMain。
  */
 fun contrastRatio(foreground: Color, background: Color): Float {
     val l1 = foreground.luminance() + 0.05f
@@ -133,7 +164,6 @@ fun darkenForWhiteContent(color: Color): Color {
 /** 让 [color] 在一组背景上都达到 4.5:1；不改时返回原色。 */
 fun contrastingColor(color: Color, backgrounds: List<Color>): Color {
     fun minimumContrast(foreground: Color) = backgrounds.minOf { contrastRatio(foreground, it) }
-
     if (minimumContrast(color) >= 4.5f) return color
 
     val target = if (minimumContrast(Color.White) >= minimumContrast(Color.Black)) {

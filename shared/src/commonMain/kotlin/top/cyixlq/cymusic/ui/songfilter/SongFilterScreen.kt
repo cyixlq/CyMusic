@@ -140,7 +140,7 @@ fun SongFilterScreen(onBack: () -> Unit) {
  * 测试则直接驱动这一层验证过滤行为。
  */
 @Composable
-internal fun SongFilterList(
+fun SongFilterList(
     songs: List<Song>,
     query: String,
     onQueryChange: (String) -> Unit,

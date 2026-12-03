@@ -72,6 +72,10 @@ kotlin {
             // 液态玻璃：2.x 起提供 jvm（桌面）与 android 变体，迷你播放器的
             // backdrop 效果因此可以放进 commonMain，两端用同一份实现。
             implementation(libs.backdrop)
+
+            // 跨平台取色：kmpalette 是 androidx.palette 的 KMP 移植，
+            // 核心 API 接收 Compose 的 ImageBitmap，两端都能用。
+            implementation(libs.kmpalette.core)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
