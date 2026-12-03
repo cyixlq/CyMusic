@@ -49,9 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import top.cyixlq.cymusic.ChannelConfig
 import top.cyixlq.cymusic.playback.AndroidPlaybackUi
 import top.cyixlq.cymusic.ui.AppCapabilities
-import top.cyixlq.cymusic.ui.DownloadEnqueuer
 import top.cyixlq.cymusic.ui.LocalCapabilities
-import top.cyixlq.cymusic.ui.LocalDownloadEnqueuer
 import top.cyixlq.cymusic.ui.AndroidSongActionHost
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
 import top.cyixlq.cymusic.ui.LocalPlayerPlatform
@@ -65,7 +63,6 @@ import top.cyixlq.cymusic.ui.platform.AndroidDownloadPlatform
 import top.cyixlq.cymusic.ui.platform.AndroidLocalMusicPlatform
 import top.cyixlq.cymusic.ui.platform.AndroidPlayerPlatform
 import top.cyixlq.cymusic.ui.platform.AndroidSettingsPlatform
-import top.cyixlq.cymusic.ui.widget.enqueueBatchDownload
 
 @Composable
 fun AppNav(hooks: AppNavPlatformHooks) {
@@ -106,9 +103,6 @@ fun AppNav(hooks: AppNavPlatformHooks) {
             LocalSettingsPlatform provides settingsPlatform,
             LocalDownloadPlatform provides downloadPlatform,
             LocalLocalMusicPlatform provides localMusicPlatform,
-            LocalDownloadEnqueuer provides DownloadEnqueuer { songs ->
-                enqueueBatchDownload(context, songs)
-            },
         ) {
         // 启动时检查更新：有更新或请求失败时弹框（见 UpdateCheckDialog）。
         // 平台细节（读 versionCode / 发请求 / 跳链接）都在 AppNavPlatformHooks 后面。

@@ -47,10 +47,12 @@ import top.cyixlq.cymusic.ui.widget.PlatformTag
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
 import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.LocalCapabilities
-import top.cyixlq.cymusic.ui.LocalDownloadEnqueuer
+import top.cyixlq.cymusic.ui.LocalDownloadPlatform
 import top.cyixlq.cymusic.ui.LocalSongActionHost
 import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.data.repository.PreferenceStringStore
+import top.cyixlq.cymusic.data.settings.SettingsStore
 
 /** 多选页；[removeFromPlaylistId] 仅自建歌单传入，用于追加「从歌单移除」。 */
 @Composable
@@ -62,7 +64,7 @@ fun BatchSongsScreen(
     val localLibrary = remember { BatchSongSnapshot.localLibrary }
     val entry = remember { BatchSongSnapshot.entry }
     val batch = remember { BatchSelectionState() }
-    val downloadEnqueuer = LocalDownloadEnqueuer.current
+    val downloadPlatform = LocalDownloadPlatform.current
     val toaster = LocalToaster.current
     val playbackUi = LocalPlaybackUi.current
     val songActionHost = LocalSongActionHost.current
@@ -122,7 +124,9 @@ fun BatchSongsScreen(
             onDownload = {
                 val selected = batch.songs
                 scope.launch {
-                    downloadEnqueuer?.enqueue(selected)
+                    // 批量下载优先音质读自设置；SettingsStore 已在 shared，无需平台介入。
+                    val quality = SettingsStore(PreferenceStringStore).batchQuality()
+                    selected.forEach { downloadPlatform?.enqueue(it, quality) }
                     toaster.showResource("download_started")
                     onBack()
                 }

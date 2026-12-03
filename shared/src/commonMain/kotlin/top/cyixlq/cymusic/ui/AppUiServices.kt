@@ -1,7 +1,6 @@
 package top.cyixlq.cymusic.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
-import top.cyixlq.cymusic.model.bean.Song
 
 /**
  * 平台能力开关。Android 侧由 `ChannelConfig.downloadsEnabled` 决定（Std/Pro），
@@ -27,11 +26,6 @@ interface Toaster {
     fun showResource(name: String, vararg args: Any) {}
 }
 
-/** 批量下载入队：音质选择与调度器都在平台侧。 */
-fun interface DownloadEnqueuer {
-    suspend fun enqueue(songs: List<Song>)
-}
-
 /** 构造 ViewModel 时可用的非依赖类服务。 */
 data class UiServices(
     val toaster: Toaster,
@@ -41,8 +35,6 @@ data class UiServices(
 val LocalCapabilities = staticCompositionLocalOf { AppCapabilities() }
 
 val LocalToaster = staticCompositionLocalOf<Toaster> { NoopToaster }
-
-val LocalDownloadEnqueuer = staticCompositionLocalOf<DownloadEnqueuer?> { null }
 
 /** 空实现：测试与预览默认用它，不产生任何副作用。 */
 object NoopToaster : Toaster {
