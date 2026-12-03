@@ -1,6 +1,5 @@
 package top.cyixlq.cymusic.ui.batch
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,15 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.ChannelConfig
-import top.cyixlq.cymusic.R
-import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
@@ -51,10 +44,13 @@ import top.cyixlq.cymusic.ui.batch.BatchEntry
 import top.cyixlq.cymusic.ui.batch.BatchSongSnapshot
 import top.cyixlq.cymusic.ui.widget.BatchSelectionState
 import top.cyixlq.cymusic.ui.widget.PlatformTag
-import top.cyixlq.cymusic.ui.widget.enqueueBatchDownload
-import top.cyixlq.cymusic.utils.PlaybackRepository
-import top.cyixlq.cymusic.utils.getString
-import top.cyixlq.cymusic.utils.toastShort
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.LocalCapabilities
+import top.cyixlq.cymusic.ui.LocalDownloadEnqueuer
+import top.cyixlq.cymusic.ui.LocalSongActionHost
+import top.cyixlq.cymusic.ui.LocalToaster
+import top.cyixlq.cymusic.ui.res.uiIcon
 
 /** 多选页；[removeFromPlaylistId] 仅自建歌单传入，用于追加「从歌单移除」。 */
 @Composable
@@ -66,16 +62,20 @@ fun BatchSongsScreen(
     val localLibrary = remember { BatchSongSnapshot.localLibrary }
     val entry = remember { BatchSongSnapshot.entry }
     val batch = remember { BatchSelectionState() }
-    val context = LocalContext.current
+    val downloadEnqueuer = LocalDownloadEnqueuer.current
+    val toaster = LocalToaster.current
+    val playbackUi = LocalPlaybackUi.current
+    val songActionHost = LocalSongActionHost.current
+    val downloadsEnabled = LocalCapabilities.current.downloadsEnabled
     val scope = rememberCoroutineScope()
     val allSelected = songs.isNotEmpty() && batch.count >= songs.size
     val removeFromPlaylist: (() -> Unit)? = removeFromPlaylistId?.let { playlistId ->
         {
             val selected = batch.songs
             scope.launch {
-                runCatching { removeSongs(playlistId, selected) }
+                runCatching { songActionHost.removeFromPlaylist(playlistId, selected) }
                     .onSuccess { onBack() }
-                    .onFailure { R.string.batch_action_failed.getString().toastShort() }
+                    .onFailure { toaster.showResource("batch_action_failed") }
             }
         }
     }
@@ -94,7 +94,7 @@ fun BatchSongsScreen(
         )
         if (songs.isEmpty()) {
             LocalStateMessage(
-                text = stringResource(R.string.home_no_songs),
+                text = uiString("home_no_songs"),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -116,29 +116,29 @@ fun BatchSongsScreen(
             // 在线歌单才额外提供「下载」；批量换源只在自建歌单里出现。
             showAddToPlaylist = true,
             // Std 渠道整体关闭下载。
-            showDownload = !localLibrary && ChannelConfig.downloadsEnabled,
+            showDownload = !localLibrary && downloadsEnabled,
             showSwitchSource = entry == BatchEntry.LocalPlaylist && removeFromPlaylistId != null,
-            onAddToPlaylist = { top.cyixlq.cymusic.ui.mylist.openAddToPlaylist(batch.songs) },
+            onAddToPlaylist = { songActionHost.openAddToPlaylist(batch.songs) },
             onDownload = {
                 val selected = batch.songs
                 scope.launch {
-                    enqueueBatchDownload(context, selected)
-                    R.string.download_started.getString().toastShort()
+                    downloadEnqueuer?.enqueue(selected)
+                    toaster.showResource("download_started")
                     onBack()
                 }
             },
             onAddToQueue = {
-                PlaybackRepository.addSongs(batch.songs)
-                R.string.added_to_play_list.getString().toastShort()
+                playbackUi.addSongs(batch.songs)
+                toaster.showResource("added_to_play_list")
                 onBack()
             },
             onSwitchSource = {
                 val playlistId = removeFromPlaylistId
                 if (playlistId == null) {
                     // 入口已经限定了只有本地歌单才显示这个按钮，这里只是兜底。
-                    R.string.batch_switch_no_playlist.getString().toastShort()
+                    toaster.showResource("batch_switch_no_playlist")
                 } else if (batch.count == 0) {
-                    R.string.batch_switch_none_selected.getString().toastShort()
+                    toaster.showResource("batch_switch_none_selected")
                 } else {
                     // 不再在这里直接跑完写库：跳转到批量换源页，先看建议再确认。
                     //
@@ -148,7 +148,7 @@ fun BatchSongsScreen(
                     BatchSwitchSnapshot.songs = batch.songs
                     val nav = LocalNavController.get()
                     if (nav == null || nav.isEmpty()) {
-                        R.string.batch_switch_no_playlist.getString().toastShort()
+                        toaster.showResource("batch_switch_no_playlist")
                     } else {
                         // 原位替换：一次列表变更，不会先闪回到歌单再推入新页。
                         nav[nav.lastIndex] = Route.BatchSwitch(playlistId)
@@ -159,11 +159,6 @@ fun BatchSongsScreen(
         )
     }
 
-}
-
-private suspend fun removeSongs(playlistId: Long, songs: List<Song>) {
-    val library = AppContainer.library()
-    songs.forEach { library.removeSong(playlistId, it) }
 }
 
 @Composable
@@ -184,26 +179,26 @@ private fun BatchTopBar(
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             TextButton(onClick = onToggleAll, enabled = toggleEnabled) {
                 Text(
-                    text = stringResource(
-                        if (allSelected) R.string.batch_select_none else R.string.batch_select_all,
+                    text = uiString(
+                        if (allSelected) "batch_select_none" else "batch_select_all",
                     ),
                 )
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = stringResource(R.string.batch_page_title),
+                text = uiString("batch_page_title"),
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = stringResource(R.string.batch_selected_count, selectedCount),
+                text = uiString("batch_selected_count", selectedCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             TextButton(onClick = onClose) {
-                Text(text = stringResource(R.string.batch_close))
+                Text(text = uiString("batch_close"))
             }
         }
     }
@@ -219,8 +214,8 @@ private fun BatchSongRow(song: Song, selected: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = painterResource(
-                if (selected) R.drawable.baseline_check_circle_24 else R.drawable.outline_circle_24,
+            painter = uiIcon(
+                if (selected) "baseline_check_circle_24" else "outline_circle_24",
             ),
             contentDescription = null,
             tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
@@ -281,38 +276,38 @@ private fun BatchBottomBar(
         ) {
             if (showAddToPlaylist) {
                 BatchAction(
-                    iconRes = R.drawable.outline_playlist_add_24,
-                    label = stringResource(R.string.batch_add_to_playlist),
+                    iconName = "outline_playlist_add_24",
+                    label = uiString("batch_add_to_playlist"),
                     enabled = enabled,
                     onClick = onAddToPlaylist,
                 )
             }
             if (showDownload) {
                 BatchAction(
-                    iconRes = R.drawable.baseline_download_24,
-                    label = stringResource(R.string.batch_download),
+                    iconName = "baseline_download_24",
+                    label = uiString("batch_download"),
                     enabled = enabled,
                     onClick = onDownload,
                 )
             }
             BatchAction(
-                iconRes = R.drawable.outline_queue_music_24,
-                label = stringResource(R.string.add_to_queue),
+                iconName = "outline_queue_music_24",
+                label = uiString("add_to_queue"),
                 enabled = enabled,
                 onClick = onAddToQueue,
             )
             if (showSwitchSource) {
                 BatchAction(
-                    iconRes = R.drawable.baseline_swap_horiz_24,
-                    label = stringResource(R.string.batch_switch_source),
+                    iconName = "baseline_swap_horiz_24",
+                    label = uiString("batch_switch_source"),
                     enabled = enabled,
                     onClick = onSwitchSource,
                 )
             }
             onRemoveFromPlaylist?.let { onRemove ->
                 BatchAction(
-                    iconRes = R.drawable.clear,
-                    label = stringResource(R.string.batch_remove_from_playlist),
+                    iconName = "clear",
+                    label = uiString("batch_remove_from_playlist"),
                     enabled = enabled,
                     onClick = onRemove,
                 )
@@ -323,7 +318,7 @@ private fun BatchBottomBar(
 
 @Composable
 private fun RowScope.BatchAction(
-    @DrawableRes iconRes: Int,
+    iconName: String,
     label: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -343,7 +338,7 @@ private fun RowScope.BatchAction(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
-            painter = painterResource(iconRes),
+            painter = uiIcon(iconName),
             contentDescription = null,
             tint = tint,
             modifier = Modifier.size(24.dp),

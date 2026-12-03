@@ -119,6 +119,64 @@ object AndroidStringTable : StringTable {
         "syncing_playlist" -> R.string.syncing_playlist
         "tab_boards" -> R.string.tab_boards
         "tab_mine" -> R.string.tab_mine
+        "batch_action_failed" -> R.string.batch_action_failed
+        "batch_close" -> R.string.batch_close
+        "batch_download" -> R.string.batch_download
+        "batch_page_title" -> R.string.batch_page_title
+        "batch_remove_from_playlist" -> R.string.batch_remove_from_playlist
+        "batch_select_all" -> R.string.batch_select_all
+        "batch_select_none" -> R.string.batch_select_none
+        "batch_selected_count" -> R.string.batch_selected_count
+        "batch_switch_applied" -> R.string.batch_switch_applied
+        "batch_switch_apply" -> R.string.batch_switch_apply
+        "batch_switch_apply_failed" -> R.string.batch_switch_apply_failed
+        "batch_switch_applying" -> R.string.batch_switch_applying
+        "batch_switch_clear_all" -> R.string.batch_switch_clear_all
+        "batch_switch_filter_all" -> R.string.batch_switch_filter_all
+        "batch_switch_filter_confident" -> R.string.batch_switch_filter_confident
+        "batch_switch_filter_empty" -> R.string.batch_switch_filter_empty
+        "batch_switch_filter_not_found" -> R.string.batch_switch_filter_not_found
+        "batch_switch_filter_weak" -> R.string.batch_switch_filter_weak
+        "batch_switch_merge_hint" -> R.string.batch_switch_merge_hint
+        "batch_switch_no_playlist" -> R.string.batch_switch_no_playlist
+        "batch_switch_none_selected" -> R.string.batch_switch_none_selected
+        "batch_switch_pick" -> R.string.batch_switch_pick
+        "batch_switch_pick_title" -> R.string.batch_switch_pick_title
+        "batch_switch_pick_warn" -> R.string.batch_switch_pick_warn
+        "batch_switch_preferred" -> R.string.batch_switch_preferred
+        "batch_switch_preferred_any" -> R.string.batch_switch_preferred_any
+        "batch_switch_progress" -> R.string.batch_switch_progress
+        "batch_switch_resume" -> R.string.batch_switch_resume
+        "batch_switch_select_all" -> R.string.batch_switch_select_all
+        "batch_switch_source" -> R.string.batch_switch_source
+        "batch_switch_state_confident" -> R.string.batch_switch_state_confident
+        "batch_switch_state_not_found" -> R.string.batch_switch_state_not_found
+        "batch_switch_state_searching" -> R.string.batch_switch_state_searching
+        "batch_switch_state_skipped" -> R.string.batch_switch_state_skipped
+        "batch_switch_state_weak" -> R.string.batch_switch_state_weak
+        "batch_switch_stop" -> R.string.batch_switch_stop
+        "batch_switch_summary" -> R.string.batch_switch_summary
+        "batch_switch_title" -> R.string.batch_switch_title
+        "comment_load_error" -> R.string.comment_load_error
+        "comments_hot" -> R.string.comments_hot
+        "comments_latest" -> R.string.comments_latest
+        "download_started" -> R.string.download_started
+        "home_retry" -> R.string.home_retry
+        "no_comment" -> R.string.no_comment
+        "platform_kg" -> R.string.platform_kg
+        "platform_kw" -> R.string.platform_kw
+        "platform_mg" -> R.string.platform_mg
+        "platform_tx" -> R.string.platform_tx
+        "platform_wy" -> R.string.platform_wy
+        "retry" -> R.string.retry
+        "switch_source_confirm" -> R.string.switch_source_confirm
+        "switch_source_current" -> R.string.switch_source_current
+        "switch_source_done" -> R.string.switch_source_done
+        "switch_source_empty" -> R.string.switch_source_empty
+        "switch_source_failed" -> R.string.switch_source_failed
+        "switch_source_searching" -> R.string.switch_source_searching
+        "switch_source_subtitle" -> R.string.switch_source_subtitle
+        "switch_source_target" -> R.string.switch_source_target
         else -> error("未映射的字符串: $name")
     }
 }
@@ -154,6 +212,10 @@ object AndroidIconTable : IconTable {
             "outline_local_fire_department_24" -> R.drawable.outline_local_fire_department_24
             "outline_playlist_play_24" -> R.drawable.outline_playlist_play_24
             "outline_queue_music_24" -> R.drawable.outline_queue_music_24
+            "baseline_check_circle_24" -> R.drawable.baseline_check_circle_24
+            "baseline_download_24" -> R.drawable.baseline_download_24
+            "baseline_swap_horiz_24" -> R.drawable.baseline_swap_horiz_24
+            "outline_circle_24" -> R.drawable.outline_circle_24
             else -> error("未映射的图标: $name")
         }
     )

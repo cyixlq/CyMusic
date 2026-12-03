@@ -20,4 +20,9 @@ object AndroidSongActionHost : SongActionHost {
     override fun SwitchSourceSheet(song: Song, playlistId: Long?, onDismiss: () -> Unit) {
         SwitchSourceSheet(song = song, playlistId = playlistId, onDismiss = onDismiss)
     }
+
+    override suspend fun removeFromPlaylist(playlistId: Long, songs: List<Song>) {
+        val library = top.cyixlq.cymusic.data.AppContainer.library()
+        songs.forEach { library.removeSong(playlistId, it) }
+    }
 }

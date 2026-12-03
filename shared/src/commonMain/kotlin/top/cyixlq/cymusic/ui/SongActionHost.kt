@@ -21,6 +21,9 @@ interface SongActionHost {
     /** 换源弹层。 */
     @Composable
     fun SwitchSourceSheet(song: Song, playlistId: Long?, onDismiss: () -> Unit)
+
+    /** 从自建歌单里移除若干首（批量页用）。 */
+    suspend fun removeFromPlaylist(playlistId: Long, songs: List<Song>)
 }
 
 /** 默认实现什么都不做：只有平台注入后才真正可用。 */
@@ -32,6 +35,8 @@ private object NoopSongActionHost : SongActionHost {
 
     @Composable
     override fun SwitchSourceSheet(song: Song, playlistId: Long?, onDismiss: () -> Unit) = Unit
+
+    override suspend fun removeFromPlaylist(playlistId: Long, songs: List<Song>) = Unit
 }
 
 val LocalSongActionHost = staticCompositionLocalOf<SongActionHost> { NoopSongActionHost }

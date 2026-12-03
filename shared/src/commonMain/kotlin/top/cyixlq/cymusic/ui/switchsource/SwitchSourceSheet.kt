@@ -21,15 +21,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.ui.appViewModel
-import top.cyixlq.cymusic.utils.getString
-import top.cyixlq.cymusic.utils.toastShort
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.LocalToaster
 
 /**
  * 换源弹窗（对标 lx-music 的 `MusicToggleModal`）。
@@ -45,14 +43,17 @@ fun SwitchSourceSheet(
     modifier: Modifier = Modifier,
     playlistId: Long? = null,
 ) {
-    val viewModel: SwitchSourceViewModel = appViewModel(key = "switch:${song.platform.id}:${song.id}") { deps ->
-        SwitchSourceViewModel(
-            origin = song,
-            playlistId = playlistId,
-            switcher = deps.sourceSwitcher,
-            library = deps.library,
-        )
-    }
+    val viewModel: SwitchSourceViewModel =
+        appViewModel(key = "switch:${song.platform.id}:${song.id}") { deps, ui ->
+            SwitchSourceViewModel(
+                origin = song,
+                playlistId = playlistId,
+                switcher = deps.sourceSwitcher,
+                library = deps.library,
+                playback = ui.playback,
+            )
+        }
+    val toaster = LocalToaster.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -62,12 +63,12 @@ fun SwitchSourceSheet(
         modifier = modifier,
     ) {
         Text(
-            text = stringResource(R.string.switch_source),
+            text = uiString("switch_source"),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
         )
         Text(
-            text = stringResource(R.string.switch_source_subtitle, song.name, song.artist),
+            text = uiString("switch_source_subtitle", song.name, song.artist),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -86,7 +87,7 @@ fun SwitchSourceSheet(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     Text(
-                        text = stringResource(R.string.switch_source_searching),
+                        text = uiString("switch_source_searching"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -98,12 +99,12 @@ fun SwitchSourceSheet(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = stringResource(R.string.switch_source_empty),
+                        text = uiString("switch_source_empty"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     TextButton(onClick = { viewModel.load(refresh = true) }) {
-                        Text(text = stringResource(R.string.home_retry))
+                        Text(text = uiString("home_retry"))
                     }
                 }
             }
@@ -121,10 +122,10 @@ fun SwitchSourceSheet(
             onClick = {
                 viewModel.confirm { ok ->
                     if (ok) {
-                        R.string.switch_source_done.getString().toastShort()
+                        toaster.showResource("switch_source_done")
                         onDismiss()
                     } else {
-                        R.string.switch_source_failed.getString().toastShort()
+                        toaster.showResource("switch_source_failed")
                     }
                 }
             },
@@ -133,7 +134,7 @@ fun SwitchSourceSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Text(text = stringResource(R.string.switch_source_confirm))
+            Text(text = uiString("switch_source_confirm"))
         }
         Spacer(modifier = Modifier.height(8.dp))
     }

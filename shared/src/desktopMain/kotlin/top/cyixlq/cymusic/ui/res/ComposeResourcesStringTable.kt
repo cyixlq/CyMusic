@@ -16,6 +16,10 @@ import cymusic.shared.generated.resources.ic_settings_24
 import cymusic.shared.generated.resources.outline_local_fire_department_24
 import cymusic.shared.generated.resources.outline_playlist_play_24
 import cymusic.shared.generated.resources.outline_queue_music_24
+import cymusic.shared.generated.resources.baseline_check_circle_24
+import cymusic.shared.generated.resources.baseline_download_24
+import cymusic.shared.generated.resources.baseline_swap_horiz_24
+import cymusic.shared.generated.resources.outline_circle_24
 import cymusic.shared.generated.resources.baseline_clear_24
 import cymusic.shared.generated.resources.outline_playlist_add_24
 import cymusic.shared.generated.resources.baseline_more_vert_24
@@ -105,6 +109,64 @@ import cymusic.shared.generated.resources.sync_playlist_up_to_date
 import cymusic.shared.generated.resources.syncing_playlist
 import cymusic.shared.generated.resources.tab_boards
 import cymusic.shared.generated.resources.tab_mine
+import cymusic.shared.generated.resources.batch_action_failed
+import cymusic.shared.generated.resources.batch_close
+import cymusic.shared.generated.resources.batch_download
+import cymusic.shared.generated.resources.batch_page_title
+import cymusic.shared.generated.resources.batch_remove_from_playlist
+import cymusic.shared.generated.resources.batch_select_all
+import cymusic.shared.generated.resources.batch_select_none
+import cymusic.shared.generated.resources.batch_selected_count
+import cymusic.shared.generated.resources.batch_switch_applied
+import cymusic.shared.generated.resources.batch_switch_apply
+import cymusic.shared.generated.resources.batch_switch_apply_failed
+import cymusic.shared.generated.resources.batch_switch_applying
+import cymusic.shared.generated.resources.batch_switch_clear_all
+import cymusic.shared.generated.resources.batch_switch_filter_all
+import cymusic.shared.generated.resources.batch_switch_filter_confident
+import cymusic.shared.generated.resources.batch_switch_filter_empty
+import cymusic.shared.generated.resources.batch_switch_filter_not_found
+import cymusic.shared.generated.resources.batch_switch_filter_weak
+import cymusic.shared.generated.resources.batch_switch_merge_hint
+import cymusic.shared.generated.resources.batch_switch_no_playlist
+import cymusic.shared.generated.resources.batch_switch_none_selected
+import cymusic.shared.generated.resources.batch_switch_pick
+import cymusic.shared.generated.resources.batch_switch_pick_title
+import cymusic.shared.generated.resources.batch_switch_pick_warn
+import cymusic.shared.generated.resources.batch_switch_preferred
+import cymusic.shared.generated.resources.batch_switch_preferred_any
+import cymusic.shared.generated.resources.batch_switch_progress
+import cymusic.shared.generated.resources.batch_switch_resume
+import cymusic.shared.generated.resources.batch_switch_select_all
+import cymusic.shared.generated.resources.batch_switch_source
+import cymusic.shared.generated.resources.batch_switch_state_confident
+import cymusic.shared.generated.resources.batch_switch_state_not_found
+import cymusic.shared.generated.resources.batch_switch_state_searching
+import cymusic.shared.generated.resources.batch_switch_state_skipped
+import cymusic.shared.generated.resources.batch_switch_state_weak
+import cymusic.shared.generated.resources.batch_switch_stop
+import cymusic.shared.generated.resources.batch_switch_summary
+import cymusic.shared.generated.resources.batch_switch_title
+import cymusic.shared.generated.resources.comment_load_error
+import cymusic.shared.generated.resources.comments_hot
+import cymusic.shared.generated.resources.comments_latest
+import cymusic.shared.generated.resources.download_started
+import cymusic.shared.generated.resources.home_retry
+import cymusic.shared.generated.resources.no_comment
+import cymusic.shared.generated.resources.platform_kg
+import cymusic.shared.generated.resources.platform_kw
+import cymusic.shared.generated.resources.platform_mg
+import cymusic.shared.generated.resources.platform_tx
+import cymusic.shared.generated.resources.platform_wy
+import cymusic.shared.generated.resources.retry
+import cymusic.shared.generated.resources.switch_source_confirm
+import cymusic.shared.generated.resources.switch_source_current
+import cymusic.shared.generated.resources.switch_source_done
+import cymusic.shared.generated.resources.switch_source_empty
+import cymusic.shared.generated.resources.switch_source_failed
+import cymusic.shared.generated.resources.switch_source_searching
+import cymusic.shared.generated.resources.switch_source_subtitle
+import cymusic.shared.generated.resources.switch_source_target
 import cymusic.shared.generated.resources.about_audio
 import cymusic.shared.generated.resources.about_copyright_title
 import cymusic.shared.generated.resources.about_copyright
@@ -233,6 +295,64 @@ object ComposeResourcesStringTable : StringTable {
         "syncing_playlist" -> Res.string.syncing_playlist
         "tab_boards" -> Res.string.tab_boards
         "tab_mine" -> Res.string.tab_mine
+        "batch_action_failed" -> Res.string.batch_action_failed
+        "batch_close" -> Res.string.batch_close
+        "batch_download" -> Res.string.batch_download
+        "batch_page_title" -> Res.string.batch_page_title
+        "batch_remove_from_playlist" -> Res.string.batch_remove_from_playlist
+        "batch_select_all" -> Res.string.batch_select_all
+        "batch_select_none" -> Res.string.batch_select_none
+        "batch_selected_count" -> Res.string.batch_selected_count
+        "batch_switch_applied" -> Res.string.batch_switch_applied
+        "batch_switch_apply" -> Res.string.batch_switch_apply
+        "batch_switch_apply_failed" -> Res.string.batch_switch_apply_failed
+        "batch_switch_applying" -> Res.string.batch_switch_applying
+        "batch_switch_clear_all" -> Res.string.batch_switch_clear_all
+        "batch_switch_filter_all" -> Res.string.batch_switch_filter_all
+        "batch_switch_filter_confident" -> Res.string.batch_switch_filter_confident
+        "batch_switch_filter_empty" -> Res.string.batch_switch_filter_empty
+        "batch_switch_filter_not_found" -> Res.string.batch_switch_filter_not_found
+        "batch_switch_filter_weak" -> Res.string.batch_switch_filter_weak
+        "batch_switch_merge_hint" -> Res.string.batch_switch_merge_hint
+        "batch_switch_no_playlist" -> Res.string.batch_switch_no_playlist
+        "batch_switch_none_selected" -> Res.string.batch_switch_none_selected
+        "batch_switch_pick" -> Res.string.batch_switch_pick
+        "batch_switch_pick_title" -> Res.string.batch_switch_pick_title
+        "batch_switch_pick_warn" -> Res.string.batch_switch_pick_warn
+        "batch_switch_preferred" -> Res.string.batch_switch_preferred
+        "batch_switch_preferred_any" -> Res.string.batch_switch_preferred_any
+        "batch_switch_progress" -> Res.string.batch_switch_progress
+        "batch_switch_resume" -> Res.string.batch_switch_resume
+        "batch_switch_select_all" -> Res.string.batch_switch_select_all
+        "batch_switch_source" -> Res.string.batch_switch_source
+        "batch_switch_state_confident" -> Res.string.batch_switch_state_confident
+        "batch_switch_state_not_found" -> Res.string.batch_switch_state_not_found
+        "batch_switch_state_searching" -> Res.string.batch_switch_state_searching
+        "batch_switch_state_skipped" -> Res.string.batch_switch_state_skipped
+        "batch_switch_state_weak" -> Res.string.batch_switch_state_weak
+        "batch_switch_stop" -> Res.string.batch_switch_stop
+        "batch_switch_summary" -> Res.string.batch_switch_summary
+        "batch_switch_title" -> Res.string.batch_switch_title
+        "comment_load_error" -> Res.string.comment_load_error
+        "comments_hot" -> Res.string.comments_hot
+        "comments_latest" -> Res.string.comments_latest
+        "download_started" -> Res.string.download_started
+        "home_retry" -> Res.string.home_retry
+        "no_comment" -> Res.string.no_comment
+        "platform_kg" -> Res.string.platform_kg
+        "platform_kw" -> Res.string.platform_kw
+        "platform_mg" -> Res.string.platform_mg
+        "platform_tx" -> Res.string.platform_tx
+        "platform_wy" -> Res.string.platform_wy
+        "retry" -> Res.string.retry
+        "switch_source_confirm" -> Res.string.switch_source_confirm
+        "switch_source_current" -> Res.string.switch_source_current
+        "switch_source_done" -> Res.string.switch_source_done
+        "switch_source_empty" -> Res.string.switch_source_empty
+        "switch_source_failed" -> Res.string.switch_source_failed
+        "switch_source_searching" -> Res.string.switch_source_searching
+        "switch_source_subtitle" -> Res.string.switch_source_subtitle
+        "switch_source_target" -> Res.string.switch_source_target
         else -> error("未映射的字符串: $name")
     }
 }
@@ -268,6 +388,10 @@ object ComposeResourcesIconTable : IconTable {
             "outline_local_fire_department_24" -> Res.drawable.outline_local_fire_department_24
             "outline_playlist_play_24" -> Res.drawable.outline_playlist_play_24
             "outline_queue_music_24" -> Res.drawable.outline_queue_music_24
+            "baseline_check_circle_24" -> Res.drawable.baseline_check_circle_24
+            "baseline_download_24" -> Res.drawable.baseline_download_24
+            "baseline_swap_horiz_24" -> Res.drawable.baseline_swap_horiz_24
+            "outline_circle_24" -> Res.drawable.outline_circle_24
             else -> error("未映射的图标: $name")
         }
     )

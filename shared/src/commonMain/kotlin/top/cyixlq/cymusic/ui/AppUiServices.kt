@@ -33,7 +33,10 @@ fun interface DownloadEnqueuer {
 }
 
 /** 构造 ViewModel 时可用的非依赖类服务。 */
-data class UiServices(val toaster: Toaster)
+data class UiServices(
+    val toaster: Toaster,
+    val playback: PlaybackUi = EmptyPlaybackUiForServices,
+)
 
 val LocalCapabilities = staticCompositionLocalOf { AppCapabilities() }
 

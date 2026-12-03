@@ -42,5 +42,6 @@ inline fun <reified VM : ViewModel> appViewModel(
 ): VM {
     val dependencies = LocalAppDependencies.current
     val toaster = LocalToaster.current
-    return viewModel(key = key) { factory(dependencies, UiServices(toaster)) }
+    val playback = LocalPlaybackUi.current
+    return viewModel(key = key) { factory(dependencies, UiServices(toaster, playback)) }
 }

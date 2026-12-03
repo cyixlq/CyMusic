@@ -26,6 +26,6 @@ object AndroidPlaybackUi : PlaybackUi {
     override fun skipToPrevious() = PlaybackRepository.skipToPrevious()
     override fun skipToNext() = PlaybackRepository.skipToNext()
     override fun togglePlaybackMode() = PlaybackRepository.togglePlaybackMode()
-    override fun switchSource(origin: Song, target: Song, quality: Quality): Boolean =
-        PlaybackRepository.switchSource(origin, target, quality)
+    override fun switchSource(origin: Song, target: Song): Boolean =
+        PlaybackRepository.switchSource(origin, target)
 }

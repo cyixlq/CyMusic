@@ -10,7 +10,8 @@ import top.cyixlq.cymusic.data.repository.SongSourceSwitcher
 import top.cyixlq.cymusic.data.repository.SourceGroup
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
-import top.cyixlq.cymusic.utils.PlaybackRepository
+import top.cyixlq.cymusic.ui.EmptyPlaybackUiForServices
+import top.cyixlq.cymusic.ui.PlaybackUi
 
 data class SwitchSourceUiState(
     val loading: Boolean = true,
@@ -35,6 +36,7 @@ class SwitchSourceViewModel(
     private val switcher: SongSourceSwitcher,
     /** 落库入口：歌单里也要换掉那一条（[playlistId] 为空时用不到）。 */
     private val library: LibraryStore,
+    private val playback: PlaybackUi = EmptyPlaybackUiForServices,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SwitchSourceUiState())
@@ -87,17 +89,17 @@ class SwitchSourceViewModel(
      */
     fun confirm(onDone: (Boolean) -> Unit) {
         val target = _state.value.picked ?: return onDone(false)
-        val switched = PlaybackRepository.switchSource(origin, target)
+        val switched = playback.switchSource(origin, target)
         val id = playlistId
         if (id == null) {
-            if (!switched) PlaybackRepository.playSong(target)
+            if (!switched) playback.playSong(target)
             return onDone(true)
         }
         viewModelScope.launch {
             val replaced = runCatching { library.replaceSong(id, origin, target) }
                 .getOrDefault(false)
             if (!switched && !replaced) {
-                PlaybackRepository.playSong(target)
+                playback.playSong(target)
             }
             onDone(true)
         }

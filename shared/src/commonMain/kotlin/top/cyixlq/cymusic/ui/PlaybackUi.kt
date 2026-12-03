@@ -32,7 +32,7 @@ interface PlaybackUi {
     fun skipToPrevious()
     fun skipToNext()
     fun togglePlaybackMode()
-    fun switchSource(origin: Song, target: Song, quality: Quality): Boolean
+    fun switchSource(origin: Song, target: Song): Boolean
 }
 
 /**
@@ -42,7 +42,7 @@ interface PlaybackUi {
  * 不会注入应用级依赖）。生产环境由 AppNav 覆盖成真实实现，缺注入不会静默降级——
  * 只有「什么都没在播」这一种中性表现。
  */
-private object EmptyPlaybackUi : PlaybackUi {
+object EmptyPlaybackUiForServices : PlaybackUi {
     override val state: StateFlow<PlaybackState> = MutableStateFlow(PlaybackState())
     override val queueState: StateFlow<PlaybackQueueState> = MutableStateFlow(PlaybackQueueState())
 
@@ -58,7 +58,7 @@ private object EmptyPlaybackUi : PlaybackUi {
     override fun skipToPrevious() = Unit
     override fun skipToNext() = Unit
     override fun togglePlaybackMode() = Unit
-    override fun switchSource(origin: Song, target: Song, quality: Quality): Boolean = false
+    override fun switchSource(origin: Song, target: Song): Boolean = false
 }
 
-val LocalPlaybackUi = staticCompositionLocalOf<PlaybackUi> { EmptyPlaybackUi }
+val LocalPlaybackUi = staticCompositionLocalOf<PlaybackUi> { EmptyPlaybackUiForServices }
