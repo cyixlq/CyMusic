@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter
 import cymusic.shared.generated.resources.Res
 import cymusic.shared.generated.resources.back
+import cymusic.shared.generated.resources.baseline_arrow_drop_up_24
+import cymusic.shared.generated.resources.baseline_arrow_drop_down_24
 import cymusic.shared.generated.resources.baseline_clear_24
 import cymusic.shared.generated.resources.outline_playlist_add_24
 import cymusic.shared.generated.resources.baseline_more_vert_24
@@ -37,6 +39,16 @@ import cymusic.shared.generated.resources.about_title
 import cymusic.shared.generated.resources.about_data_source_title
 import cymusic.shared.generated.resources.about_data_source
 import cymusic.shared.generated.resources.about_audio_title
+import cymusic.shared.generated.resources.sort_latest
+import cymusic.shared.generated.resources.sort_hot
+import cymusic.shared.generated.resources.sort_recommend
+import cymusic.shared.generated.resources.playlist_tag_empty
+import cymusic.shared.generated.resources.playlist_tag_load_failed
+import cymusic.shared.generated.resources.playlist_tags_tab
+import cymusic.shared.generated.resources.tab_playlists
+import cymusic.shared.generated.resources.comments
+import cymusic.shared.generated.resources.playlist_tag_collapse
+import cymusic.shared.generated.resources.playlist_tag_expand
 import cymusic.shared.generated.resources.about_audio
 import cymusic.shared.generated.resources.about_copyright_title
 import cymusic.shared.generated.resources.about_copyright
@@ -109,6 +121,16 @@ object ComposeResourcesStringTable : StringTable {
         "about_copyright" -> Res.string.about_copyright
         "home_load_failed" -> Res.string.home_load_failed
         "home_no_songs" -> Res.string.home_no_songs
+        "sort_latest" -> Res.string.sort_latest
+        "sort_hot" -> Res.string.sort_hot
+        "sort_recommend" -> Res.string.sort_recommend
+        "playlist_tag_empty" -> Res.string.playlist_tag_empty
+        "playlist_tag_load_failed" -> Res.string.playlist_tag_load_failed
+        "playlist_tags_tab" -> Res.string.playlist_tags_tab
+        "tab_playlists" -> Res.string.tab_playlists
+        "comments" -> Res.string.comments
+        "playlist_tag_collapse" -> Res.string.playlist_tag_collapse
+        "playlist_tag_expand" -> Res.string.playlist_tag_expand
         else -> error("未映射的字符串: $name")
     }
 }
@@ -132,6 +154,8 @@ object ComposeResourcesIconTable : IconTable {
             "outline_playlist_add_24" -> Res.drawable.outline_playlist_add_24
             "baseline_more_vert_24" -> Res.drawable.baseline_more_vert_24
             "baseline_pause_circle_outline_24" -> Res.drawable.baseline_pause_circle_outline_24
+            "baseline_arrow_drop_up_24" -> Res.drawable.baseline_arrow_drop_up_24
+            "baseline_arrow_drop_down_24" -> Res.drawable.baseline_arrow_drop_down_24
             else -> error("未映射的图标: $name")
         }
     )

@@ -62,6 +62,16 @@ object AndroidStringTable : StringTable {
         "about_copyright" -> R.string.about_copyright
         "home_load_failed" -> R.string.home_load_failed
         "home_no_songs" -> R.string.home_no_songs
+        "sort_latest" -> R.string.sort_latest
+        "sort_hot" -> R.string.sort_hot
+        "sort_recommend" -> R.string.sort_recommend
+        "playlist_tag_empty" -> R.string.playlist_tag_empty
+        "playlist_tag_load_failed" -> R.string.playlist_tag_load_failed
+        "playlist_tags_tab" -> R.string.playlist_tags_tab
+        "tab_playlists" -> R.string.tab_playlists
+        "comments" -> R.string.comments
+        "playlist_tag_collapse" -> R.string.playlist_tag_collapse
+        "playlist_tag_expand" -> R.string.playlist_tag_expand
         else -> error("未映射的字符串: $name")
     }
 }
@@ -85,6 +95,8 @@ object AndroidIconTable : IconTable {
             "outline_playlist_add_24" -> R.drawable.outline_playlist_add_24
             "baseline_more_vert_24" -> R.drawable.baseline_more_vert_24
             "baseline_pause_circle_outline_24" -> R.drawable.baseline_pause_circle_outline_24
+            "baseline_arrow_drop_up_24" -> R.drawable.baseline_arrow_drop_up_24
+            "baseline_arrow_drop_down_24" -> R.drawable.baseline_arrow_drop_down_24
             else -> error("未映射的图标: $name")
         }
     )

@@ -48,19 +48,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
 import top.cyixlq.cymusic.ui.appViewModel
-import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -142,8 +141,8 @@ fun PlaylistsPage(
                 // （空列表时网格会显示加载中，所以这两种要给明确文案）。
                 val tagsProblem = when {
                     tab !is PlaylistTab.Tags -> null
-                    state.tagsError != null -> stringResource(R.string.playlist_tag_load_failed)
-                    state.tagsLoaded && state.tags.isEmpty() -> stringResource(R.string.playlist_tag_empty)
+                    state.tagsError != null -> uiString("playlist_tag_load_failed")
+                    state.tagsLoaded && state.tags.isEmpty() -> uiString("playlist_tag_empty")
                     else -> null
                 }
                 SortGrid(
@@ -233,9 +232,9 @@ private fun PlaylistTabRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = when (tab) {
-                                is PlaylistTab.Sort -> stringResource(sortLabel(tab.sort))
+                                is PlaylistTab.Sort -> uiString(sortLabel(tab.sort))
                                 PlaylistTab.Tags -> selectedTag?.name
-                                    ?: stringResource(R.string.playlist_tags_tab)
+                                    ?: uiString("playlist_tags_tab")
                             },
                             style = MaterialTheme.typography.titleSmall,
                             color = color,
@@ -244,13 +243,13 @@ private fun PlaylistTabRow(
                         )
                         if (tab is PlaylistTab.Tags) {
                             Icon(
-                                painter = painterResource(
-                                    if (tagsExpanded) R.drawable.baseline_arrow_drop_up_24
-                                    else R.drawable.baseline_arrow_drop_down_24,
+                                painter = uiIcon(
+                                    if (tagsExpanded) "baseline_arrow_drop_up_24"
+                                    else "baseline_arrow_drop_down_24",
                                 ),
-                                contentDescription = stringResource(
-                                    if (tagsExpanded) R.string.playlist_tag_collapse
-                                    else R.string.playlist_tag_expand,
+                                contentDescription = uiString(
+                                    if (tagsExpanded) "playlist_tag_collapse"
+                                    else "playlist_tag_expand",
                                 ),
                                 tint = color,
                                 modifier = Modifier.size(18.dp),
@@ -310,14 +309,14 @@ private fun PlaylistTagSheet(
                 ) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
 
                 failed -> Text(
-                    text = stringResource(R.string.playlist_tag_load_failed),
+                    text = uiString("playlist_tag_load_failed"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 16.dp),
                 )
 
                 loaded && tags.isEmpty() -> Text(
-                    text = stringResource(R.string.playlist_tag_empty),
+                    text = uiString("playlist_tag_empty"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 16.dp),
@@ -401,7 +400,7 @@ private fun SortGrid(
         // 没有可点区域就变成一句空话。
         sortState.error != null && sortState.items.isEmpty() ->
             LocalStateMessage(
-                text = stringResource(R.string.home_load_failed),
+                text = uiString("home_load_failed"),
                 modifier = Modifier.fillMaxSize().clickable(onClick = onRetry),
             )
         sortState.items.isEmpty() && emptyHint != null ->
@@ -410,7 +409,7 @@ private fun SortGrid(
                 modifier = Modifier.fillMaxSize().clickable(onClick = onRetry),
             )
         sortState.items.isEmpty() && sortState.loaded ->
-            LocalStateMessage(text = stringResource(R.string.home_no_songs))
+            LocalStateMessage(text = uiString("home_no_songs"))
         sortState.items.isEmpty() -> CenterProgress()
         else -> LazyVerticalGrid(
             state = gridState,
@@ -442,10 +441,10 @@ private fun SortGrid(
 }
 
 /** 排序页签的显示名（D1：各平台可用排序不同）。 */
-internal fun sortLabel(sort: PlaylistSort): Int = when (sort) {
-    PlaylistSort.NEW -> R.string.sort_latest
-    PlaylistSort.HOT -> R.string.sort_hot
-    PlaylistSort.RECOMMEND -> R.string.sort_recommend
+internal fun sortLabel(sort: PlaylistSort): String = when (sort) {
+    PlaylistSort.NEW -> "sort_latest"
+    PlaylistSort.HOT -> "sort_hot"
+    PlaylistSort.RECOMMEND -> "sort_recommend"
 }
 
 /**
@@ -463,8 +462,8 @@ private fun PlaylistCard(playlist: PlaylistSummary, onClick: () -> Unit) {
     ) {
         AsyncImage(
             model = playlist.cover,
-            placeholder = painterResource(R.drawable.ic_thumb_placeholder),
-            error = painterResource(R.drawable.ic_thumb_placeholder),
+            placeholder = uiIcon("ic_thumb_placeholder"),
+            error = uiIcon("ic_thumb_placeholder"),
             contentDescription = null,
             modifier = Modifier
                 .fillMaxWidth()
@@ -489,7 +488,7 @@ private fun CenterProgress() {
 }
 
 /** 与对标 formatPlayCount 一致：<1万 原值；≥1万 x.x万；≥1亿 x.x亿。 */
-internal fun formatPlayCount(count: Long): String = when {
+fun formatPlayCount(count: Long): String = when {
     count > 100_000_000L -> "%.1f亿".format((count / 10_000_000).toDouble() / 10.0)
     count > 10_000L -> "%.1f万".format((count / 1_000).toDouble() / 10.0)
     else -> count.toString()

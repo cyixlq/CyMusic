@@ -21,22 +21,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import top.cyixlq.cymusic.R
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
-import top.cyixlq.cymusic.ui.mylist.LocalStateMessage
+import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.CollapsingCoverHeader
 import top.cyixlq.cymusic.ui.widget.FloatingToolbarPlayerScaffold
 import top.cyixlq.cymusic.ui.widget.SongListActions
 import top.cyixlq.cymusic.ui.widget.SongListItem
-import top.cyixlq.cymusic.utils.PlaybackRepository
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.res.uiString
 
 /** 工具栏开始淡出的滚动距离（dp）。超过后能保证 ToolBar 不遮挡列表内容。 */
 private val TOOLBAR_FADE_START_DP = 220.dp
@@ -56,6 +54,7 @@ fun PlaylistDetailScreen(
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val playbackUi = LocalPlaybackUi.current
     val listState = rememberLazyListState()
 
     val shouldLoadMore by remember {
@@ -87,7 +86,7 @@ fun PlaylistDetailScreen(
         collapsedFraction = collapsedFraction,
         toolbar = { fraction ->
             AppToolBar(
-                title = state.summary?.name ?: stringResource(R.string.tab_playlists),
+                title = state.summary?.name ?: uiString("tab_playlists"),
                 subtitle = state.summary?.author,
                 collapsedFraction = fraction,
                 // 折叠标题栏：展开时由封面大图承担标题，收起后才显示工具栏标题。
@@ -104,7 +103,7 @@ fun PlaylistDetailScreen(
             ) { CircularProgressIndicator() }
 
             state.error != null && state.songs.isEmpty() ->
-                LocalStateMessage(text = stringResource(R.string.home_load_failed))
+                LocalStateMessage(text = uiString("home_load_failed"))
 
             else -> LazyColumn(
                 state = listState,
@@ -124,7 +123,7 @@ fun PlaylistDetailScreen(
                 if (state.songs.isEmpty()) {
                     item(key = "empty") {
                         LocalStateMessage(
-                            text = stringResource(R.string.home_no_songs),
+                            text = uiString("home_no_songs"),
                             modifier = Modifier.fillMaxWidth().height(200.dp),
                         )
                     }
@@ -133,7 +132,7 @@ fun PlaylistDetailScreen(
                         // 在线歌单是分页取回的，只搜已加载的部分会漏歌，因此不给搜索入口；
                         // 「加入播放队列」由「多选」页承担。
                         SongListActions(
-                            onPlayAll = { PlaybackRepository.playSongs(state.songs) },
+                            onPlayAll = { playbackUi.playSongs(state.songs) },
                             enabled = state.songs.isNotEmpty(),
                             onBatch = { openBatchSongs(state.songs) },
                         )
@@ -141,7 +140,7 @@ fun PlaylistDetailScreen(
                     itemsIndexed(state.songs, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
                         SongListItem(
                             song = song,
-                            onClick = { PlaybackRepository.playSong(song) },
+                            onClick = { playbackUi.playSong(song) },
                             index = index + 1,
                         )
                     }
