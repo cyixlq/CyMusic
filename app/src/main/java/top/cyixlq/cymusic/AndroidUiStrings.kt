@@ -18,22 +18,29 @@ import top.cyixlq.cymusic.ui.res.StringTable
  */
 object AndroidStringTable : StringTable {
     @Composable
-    override fun string(name: String): String = stringResource(
-        when (name) {
-            "back" -> R.string.back
-            "cancel" -> R.string.cancel
-            "clear" -> R.string.clear
-            "delete" -> R.string.delete
-            "search" -> R.string.search
-            "play_all_songs" -> R.string.play_all_songs
-            "no_lyric" -> R.string.no_lyric
-            "toggle_play_mode" -> R.string.toggle_play_mode
-            "batch_mode" -> R.string.batch_mode
-            "delete_confirm_message" -> R.string.delete_confirm_message
-            "delete_confirm_with_file" -> R.string.delete_confirm_with_file
-            else -> error("未映射的字符串: $name")
-        }
-    )
+    override fun string(name: String): String = stringResource(idOf(name))
+
+    @Composable
+    override fun string(name: String, vararg args: Any): String =
+        stringResource(idOf(name), *args)
+
+    private fun idOf(name: String): Int = when (name) {
+        "back" -> R.string.back
+        "cancel" -> R.string.cancel
+        "clear" -> R.string.clear
+        "delete" -> R.string.delete
+        "search" -> R.string.search
+        "play_all_songs" -> R.string.play_all_songs
+        "no_lyric" -> R.string.no_lyric
+        "toggle_play_mode" -> R.string.toggle_play_mode
+        "batch_mode" -> R.string.batch_mode
+        "delete_confirm_message" -> R.string.delete_confirm_message
+        "delete_confirm_with_file" -> R.string.delete_confirm_with_file
+        "remove" -> R.string.remove
+        "song_cover" -> R.string.song_cover
+        "playlist_song_count" -> R.string.playlist_song_count
+        else -> error("未映射的字符串: $name")
+    }
 }
 
 object AndroidIconTable : IconTable {
@@ -49,6 +56,8 @@ object AndroidIconTable : IconTable {
             "outline_shuffle_24" -> R.drawable.outline_shuffle_24
             "search" -> R.drawable.search
             "clear" -> R.drawable.clear
+            "baseline_clear_24" -> R.drawable.baseline_clear_24
+            "ic_thumb_placeholder" -> R.drawable.ic_thumb_placeholder
             else -> error("未映射的图标: $name")
         }
     )

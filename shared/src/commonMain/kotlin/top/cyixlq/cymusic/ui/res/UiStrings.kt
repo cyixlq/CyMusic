@@ -19,9 +19,19 @@ import androidx.compose.ui.graphics.painter.Painter
  */
 object UiStrings
 
-fun interface StringTable {
+/**
+ * 文案表。两个方法：无参的 [string] 与带格式参数的 [string]（如 `%1$d 首`）。
+ *
+ * 格式化交给两端原生实现（Android 的 `stringResource(id, *args)`、桌面的
+ * `stringResource(Res.string.x, *args)`），共享层不自己替换占位符——
+ * 手写替换只认 `%1$d`，遇到 `%1$s` 或多参数会静默出错。
+ */
+interface StringTable {
     @Composable
     fun string(name: String): String
+
+    @Composable
+    fun string(name: String, vararg args: Any): String
 }
 
 fun interface IconTable {
@@ -42,7 +52,14 @@ object UiStringsProvider {
     fun icons(): IconTable = icons ?: FallbackIconTable
 }
 
-private val FallbackStringTable = StringTable { name -> name }
+private object FallbackStringTable : StringTable {
+    @Composable
+    override fun string(name: String): String = name
+
+    @Composable
+    override fun string(name: String, vararg args: Any): String = name
+}
+
 private val FallbackIconTable = IconTable { _ ->
     androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color.Transparent)
 }
@@ -52,6 +69,11 @@ val LocalIconTable = staticCompositionLocalOf { UiStringsProvider.icons() }
 
 @Composable
 fun uiString(name: String): String = LocalStringTable.current.string(name)
+
+/** 带格式参数的文案，例如 `uiString("playlist_song_count", 12)`。 */
+@Composable
+fun uiString(name: String, vararg args: Any): String =
+    LocalStringTable.current.string(name, *args)
 
 @Composable
 fun uiIcon(name: String): Painter = LocalIconTable.current.icon(name)

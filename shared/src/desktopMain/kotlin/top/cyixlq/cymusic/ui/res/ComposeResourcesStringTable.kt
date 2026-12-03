@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter
 import cymusic.shared.generated.resources.Res
 import cymusic.shared.generated.resources.back
+import cymusic.shared.generated.resources.baseline_clear_24
 import cymusic.shared.generated.resources.batch_mode
 import cymusic.shared.generated.resources.cancel
 import cymusic.shared.generated.resources.clear
@@ -11,6 +12,7 @@ import cymusic.shared.generated.resources.delete
 import cymusic.shared.generated.resources.delete_confirm_message
 import cymusic.shared.generated.resources.delete_confirm_with_file
 import cymusic.shared.generated.resources.ic_play_circle_fill
+import cymusic.shared.generated.resources.ic_thumb_placeholder
 import cymusic.shared.generated.resources.no_lyric
 import cymusic.shared.generated.resources.outline_arrow_back_24
 import cymusic.shared.generated.resources.outline_checklist_24
@@ -19,8 +21,12 @@ import cymusic.shared.generated.resources.outline_repeat_24
 import cymusic.shared.generated.resources.outline_repeat_one_24
 import cymusic.shared.generated.resources.outline_shuffle_24
 import cymusic.shared.generated.resources.play_all_songs
+import cymusic.shared.generated.resources.playlist_song_count
+import cymusic.shared.generated.resources.remove
 import cymusic.shared.generated.resources.search
+import cymusic.shared.generated.resources.song_cover
 import cymusic.shared.generated.resources.toggle_play_mode
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -32,22 +38,29 @@ import org.jetbrains.compose.resources.stringResource
  */
 object ComposeResourcesStringTable : StringTable {
     @Composable
-    override fun string(name: String): String = stringResource(
-        when (name) {
-            "back" -> Res.string.back
-            "cancel" -> Res.string.cancel
-            "clear" -> Res.string.clear
-            "delete" -> Res.string.delete
-            "search" -> Res.string.search
-            "play_all_songs" -> Res.string.play_all_songs
-            "no_lyric" -> Res.string.no_lyric
-            "toggle_play_mode" -> Res.string.toggle_play_mode
-            "batch_mode" -> Res.string.batch_mode
-            "delete_confirm_message" -> Res.string.delete_confirm_message
-            "delete_confirm_with_file" -> Res.string.delete_confirm_with_file
-            else -> error("未映射的字符串: $name")
-        }
-    )
+    override fun string(name: String): String = stringResource(resourceOf(name))
+
+    @Composable
+    override fun string(name: String, vararg args: Any): String =
+        stringResource(resourceOf(name), *args)
+
+    private fun resourceOf(name: String): StringResource = when (name) {
+        "back" -> Res.string.back
+        "cancel" -> Res.string.cancel
+        "clear" -> Res.string.clear
+        "delete" -> Res.string.delete
+        "search" -> Res.string.search
+        "play_all_songs" -> Res.string.play_all_songs
+        "no_lyric" -> Res.string.no_lyric
+        "toggle_play_mode" -> Res.string.toggle_play_mode
+        "batch_mode" -> Res.string.batch_mode
+        "delete_confirm_message" -> Res.string.delete_confirm_message
+        "delete_confirm_with_file" -> Res.string.delete_confirm_with_file
+        "remove" -> Res.string.remove
+        "song_cover" -> Res.string.song_cover
+        "playlist_song_count" -> Res.string.playlist_song_count
+        else -> error("未映射的字符串: $name")
+    }
 }
 
 object ComposeResourcesIconTable : IconTable {
@@ -63,6 +76,8 @@ object ComposeResourcesIconTable : IconTable {
             "outline_shuffle_24" -> Res.drawable.outline_shuffle_24
             "search" -> Res.drawable.search
             "clear" -> Res.drawable.clear
+            "baseline_clear_24" -> Res.drawable.baseline_clear_24
+            "ic_thumb_placeholder" -> Res.drawable.ic_thumb_placeholder
             else -> error("未映射的图标: $name")
         }
     )

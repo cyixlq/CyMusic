@@ -53,6 +53,8 @@ kotlin {
             implementation(compose.material3)
             implementation(compose.ui)
             implementation(compose.components.resources)
+            // @Preview 注解：共享 widget 的预览函数写在 commonMain，需要这个轻量注解包
+            implementation(libs.compose.multiplatform.ui.tooling.preview)
 
             // Navigation 3 与 ViewModel 的多平台实现
             implementation(libs.navigation3.multiplatform.ui)
@@ -62,6 +64,10 @@ kotlin {
             // Material3 Adaptive：SceneStrategy 多窗格 + NavigationSuiteScaffold
             implementation(libs.adaptive.navigation3)
             implementation(libs.adaptive.layout)
+
+            // 图片加载：coil3 是 KMP 库，共享 UI 的封面/头像都用它
+            implementation(libs.coil)
+            implementation(libs.coil.network.okhttp)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
