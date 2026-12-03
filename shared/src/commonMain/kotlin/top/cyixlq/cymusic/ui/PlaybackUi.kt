@@ -1,6 +1,7 @@
 package top.cyixlq.cymusic.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
@@ -34,6 +35,30 @@ interface PlaybackUi {
     fun switchSource(origin: Song, target: Song, quality: Quality): Boolean
 }
 
-val LocalPlaybackUi = staticCompositionLocalOf<PlaybackUi> {
-    error("未提供 PlaybackUi：请在上层 CompositionLocalProvider 注入")
+/**
+ * 默认实现：状态恒为空、动作全为空操作。
+ *
+ * 存在的意义是让共享组件能在预览与测试里独立渲染（大量截图测试直接 setContent，
+ * 不会注入应用级依赖）。生产环境由 AppNav 覆盖成真实实现，缺注入不会静默降级——
+ * 只有「什么都没在播」这一种中性表现。
+ */
+private object EmptyPlaybackUi : PlaybackUi {
+    override val state: StateFlow<PlaybackState> = MutableStateFlow(PlaybackState())
+    override val queueState: StateFlow<PlaybackQueueState> = MutableStateFlow(PlaybackQueueState())
+
+    override fun playSong(song: Song) = Unit
+    override fun playSongs(songs: List<Song>) = Unit
+    override fun addSongs(songs: List<Song>) = Unit
+    override fun playNext(song: Song) = Unit
+    override fun replaceSong(index: Int) = Unit
+    override fun removeSong(index: Int) = Unit
+    override fun clearPlaylist() = Unit
+    override fun togglePlayState() = Unit
+    override fun seekTo(position: Long) = Unit
+    override fun skipToPrevious() = Unit
+    override fun skipToNext() = Unit
+    override fun togglePlaybackMode() = Unit
+    override fun switchSource(origin: Song, target: Song, quality: Quality): Boolean = false
 }
+
+val LocalPlaybackUi = staticCompositionLocalOf<PlaybackUi> { EmptyPlaybackUi }

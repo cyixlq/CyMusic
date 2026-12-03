@@ -55,6 +55,8 @@ import top.cyixlq.cymusic.ui.LocalDownloadEnqueuer
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
 import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.ui.Toaster
+import top.cyixlq.cymusic.ui.widget.AndroidPlayerScaffoldHost
+import top.cyixlq.cymusic.ui.widget.LocalPlayerScaffoldHost
 import top.cyixlq.cymusic.ui.widget.enqueueBatchDownload
 
 @Composable
@@ -74,6 +76,7 @@ fun AppNav(hooks: AppNavPlatformHooks) {
                 android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
             },
             LocalCapabilities provides AppCapabilities(downloadsEnabled = ChannelConfig.downloadsEnabled),
+            LocalPlayerScaffoldHost provides AndroidPlayerScaffoldHost,
             LocalDownloadEnqueuer provides DownloadEnqueuer { songs ->
                 enqueueBatchDownload(context, songs)
             },
