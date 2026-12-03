@@ -1,10 +1,8 @@
 package top.cyixlq.cymusic.desktop.ui
 
-import com.sun.jna.Library
-import com.sun.jna.Native
-import com.sun.jna.NativeLong
 import com.sun.jna.Platform
-import com.sun.jna.Pointer
+import com.sun.jna.platform.win32.Kernel32
+import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WinDef.HWND
 import com.sun.jna.platform.win32.WinUser
 import top.cyixlq.cymusic.utils.CLog
@@ -16,9 +14,9 @@ import top.cyixlq.cymusic.utils.CLog
  * 系统 API 与额外权限，本次不做——**不支持时静默返回 false**，调用方据此决定
  * 是否提示，而不是抛异常让应用起不来。
  *
- * 为什么用 `RegisterHotKey` 而不是 `RegisterRawInputDevices`：媒体键在 Windows 上
- * 是标准热键（VK_MEDIA_PLAY_PAUSE 等），注册热键即可拿到，逻辑简单且不需要
- * 处理原始输入报文。
+ * 直接用 `jna-platform` 里现成的 [User32]（VLCJ 已经传递引入），不自己声明
+ * 原生方法——自写声明容易在结构体布局或调用约定上出错，运行时表现为
+ * `UnsatisfiedLinkError`，而不是编译错误。
  */
 object MediaKeyHandler {
 
@@ -56,9 +54,8 @@ object MediaKeyHandler {
 /**
  * Windows 的媒体键实现。
  *
- * `RegisterHotKey` 需要一个消息循环所在的线程来接收 `WM_HOTKEY`。这里用一个
- * 独立守护线程跑 `GetMessage`，收到消息后回调——不占用 UI 线程，也不干扰
- * Compose 自己的事件循环。
+ * `RegisterHotKey` 要求注册与 `GetMessage` 在同一个线程上，所以整个生命周期
+ * 都放在一个独立守护线程里：注册、消息循环、注销都在这条线程上完成。
  */
 private object WindowsMediaKeys {
 
@@ -66,9 +63,19 @@ private object WindowsMediaKeys {
     private const val VK_MEDIA_PREV_TRACK = 0xB1
     private const val VK_MEDIA_PLAY_PAUSE = 0xB3
     private const val WM_HOTKEY = 0x0312
+    private const val WM_QUIT = 0x0012
     private const val MOD_NOREPEAT = 0x4000
 
+    private const val ID_PLAY_PAUSE = 1
+    private const val ID_PREV = 2
+    private const val ID_NEXT = 3
+
     private var thread: Thread? = null
+
+    /** 线程 id 在消息循环里写入，注销时用；`@Volatile` 保证跨线程可见。 */
+    @Volatile
+    private var threadId: Int = 0
+
     private var callbacks: Map<Int, () -> Unit> = emptyMap()
 
     fun install(onTogglePlay: () -> Unit, onPrev: () -> Unit, onNext: () -> Unit) {
@@ -84,63 +91,38 @@ private object WindowsMediaKeys {
     }
 
     fun uninstall() {
-        // 往消息循环投一个退出信号；线程自己 UnregisterHotKey 后结束。
-        User32.INSTANCE.PostThreadMessageW(
-            threadId,
-            WM_QUIT,
-            NativeLong(0),
-            Pointer.NULL,
-        )
-        thread?.join(1_000)
+        val id = threadId
+        if (id != 0) {
+            // 往消息循环投退出信号，让它自己 UnregisterHotKey 后结束。
+            User32.INSTANCE.PostThreadMessage(id, WM_QUIT, null, null)
+        }
+        thread?.join(1_500)
         thread = null
+        threadId = 0
     }
-
-    @Volatile
-    private var threadId: Int = 0
 
     private fun messageLoop() {
         threadId = Kernel32.INSTANCE.GetCurrentThreadId()
+        val user32 = User32.INSTANCE
         val registered = listOf(
             ID_PLAY_PAUSE to VK_MEDIA_PLAY_PAUSE,
             ID_PREV to VK_MEDIA_PREV_TRACK,
             ID_NEXT to VK_MEDIA_NEXT_TRACK,
         ).mapNotNull { (id, vk) ->
-            if (User32.INSTANCE.RegisterHotKey(HWND(Pointer.NULL), id, MOD_NOREPEAT, vk)) id else null
+            if (user32.RegisterHotKey(null, id, MOD_NOREPEAT, vk)) id else null
         }
         CLog.i(TAG, "已注册媒体键 ${registered.size}/3")
+        if (registered.isEmpty()) return
 
         val msg = WinUser.MSG()
-        while (User32.INSTANCE.GetMessage(msg, null, 0, 0) > 0) {
+        // GetMessage 在收到 WM_QUIT 时返回 0，比 0 小表示出错。
+        while (user32.GetMessage(msg, null, 0, 0) > 0) {
             if (msg.message == WM_HOTKEY) {
-                val id = msg.wParam.toInt()
-                callbacks[id]?.invoke()
+                callbacks[msg.wParam.toInt()]?.invoke()
             }
         }
-        registered.forEach { User32.INSTANCE.UnregisterHotKey(HWND(Pointer.NULL), it) }
+        registered.forEach { user32.UnregisterHotKey(null, it) }
     }
 
     private const val TAG = "WindowsMediaKeys"
-    private const val ID_PLAY_PAUSE = 1
-    private const val ID_PREV = 2
-    private const val ID_NEXT = 3
-    private const val WM_QUIT = 0x0012
-
-    private interface User32 : Library {
-        fun RegisterHotKey(hWnd: HWND?, id: Int, fsModifiers: Int, vk: Int): Boolean
-        fun UnregisterHotKey(hWnd: HWND?, id: Int): Boolean
-        fun GetMessage(lpMsg: WinUser.MSG, hWnd: HWND?, wMsgFilterMin: Int, wMsgFilterMax: Int): Int
-        fun PostThreadMessageW(idThread: Int, msg: Int, wParam: NativeLong, lParam: Pointer): Boolean
-
-        companion object {
-            val INSTANCE: User32 = Native.load("user32", User32::class.java)
-        }
-    }
-
-    private interface Kernel32 : Library {
-        fun GetCurrentThreadId(): Int
-
-        companion object {
-            val INSTANCE: Kernel32 = Native.load("kernel32", Kernel32::class.java)
-        }
-    }
 }

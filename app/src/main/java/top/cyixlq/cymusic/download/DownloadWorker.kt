@@ -10,9 +10,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.data.local.DownloadStatus
-import top.cyixlq.cymusic.model.PLATFORM
-import top.cyixlq.cymusic.model.UA
-import top.cyixlq.cymusic.model.USER_AGENT
+import top.cyixlq.cymusic.download.DownloadCore
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.source.PlayUrlResult
@@ -71,7 +69,7 @@ class DownloadWorker(
             val request = buildMusicInfo(song, platform)
 
             // 候选音质：批量下载允许降级（优先 → 更低），单曲下载只试首选。
-            val candidates = candidatesFor(song, preferred, allowDowngrade)
+            val candidates = DownloadCore.candidatesFor(song, preferred, allowDowngrade)
             var resolved: Pair<Quality, String>? = null
             var lastReason = "无有效音源"
             for (candidate in candidates) {
@@ -131,7 +129,7 @@ class DownloadWorker(
                 context = applicationContext,
                 tempFile = tempFile,
                 fileName = fileName,
-                mimeType = mimeTypeOf(actualQuality.id),
+                mimeType = DownloadCore.mimeTypeOf(actualQuality.id),
             )
             when (written) {
                 is MediaStoreWriter.Result.Failure -> {
@@ -156,25 +154,6 @@ class DownloadWorker(
         }
     }
 
-    /**
-     * 候选音质列表。
-     *
-     * 不降级时只返回首选；允许降级时先按“首选及其更低档”排序，
-     * 若一个都没有（如首选已是最低档且不可用）再按 D5 向上取一档。
-     * 候选只保留歌曲声明可用的音质，避免明知不可用还发请求。
-     */
-    private fun candidatesFor(song: Song, preferred: Quality, allowDowngrade: Boolean): List<Quality> {
-        if (!allowDowngrade) return listOf(preferred)
-        val declared = song.availableQualities.toSet()
-        val ladder = Quality.entries
-        val index = ladder.indexOf(preferred)
-        val downward = ladder.drop(index).filter { it in declared }
-        if (downward.isNotEmpty()) return downward
-        // D5：无更低可用时向上回退一级
-        return listOfNotNull(ladder.getOrNull(index - 1)?.takeIf { it in declared })
-            .ifEmpty { listOf(preferred) }
-    }
-
     /** @return null 表示成功，否则为错误原因。 */
     private fun fetchToFile(
         url: String,
@@ -185,20 +164,15 @@ class DownloadWorker(
         // 只带 OkHttp 默认 UA 会被直接 reset（实测 car-lw.kuwo.cn）。
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", USER_AGENT)
-            .header("Sec-Ch-Ua", UA)
-            .header("Sec-Ch-Ua-Platform", PLATFORM)
+            .apply { DownloadCore.requestHeaders().forEach { (k, v) -> header(k, v) } }
             .get()
             .build()
         return runCatching {
             HTTP_CLIENT.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return "HTTP ${response.code}"
                 val contentType = response.header("Content-Type").orEmpty()
-                if (contentType.isNotBlank() && !contentType.startsWith("audio/")) {
-                    // 部分 CDN 返回 octet-stream；仅在明确非音频时拒绝。
-                    if (!contentType.contains("octet-stream", ignoreCase = true)) {
-                        return "not audio: $contentType"
-                    }
+                if (!DownloadCore.isAcceptableContentType(contentType)) {
+                    return "not audio: $contentType"
                 }
                 val body = response.body ?: return "empty body"
                 val total = body.contentLength()
@@ -234,8 +208,6 @@ class DownloadWorker(
 
     private fun qualityOf(id: String): Quality? = Quality.entries.firstOrNull { it.id == id }
 
-    private fun mimeTypeOf(quality: String): String =
-        if (quality == "flac" || quality == "flac24bit") "audio/flac" else "audio/mpeg"
 
     companion object {
         private const val TAG = "DownloadWorker"

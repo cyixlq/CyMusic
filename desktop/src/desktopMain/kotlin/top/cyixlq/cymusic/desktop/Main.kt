@@ -83,6 +83,18 @@ fun main() {
                     exitApplication()
                 },
             )
+            // 桌面下载：直写 ~/Music/CyMusic，与 Android 共用 DownloadCore 的
+            // 降级顺序与请求头。用独立的引擎实例，避免与播放抢 JS 线程。
+            val downloader = remember(host) {
+                top.cyixlq.cymusic.desktop.download.DesktopDownloader(
+                    store = dependencies.download,
+                    engine = host.downloadEngine,
+                    scope = appScope,
+                )
+            }
+            androidx.compose.runtime.CompositionLocalProvider(
+                top.cyixlq.cymusic.ui.LocalDownloadPlatform provides downloader,
+            ) {
             // 全局媒体键：不支持或注册失败时静默跳过，不影响启动。
             androidx.compose.runtime.DisposableEffect(host) {
                 val coordinator = host.coordinator
@@ -100,6 +112,7 @@ fun main() {
                 onCloseRequest = { /* 由设置页控制显隐，这里不做处理 */ },
             )
             DesktopApp(host, dependencies)
+            }
         }
     }
 }

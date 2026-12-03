@@ -60,6 +60,15 @@ class DesktopPlaybackHost(
      * 且 `resolve()` 自己会等 init 完成，所以「用户抢在引擎就绪前点歌」不会丢。
      */
     private val playUrlSource: PlayUrlSource = SourceEngine(sourceHost),
+
+    /**
+     * 下载用的引擎实例。
+     *
+     * 与 [playUrlSource] 分开：下载是低频操作，共用同一个引擎实例会与播放抢
+     * 同一把 JS 线程锁；独立实例的代价只是多一次插件初始化（与 Android 的
+     * `DownloadWorker` 做法一致）。
+     */
+    val downloadEngine: SourceEngine = SourceEngine(sourceHost),
     snapshots: PlaybackSnapshotStore = PlaybackSnapshotStore(PreferenceStringStore),
     private val qualityProvider: () -> Quality = { Quality.K320 },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -161,6 +170,9 @@ class DesktopPlaybackHost(
             runCatching { source.shutdown() }
                 .onFailure { CLog.w(TAG, "source engine shutdown failed", it) }
         }
+        // 下载引擎是独立实例，不释放会让 QuickJS 线程留着不退出。
+        runCatching { downloadEngine.shutdown() }
+            .onFailure { CLog.w(TAG, "download engine shutdown failed", it) }
     }
 
     // ---- 内部 ----

@@ -42,6 +42,8 @@ kotlin {
                 implementation(compose.components.resources)
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.vlcj)
+                // 下载直写文件系统：与 Android 共用同一套请求头与 OkHttp 版本
+                implementation(libs.okhttp)
                 implementation(libs.quickjs.kt)
             }
         }
