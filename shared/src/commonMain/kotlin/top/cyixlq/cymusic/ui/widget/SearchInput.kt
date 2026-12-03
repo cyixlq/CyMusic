@@ -28,7 +28,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.cyixlq.cymusic.ui.res.UiStrings
 import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.res.uiString
 
@@ -62,7 +61,7 @@ fun SearchInput(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = uiIcon(UiStrings.Icon.SEARCH),
+            painter = uiIcon("search"),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
@@ -112,8 +111,8 @@ fun SearchInput(
         if (query.isNotEmpty() && onClear != null) {
             IconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
                 Icon(
-                    painter = uiIcon(UiStrings.Icon.CLEAR),
-                    contentDescription = uiString(UiStrings.Key.CLEAR),
+                    painter = uiIcon("clear"),
+                    contentDescription = uiString("clear"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )

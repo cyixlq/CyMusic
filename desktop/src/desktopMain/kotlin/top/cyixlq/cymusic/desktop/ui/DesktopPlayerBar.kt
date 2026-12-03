@@ -107,7 +107,7 @@ fun DesktopPlayerBar(
 @Composable
 private fun PlayPauseButton(state: PlaybackState, onClick: () -> Unit) {
     // 用文字按钮而不是图标：共享图标表里只有「播放」没有「暂停」，
-    // 为两个图标去改 UiStrings.Icon 会牵动 Android 端的资源表，收益不抵成本。
+    // 为两个图标去改共享图标表会牵动 Android 端的资源表，收益不抵成本。
     val label = when {
         state.isPlaying -> "暂停"
         state.currentPlayInfo == null -> "播放"

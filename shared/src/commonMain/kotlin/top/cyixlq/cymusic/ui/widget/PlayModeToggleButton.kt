@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import top.cyixlq.cymusic.model.PlayMode
 import top.cyixlq.cymusic.model.PlayModeType
-import top.cyixlq.cymusic.ui.res.UiStrings
 import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.res.uiString
 
@@ -19,15 +18,15 @@ fun PlayModeToggleButton(
 ) {
     IconButton(modifier = modifier, onClick = onClick) {
         val iconKey = when (mode) {
-            PlayMode.SEQUENTIAL_ORDER -> UiStrings.Icon.REORDER
-            PlayMode.REPEAT_ALL_ORDER -> UiStrings.Icon.REPEAT
-            PlayMode.REPEAT_ONE_ORDER -> UiStrings.Icon.REPEAT_ONE
-            PlayMode.SHUFFLE_ORDER -> UiStrings.Icon.SHUFFLE
-            else -> UiStrings.Icon.REORDER
+            PlayMode.SEQUENTIAL_ORDER -> "outline_reorder_24"
+            PlayMode.REPEAT_ALL_ORDER -> "outline_repeat_24"
+            PlayMode.REPEAT_ONE_ORDER -> "outline_repeat_one_24"
+            PlayMode.SHUFFLE_ORDER -> "outline_shuffle_24"
+            else -> "outline_reorder_24"
         }
         Icon(
             painter = uiIcon(iconKey),
-            contentDescription = uiString(UiStrings.Key.TOGGLE_PLAY_MODE),
+            contentDescription = uiString("toggle_play_mode"),
         )
     }
 }

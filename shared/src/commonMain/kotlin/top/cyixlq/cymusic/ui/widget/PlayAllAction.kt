@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ui.res.UiStrings
 import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.res.uiString
 
@@ -27,14 +26,14 @@ fun PlayAllAction(onClick: () -> Unit, enabled: Boolean = true) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = uiIcon(UiStrings.Icon.PLAY_CIRCLE_FILL),
+            painter = uiIcon("ic_play_circle_fill"),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(28.dp),
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
-            text = uiString(UiStrings.Key.PLAY_ALL_SONGS),
+            text = uiString("play_all_songs"),
             style = MaterialTheme.typography.titleMedium,
         )
     }

@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ui.res.UiStrings
 import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.res.uiString
 
@@ -62,8 +61,8 @@ fun SongListActions(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    painter = uiIcon(UiStrings.Icon.SEARCH),
-                    contentDescription = uiString(UiStrings.Key.SEARCH),
+                    painter = uiIcon("search"),
+                    contentDescription = uiString("search"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
                 )
@@ -79,13 +78,13 @@ fun SongListActions(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
-                    painter = uiIcon(UiStrings.Icon.CHECKLIST),
+                    painter = uiIcon("outline_checklist_24"),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
-                    text = uiString(UiStrings.Key.BATCH_MODE),
+                    text = uiString("batch_mode"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

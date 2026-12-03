@@ -32,36 +32,38 @@ import org.jetbrains.compose.resources.stringResource
  */
 object ComposeResourcesStringTable : StringTable {
     @Composable
-    override fun string(key: UiStrings.Key): String = stringResource(
-        when (key) {
-            UiStrings.Key.BACK -> Res.string.back
-            UiStrings.Key.CANCEL -> Res.string.cancel
-            UiStrings.Key.CLEAR -> Res.string.clear
-            UiStrings.Key.DELETE -> Res.string.delete
-            UiStrings.Key.SEARCH -> Res.string.search
-            UiStrings.Key.PLAY_ALL_SONGS -> Res.string.play_all_songs
-            UiStrings.Key.NO_LYRIC -> Res.string.no_lyric
-            UiStrings.Key.TOGGLE_PLAY_MODE -> Res.string.toggle_play_mode
-            UiStrings.Key.BATCH_MODE -> Res.string.batch_mode
-            UiStrings.Key.DELETE_CONFIRM_MESSAGE -> Res.string.delete_confirm_message
-            UiStrings.Key.DELETE_CONFIRM_WITH_FILE -> Res.string.delete_confirm_with_file
+    override fun string(name: String): String = stringResource(
+        when (name) {
+            "back" -> Res.string.back
+            "cancel" -> Res.string.cancel
+            "clear" -> Res.string.clear
+            "delete" -> Res.string.delete
+            "search" -> Res.string.search
+            "play_all_songs" -> Res.string.play_all_songs
+            "no_lyric" -> Res.string.no_lyric
+            "toggle_play_mode" -> Res.string.toggle_play_mode
+            "batch_mode" -> Res.string.batch_mode
+            "delete_confirm_message" -> Res.string.delete_confirm_message
+            "delete_confirm_with_file" -> Res.string.delete_confirm_with_file
+            else -> error("未映射的字符串: $name")
         }
     )
 }
 
 object ComposeResourcesIconTable : IconTable {
     @Composable
-    override fun icon(key: UiStrings.Icon): Painter = painterResource(
-        when (key) {
-            UiStrings.Icon.PLAY_CIRCLE_FILL -> Res.drawable.ic_play_circle_fill
-            UiStrings.Icon.ARROW_BACK -> Res.drawable.outline_arrow_back_24
-            UiStrings.Icon.CHECKLIST -> Res.drawable.outline_checklist_24
-            UiStrings.Icon.REORDER -> Res.drawable.outline_reorder_24
-            UiStrings.Icon.REPEAT -> Res.drawable.outline_repeat_24
-            UiStrings.Icon.REPEAT_ONE -> Res.drawable.outline_repeat_one_24
-            UiStrings.Icon.SHUFFLE -> Res.drawable.outline_shuffle_24
-            UiStrings.Icon.SEARCH -> Res.drawable.search
-            UiStrings.Icon.CLEAR -> Res.drawable.clear
+    override fun icon(name: String): Painter = painterResource(
+        when (name) {
+            "ic_play_circle_fill" -> Res.drawable.ic_play_circle_fill
+            "outline_arrow_back_24" -> Res.drawable.outline_arrow_back_24
+            "outline_checklist_24" -> Res.drawable.outline_checklist_24
+            "outline_reorder_24" -> Res.drawable.outline_reorder_24
+            "outline_repeat_24" -> Res.drawable.outline_repeat_24
+            "outline_repeat_one_24" -> Res.drawable.outline_repeat_one_24
+            "outline_shuffle_24" -> Res.drawable.outline_shuffle_24
+            "search" -> Res.drawable.search
+            "clear" -> Res.drawable.clear
+            else -> error("未映射的图标: $name")
         }
     )
 }

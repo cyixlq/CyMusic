@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ui.res.UiStrings
 import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.res.uiString
 
@@ -61,8 +60,8 @@ fun AppToolBar(
     ) {
         ToolbarCircleButton(onClick = onBack) {
             Icon(
-                painter = uiIcon(UiStrings.Icon.ARROW_BACK),
-                contentDescription = uiString(UiStrings.Key.BACK),
+                painter = uiIcon("outline_arrow_back_24"),
+                contentDescription = uiString("back"),
             )
         }
         Column(

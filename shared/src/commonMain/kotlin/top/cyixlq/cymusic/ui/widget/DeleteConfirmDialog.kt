@@ -18,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ui.res.UiStrings
 import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.res.uiString
 
@@ -32,8 +31,8 @@ import top.cyixlq.cymusic.ui.res.uiString
  */
 @Composable
 fun DeleteConfirmDialog(
-    title: String = uiString(UiStrings.Key.DELETE),
-    message: String = uiString(UiStrings.Key.DELETE_CONFIRM_MESSAGE),
+    title: String = uiString("delete"),
+    message: String = uiString("delete_confirm_message"),
     canDeleteFile: Boolean = true,
     onDismiss: () -> Unit,
     onConfirm: (deleteFile: Boolean) -> Unit,
@@ -57,7 +56,7 @@ fun DeleteConfirmDialog(
                     ) {
                         Checkbox(checked = deleteFile, onCheckedChange = { deleteFile = it })
                         Text(
-                            text = uiString(UiStrings.Key.DELETE_CONFIRM_WITH_FILE),
+                            text = uiString("delete_confirm_with_file"),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -66,12 +65,12 @@ fun DeleteConfirmDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(deleteFile) }) {
-                Text(text = uiString(UiStrings.Key.DELETE))
+                Text(text = uiString("delete"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = uiString(UiStrings.Key.CANCEL))
+                Text(text = uiString("cancel"))
             }
         },
     )
