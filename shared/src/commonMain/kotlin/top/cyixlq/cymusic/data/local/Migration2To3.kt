@@ -1,7 +1,8 @@
 package top.cyixlq.cymusic.data.local
 
 import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 
 /**
  * v2 → v3：`download_record` 升级为 `download_task`（下载管理）。
@@ -14,8 +15,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * 若为空则显示“未知歌曲”，重新下载同音质会覆盖为完整信息。
  */
 val MIGRATION_2_3 = object : Migration(2, 3) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL(
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
             """
             CREATE TABLE IF NOT EXISTS `download_task` (
                 `platform` TEXT NOT NULL,
@@ -38,7 +39,7 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
             """.trimIndent(),
         )
         // 旧记录一律视为已完成；歌名/歌手留空，由调用方决定显示方式。
-        db.execSQL(
+        connection.execSQL(
             """
             INSERT OR REPLACE INTO `download_task`
                 (`platform`, `song_id`, `quality`, `song_name`, `artist`, `album`, `cover`,
@@ -48,6 +49,6 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
             FROM `download_record`
             """.trimIndent(),
         )
-        db.execSQL("DROP TABLE IF EXISTS `download_record`")
+        connection.execSQL("DROP TABLE IF EXISTS `download_record`")
     }
 }

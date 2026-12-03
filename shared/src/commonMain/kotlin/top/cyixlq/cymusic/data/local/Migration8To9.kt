@@ -1,7 +1,8 @@
 package top.cyixlq.cymusic.data.local
 
 import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 
 /**
  * v8 → v9：`playlist_song` 增加 `origin_keys`（换源身份全集）。
@@ -15,11 +16,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * 读取时与全集取并集（见 `originIdentities`），不需要搬迁。
  */
 val MIGRATION_8_9 = object : Migration(8, 9) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE `playlist_song` ADD COLUMN `origin_keys` TEXT")
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `playlist_song` ADD COLUMN `origin_keys` TEXT")
         // 老数据的单锚点补进全集，让「一行多身份」在升级后立即可用；
         // 没有锚点的行（没换过源）保持 NULL。
-        db.execSQL(
+        connection.execSQL(
             "UPDATE `playlist_song` SET `origin_keys` = `origin_platform` || ':' || `origin_song_id` " +
                 "WHERE `origin_platform` IS NOT NULL AND `origin_song_id` IS NOT NULL",
         )

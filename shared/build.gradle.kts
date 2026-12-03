@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.jetbrains.kotlin.serialization)
     alias(libs.plugins.jetbrains.compose)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 /**
@@ -77,6 +78,12 @@ kotlin {
             // 跨平台取色：kmpalette 是 androidx.palette 的 KMP 移植，
             // 核心 API 接收 Compose 的 ImageBitmap，两端都能用。
             implementation(libs.kmpalette.core)
+
+            // Room 的 KMP 版：实体、DAO、数据库定义都在 commonMain，
+            // 各端只负责提供 SQLite 驱动（Android 用系统自带的，桌面用 bundled）。
+            // api：各端要自己搭 RoomDatabase.Builder，必须能直接看到 Room 与 driver 类型
+            api(libs.androidx.room.runtime)
+            api(libs.androidx.sqlite.bundled)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -87,3 +94,22 @@ kotlin {
     }
 }
 
+/**
+ * Room 的 KSP 处理器。
+ *
+ * KMP 项目里 KSP 以「目标组 + 源集名」命名配置：
+ * - `kspCommonMainMetadata` 让处理器扫到 commonMain 里的 @Entity / @Dao；
+ * - 每个编译目标还要再挂一次 `ksp<Target>`，产物才会进入对应的编译单元。
+ *
+ * schema 输出目录与 Android 侧共用同一个 `app/schemas`，保证两端看到的是同一份
+ * 表结构快照——迁移测试依赖它。
+ */
+dependencies {
+    add("kspCommonMainMetadata", libs.androidx.room.compiler)
+    add("kspAndroid", libs.androidx.room.compiler)
+    add("kspDesktop", libs.androidx.room.compiler)
+}
+
+ksp {
+    arg("room.schemaLocation", "${rootProject.projectDir}/app/schemas")
+}

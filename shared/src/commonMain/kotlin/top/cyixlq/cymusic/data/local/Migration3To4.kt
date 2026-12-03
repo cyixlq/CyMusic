@@ -1,7 +1,8 @@
 package top.cyixlq.cymusic.data.local
 
 import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 
 /**
  * v3 → v4：`download_task` 增加 `extra` 列。
@@ -11,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * 留空只影响歌词与二次解析，不影响本地播放。
  */
 val MIGRATION_3_4 = object : Migration(3, 4) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE `download_task` ADD COLUMN `extra` TEXT")
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `download_task` ADD COLUMN `extra` TEXT")
     }
 }

@@ -2,6 +2,7 @@ package top.cyixlq.cymusic.data
 
 import android.annotation.SuppressLint
 import android.content.Context
+import top.cyixlq.cymusic.data.local.AndroidDatabase
 import top.cyixlq.cymusic.data.local.CyMusicDatabase
 import top.cyixlq.cymusic.data.repository.DownloadStore
 import top.cyixlq.cymusic.data.repository.LibraryRepository
@@ -29,7 +30,7 @@ object AppContainer {
     private var deps: AppDependencies? = null
 
     fun initialize(context: Context) {
-        val database = CyMusicDatabase.get(context)
+        val database = AndroidDatabase.get(context)
         val platform = PlatformRepository(cache = ListCache(PreferenceStringStore))
         deps = AppDependencies(
             platform = platform,

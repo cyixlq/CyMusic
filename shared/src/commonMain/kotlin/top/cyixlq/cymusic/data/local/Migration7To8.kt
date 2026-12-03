@@ -1,7 +1,8 @@
 package top.cyixlq.cymusic.data.local
 
 import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 
 /**
  * v7 → v8：`playlist_song` 增加换源锚点，`playlist` 增加「锚点已回填」标记。
@@ -14,9 +15,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * 见 `LibraryRepository.syncPlaylist`），因此 `anchors_ported` 默认 0。
  */
 val MIGRATION_7_8 = object : Migration(7, 8) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE `playlist_song` ADD COLUMN `origin_platform` TEXT")
-        db.execSQL("ALTER TABLE `playlist_song` ADD COLUMN `origin_song_id` TEXT")
-        db.execSQL("ALTER TABLE `playlist` ADD COLUMN `anchors_ported` INTEGER NOT NULL DEFAULT 0")
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `playlist_song` ADD COLUMN `origin_platform` TEXT")
+        connection.execSQL("ALTER TABLE `playlist_song` ADD COLUMN `origin_song_id` TEXT")
+        connection.execSQL("ALTER TABLE `playlist` ADD COLUMN `anchors_ported` INTEGER NOT NULL DEFAULT 0")
     }
 }

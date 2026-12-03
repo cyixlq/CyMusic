@@ -37,7 +37,7 @@ class LocalMusicStore(
 }
 
 /** 实体 → 公用歌曲实体；本地文件不带平台音质，`availableQualities` 留空。 */
-internal fun LocalSongEntity.toSong(): Song = Song(
+fun LocalSongEntity.toSong(): Song = Song(
     platform = Platform.LOCAL,
     id = songId,
     name = name,
@@ -49,7 +49,7 @@ internal fun LocalSongEntity.toSong(): Song = Song(
     localUri = localUri,
 )
 
-internal fun Song.toEntity(scannedAt: Long): LocalSongEntity = LocalSongEntity(
+fun Song.toEntity(scannedAt: Long): LocalSongEntity = LocalSongEntity(
     songId = id,
     name = name,
     artist = artist,

@@ -287,9 +287,9 @@ class LibraryRepository(
 }
 
 /** 歌单内定位用的稳定键：`平台:ID`。 */
-internal fun Song.toKey(): String = "${platform.id}:$id"
+fun Song.toKey(): String = "${platform.id}:$id"
 
-internal fun Song.toEntity(playlistId: Long, position: Int, addedAt: Long) = PlaylistSongEntity(
+fun Song.toEntity(playlistId: Long, position: Int, addedAt: Long) = PlaylistSongEntity(
     playlistId = playlistId,
     platform = platform.id,
     songId = id,
@@ -306,7 +306,7 @@ internal fun Song.toEntity(playlistId: Long, position: Int, addedAt: Long) = Pla
     localUri = localUri,
 )
 
-internal fun PlaylistSongEntity.toSong(): Song? {
+fun PlaylistSongEntity.toSong(): Song? {
     val resolvedPlatform = Platform.entries.firstOrNull { it.id == this.platform } ?: return null
     return Song(
         platform = resolvedPlatform,

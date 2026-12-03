@@ -98,7 +98,7 @@ class DownloadStore(private val dao: DownloadTaskDao) : DownloadStoreApi {
  * 字段逐个搬运而不是用 Gson 反射：转换是热路径（每次列表刷新都要跑），
  * 反射序列化既慢又会被 R8 改名影响。
  */
-internal fun DownloadTaskEntity.toTask(): DownloadTask = DownloadTask(
+fun DownloadTaskEntity.toTask(): DownloadTask = DownloadTask(
     platform = platform,
     songId = songId,
     quality = quality,

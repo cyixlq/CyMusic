@@ -64,13 +64,13 @@ data class PlaylistSongEntity(
  * 返回空集表示「没换过源」，这一行就是它自己——是否需要补上自身由调用方决定
  * （同步判断要算上自身，换源继承则不要）。
  */
-internal fun PlaylistSongEntity.originIdentities(): LinkedHashSet<String> = LinkedHashSet<String>().apply {
+fun PlaylistSongEntity.originIdentities(): LinkedHashSet<String> = LinkedHashSet<String>().apply {
     originKeys?.split('\n')?.forEach { key -> if (key.isNotBlank()) add(key) }
     if (originPlatform != null && originSongId != null) add("$originPlatform:$originSongId")
 }
 
 /** 把身份集合写回三列（主锚点取第一个，全集编码进 `origin_keys`）。 */
-internal fun PlaylistSongEntity.withOriginIdentities(keys: Collection<String>): PlaylistSongEntity {
+fun PlaylistSongEntity.withOriginIdentities(keys: Collection<String>): PlaylistSongEntity {
     if (keys.isEmpty()) return copy(originPlatform = null, originSongId = null, originKeys = null)
     val ordered = LinkedHashSet(keys)
     val first = ordered.first()
@@ -81,4 +81,4 @@ internal fun PlaylistSongEntity.withOriginIdentities(keys: Collection<String>): 
     )
 }
 
-internal fun encodeOriginKeys(keys: Collection<String>): String = keys.joinToString("\n")
+fun encodeOriginKeys(keys: Collection<String>): String = keys.joinToString("\n")
