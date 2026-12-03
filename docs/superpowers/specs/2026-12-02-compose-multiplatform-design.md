@@ -111,6 +111,7 @@ android 制品 1.6MB：
 | Windows/macOS | VLCJ 4.12.1 + 随包 libVLC | 纯 Java 无可靠解码器；libVLC 格式覆盖最全 |
 
 统一经 `PlayerEngine` 接口。桌面 libVLC 随包分发（51MB 精简版，`.gitignore` 排除，`scripts/fetch-vlc.ps1` 重建）。
+桌面端界面截图用 `scripts/capture-desktop-ui.ps1`（`PrintWindow` 抓窗口，锁屏状态下也可用）。
 
 ### 3.3 UI：基于 Navigation 3 SceneStrategy 的自适应
 
@@ -458,8 +459,8 @@ implementation(libs.adaptive.layout)       // org.jetbrains.compose.material3.ad
 | 全局媒体键（Windows） | 完成 | `ui/MediaKeyHandler.kt` |
 | 桌面歌词（置顶透明窗口） | 完成 | `ui/DesktopLyricWindow.kt` + 共享 `LyricLineLocator` |
 | 下载直写文件系统 | 完成 | `download/DesktopDownloader.kt` + 共享 `DownloadCore` |
+| 全屏（F11 切换 / Esc 退出） | 完成 | `ui/FullscreenController.kt` |
 | 任务栏进度 | 未做 | 需要 AWT `Taskbar` + 平台差异处理 |
-| 全屏 | 未做 | 未在需求验收项里 |
 
 **踩坑记录**
 
@@ -468,6 +469,15 @@ implementation(libs.adaptive.layout)       // org.jetbrains.compose.material3.ad
   这类错误编译期发现不了，必须实机启动验证。
 - `application { }` 与 `Window { }` 的 lambda 都是 `@Composable` 作用域，
   但 `minimumSize` 不是 `Window` 的参数，要从 `FrameWindowScope.window` 上设。
+- 恢复全屏前的放置状态时，若偏好里存的恰好是 `Fullscreen`，Esc「退出全屏」
+  会立刻又进全屏，表现为按键失灵。`parsePlacement` 必须把 `Fullscreen`
+  当作非法恢复目标退回 `Floating`（`FullscreenPlacementTest` 固定该边界）。
+- 桌面壳层一度用了裸 `MaterialTheme {}` 而非 `DesktopTheme`，导致配色退回
+  Material3 默认值。编译与单测都发现不了，只有真跑起来看界面才暴露。
+- 截 Skiko 硬件加速窗口必须用 `PrintWindow` + `PW_RENDERFULLCONTENT`；
+  常规 GDI `CopyFromScreen` 只能拿到纯色。脚本见 `scripts/capture-desktop-ui.ps1`。
+- 该脚本与 `fetch-vlc.ps1` 都含中文注释，PowerShell 5.1 按 GBK 读取无 BOM 的
+  UTF-8 文件会截断字符串导致解析失败。**`.ps1` 文件必须存为 UTF-8 with BOM**。
 
 ## 6. 测试策略
 

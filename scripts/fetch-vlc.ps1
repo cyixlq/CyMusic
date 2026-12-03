@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     从官方发布包生成桌面端随包分发的 libVLC 运行时。
