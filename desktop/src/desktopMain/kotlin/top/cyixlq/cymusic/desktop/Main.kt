@@ -179,7 +179,15 @@ private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies)
                     }
                     // 全局唯一的播放条：带完整控件（上一首/播放/下一首/歌单/顺序/进度），
                     // 常驻窗口底部，不会随页面切换增减。
-                    DesktopPlayerBar(host = host)
+                    DesktopPlayerBar(
+                        host = host,
+                        onOpenPlayer = {
+                            // LocalNavController 里存的就是 AppNav 建的那条回退栈，
+                            // 在 :shared 里直接可用；这里只按下播放页路由。
+                            top.cyixlq.cymusic.navgation.LocalNavController.get()
+                                ?.add(top.cyixlq.cymusic.navgation.Route.Player)
+                        },
+                    )
                 }
             }
         }

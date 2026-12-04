@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import com.kmpalette.extensions.painter.rememberPainterPaletteState
+import com.kmpalette.PaletteResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.cyixlq.cymusic.ui.res.uiIcon
@@ -105,32 +106,47 @@ fun AlbumArt(
     // 采样面积，不必自己管尺寸。
     val state = painter.state
     val success = state is AsyncImagePainter.State.Success
+    // 取色与「换封面清空」合并成一个 effect，按 `pic` 做 key。
+    //
+    // 拆成两个 `LaunchedEffect(pic)` 是错的：它们都会在首次组合时各跑一次，
+    // 谁先谁后由 Compose 内部的执行顺序决定——`reset()` 一旦排在 `generate()`
+    // 后面，刚生成的颜色就被清掉了，表现为「取色永远不生效」。
+    // 合并后顺序是确定的：先 reset（清上一首），再 generate。
     LaunchedEffect(pic, success) {
         if (!success) return@LaunchedEffect
-        // 取色失败在桌面端不会抛到 UI，而是让背景一直停在兜底色。
-        // 显式记录失败原因，否则「取色没生效」只能靠猜。
-        runCatching { paletteState.generate(painter) }
-            .onFailure {
-                top.cyixlq.cymusic.utils.CLog.w("AlbumArt", "palette generate failed for $pic", it)
+        // addLrc 之前先清空，避免把上一首的颜色带过来。
+        paletteState.reset()
+        // `generate` 不抛异常：加载/取色失败会变成 `PaletteResult.Error` 塞进 state。
+        paletteState.generate(painter)
+        when (val result = paletteState.state) {
+            is PaletteResult.Error -> {
+                top.cyixlq.cymusic.utils.CLog.w(
+                    "AlbumArt",
+                    "palette generate failed for $pic: ${result.cause.message}",
+                    result.cause,
+                )
+                return@LaunchedEffect
             }
-    }
-    // 换封面时先清空，避免把上一首的颜色带过来。
-    LaunchedEffect(pic) { paletteState.reset() }
 
-    LaunchedEffect(paletteState.state) {
-        val palette = paletteState.palette ?: return@LaunchedEffect
-        val dominant = palette.dominantSwatch?.rgb
-            ?: palette.mutedSwatch?.rgb
-            ?: return@LaunchedEffect
-        val secondary = listOfNotNull(
-            palette.vibrantSwatch,
-            palette.lightVibrantSwatch,
-            palette.darkVibrantSwatch,
-            palette.mutedSwatch,
-            palette.lightMutedSwatch,
-            palette.darkMutedSwatch,
-        ).map { it.rgb }.firstOrNull { it != dominant } ?: dominant
-        onPalette(paletteFromColors(Color(dominant), Color(secondary)))
+            is PaletteResult.Success -> {
+                val palette = result.palette
+                // 主色 + 一个不同的强调色；都取不到时退回主色，仍取不到就放弃。
+                val dominant = palette.dominantSwatch?.rgb
+                    ?: palette.mutedSwatch?.rgb
+                    ?: return@LaunchedEffect
+                val secondary = listOfNotNull(
+                    palette.vibrantSwatch,
+                    palette.lightVibrantSwatch,
+                    palette.darkVibrantSwatch,
+                    palette.mutedSwatch,
+                    palette.lightMutedSwatch,
+                    palette.darkMutedSwatch,
+                ).map { it.rgb }.firstOrNull { it != dominant } ?: dominant
+                onPalette(paletteFromColors(Color(dominant), Color(secondary)))
+            }
+
+            else -> Unit
+        }
     }
 
     Image(

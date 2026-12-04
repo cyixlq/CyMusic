@@ -47,6 +47,8 @@ kotlin {
                 // 下载直写文件系统：与 Android 共用同一套请求头与 OkHttp 版本
                 implementation(libs.okhttp)
                 implementation(libs.quickjs.kt)
+                // 全局播放条要能打开播放页，需要往导航栈里压路由。
+                implementation(libs.navigation3.multiplatform.ui)
             }
         }
         val desktopTest = getByName("desktopTest") {

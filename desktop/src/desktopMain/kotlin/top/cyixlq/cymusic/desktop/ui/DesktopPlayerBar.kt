@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -50,6 +51,8 @@ import top.cyixlq.cymusic.ui.widget.PlayModeToggleButton
 fun DesktopPlayerBar(
     host: DesktopPlaybackHost,
     modifier: Modifier = Modifier,
+    /** 点击曲目信息时的动作（打开播放页）；默认无操作，便于测试直接渲染。 */
+    onOpenPlayer: () -> Unit = {},
 ) {
     val state by host.coordinator.state.collectAsState()
     val startupError by host.startupError.collectAsState()
@@ -85,7 +88,16 @@ fun DesktopPlayerBar(
                     Icon(uiIcon("next"), contentDescription = uiString("next"))
                 }
 
-                CurrentTrackInfo(state = state, startupError = startupError, modifier = Modifier.widthIn(min = 160.dp, max = 280.dp))
+                // 点曲目信息进播放页（手机端点迷你播放卡片也是这个行为）。
+                // 用回调而不是直接读 LocalNavController：`desktop` 模块没有
+                // navigation3 的编译期依赖，编译期拿不到 NavBackStack 类型。
+                CurrentTrackInfo(
+                    state = state,
+                    startupError = startupError,
+                    modifier = Modifier
+                        .widthIn(min = 160.dp, max = 280.dp)
+                        .clickable(enabled = state.currentPlayInfo != null, onClick = onOpenPlayer),
+                )
 
                 Text(formatTime(draggingPosition?.toLong() ?: state.position), style = MaterialTheme.typography.bodySmall)
                 Slider(
