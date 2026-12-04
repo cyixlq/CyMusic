@@ -13,7 +13,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,15 +24,14 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
-import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
-import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.SupportingPaneSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.rememberSupportingPaneSceneStrategy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.savedstate.serialization.SavedStateConfiguration
@@ -104,9 +102,16 @@ fun AppNav(hooks: AppNavPlatformHooks) {
     val backStack = rememberNavBackStack(routeSavedStateConfiguration, Route.Home())
     LocalNavController.set(backStack)
 
-    // 列表-详情双窗格：窗口够宽（平板横屏 / 桌面）时左右并排，窄屏退回单栏。
-    // 断点由 Material3 Adaptive 依据窗口宽度决定，不手写。
-    val listDetailStrategy = rememberListDetailSceneStrategy<NavKey>()
+    // 主内容 + 辅助窗格，而不是列表-详情。
+    //
+    // 关键差别：`ListDetailSceneStrategy` 在宽屏下**总是**占用详情窗格，
+    // 没选中歌单时右侧也要留一块 placeholder 空白；而 `SupportingPaneSceneStrategy`
+    // 只在真的压入了一个辅助条目（歌单/榜单详情）时才分栏，否则主内容独占整宽。
+    // 这正是桌面端期望的行为：
+    // - 没选歌单 → 主内容（列表）占满；
+    // - 选了歌单/榜单 → 右侧出现详情，主内容自动收窄；
+    // - 切到「我的」页签 → 没有辅助条目，重新占满。
+    val listDetailStrategy = rememberSupportingPaneSceneStrategy<NavKey>()
 
     // 导航区**必须**包住整个 NavDisplay，而不是放进 HomeScreen：
     // 宽屏下 HomeScreen 只是列表窗格的内容，把导航栏放进去会让侧栏
@@ -198,22 +203,8 @@ fun AppNav(hooks: AppNavPlatformHooks) {
                 when(key) {
                     is Route.Home -> NavEntry(
                         key = key,
-                        // 列表窗格。detailPlaceholder 是宽屏下右侧还没选歌单时显示的占位，
-                        // 不做的话右侧会是一块空白。
-                        metadata = ListDetailSceneStrategy.listPane(
-                            detailPlaceholder = {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = uiString("pls_select_playlist"),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            },
-                        ),
+                        // 主内容窗格。没有辅助条目（详情）时独占整宽。
+                        metadata = SupportingPaneSceneStrategy.mainPane(),
                     ) {
                         HomeScreen(tab = key.tab, onTabChange = onTabChange)
                     }
@@ -222,7 +213,7 @@ fun AppNav(hooks: AppNavPlatformHooks) {
                     }
                     is Route.PlaylistDetail -> NavEntry(
                         key = key,
-                        metadata = ListDetailSceneStrategy.detailPane(),
+                        metadata = SupportingPaneSceneStrategy.supportingPane(),
                     ) {
                         PlaylistDetailScreen(
                             platform = key.platform,
@@ -232,7 +223,7 @@ fun AppNav(hooks: AppNavPlatformHooks) {
                     }
                     is Route.MyPlaylistDetail -> NavEntry(
                         key = key,
-                        metadata = ListDetailSceneStrategy.detailPane(),
+                        metadata = SupportingPaneSceneStrategy.supportingPane(),
                     ) {
                         MyPlaylistDetailScreen(
                             playlistId = key.playlistId,
@@ -253,7 +244,7 @@ fun AppNav(hooks: AppNavPlatformHooks) {
                     }
                     is Route.BoardDetail -> NavEntry(
                         key = key,
-                        metadata = ListDetailSceneStrategy.detailPane(),
+                        metadata = SupportingPaneSceneStrategy.supportingPane(),
                     ) {
                         BoardDetailScreen(
                             platform = key.platform,
