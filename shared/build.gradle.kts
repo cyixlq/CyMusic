@@ -56,7 +56,9 @@ kotlin {
             implementation(libs.compose.multiplatform.foundation)
             implementation(libs.compose.multiplatform.material3)
             implementation(libs.compose.multiplatform.ui)
-            implementation(libs.compose.multiplatform.components.resources)
+            // api 而非 implementation：`:app` 与桌面模块要直接引用生成的
+            // `Res` / `StringResource` 类型，必须能从 shared 传递看到。
+            api(libs.compose.multiplatform.components.resources)
             // @Preview 注解：共享 widget 的预览函数写在 commonMain，需要这个轻量注解包
             implementation(libs.compose.multiplatform.ui.tooling.preview)
 
@@ -128,4 +130,19 @@ dependencies {
 
 ksp {
     arg("room.schemaLocation", "${rootProject.projectDir}/app/schemas")
+}
+
+/**
+ * Compose Resources 的生成类配置。
+ *
+ * 默认 `Res` 是 `internal`，`internal` 跨模块不可见——所以 `:app` 读不到
+ * `Res.string.xxx`，历史上才被迫在两边各手写一份 250+ 条的 key→资源 映射表。
+ *
+ * 这里把它放开为 public 并指定固定包名，`:app` 就能像官方示例那样
+ * 直接 `stringResource(Res.string.tab_playlists)`，IDE 也能跳转到定义。
+ */
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "top.cyixlq.cymusic.resources"
+    generateResClass = auto
 }
