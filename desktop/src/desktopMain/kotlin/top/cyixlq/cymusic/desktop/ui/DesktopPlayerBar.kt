@@ -29,11 +29,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackHost
 import top.cyixlq.cymusic.playback.PlaybackCoordinator
 import top.cyixlq.cymusic.playback.PlaybackState
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.next
+import top.cyixlq.cymusic.resources.outline_queue_music_24
+import top.cyixlq.cymusic.resources.play_list
+import top.cyixlq.cymusic.resources.previous
 import top.cyixlq.cymusic.ui.widget.PlayListSheet
 import top.cyixlq.cymusic.ui.widget.PlayModeToggleButton
 
@@ -77,7 +82,10 @@ fun DesktopPlayerBar(
                     enabled = state.currentPlayInfo != null,
                     modifier = Modifier.size(36.dp),
                 ) {
-                    Icon(uiIcon("previous"), contentDescription = uiString("previous"))
+                    Icon(
+                        painter = painterResource(Res.drawable.previous),
+                        contentDescription = stringResource(Res.string.previous),
+                    )
                 }
                 PlayPauseButton(state = state, onClick = host.coordinator::togglePlayState)
                 IconButton(
@@ -85,7 +93,10 @@ fun DesktopPlayerBar(
                     enabled = state.currentPlayInfo != null,
                     modifier = Modifier.size(36.dp),
                 ) {
-                    Icon(uiIcon("next"), contentDescription = uiString("next"))
+                    Icon(
+                        painter = painterResource(Res.drawable.next),
+                        contentDescription = stringResource(Res.string.next),
+                    )
                 }
 
                 // 点曲目信息进播放页（手机端点迷你播放卡片也是这个行为）。
@@ -128,8 +139,8 @@ fun DesktopPlayerBar(
                     modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
-                        uiIcon("outline_queue_music_24"),
-                        contentDescription = uiString("play_list"),
+                        painter = painterResource(Res.drawable.outline_queue_music_24),
+                        contentDescription = stringResource(Res.string.play_list),
                     )
                 }
                 PlayListSheet(

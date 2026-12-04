@@ -32,8 +32,7 @@ import top.cyixlq.cymusic.ui.home.HomeTab
 /**
  * 可变的资源 key 收敛点。
  *
- * 以前这些函数返回 `String`（资源名），交给 `uiString(name)` 在运行期查表——
- * 漏一个 key 只在真机上炸。现在直接返回 [StringResource] / [DrawableResource]：
+ * 直接返回 [StringResource] / [DrawableResource]：
  * 资源是编译期常量，新增枚举值时 `when` 不穷尽会直接编译失败。
  *
  * `Res.string.x` / `Res.drawable.x` 是 Compose Resources 生成器按资源名产出的属性。

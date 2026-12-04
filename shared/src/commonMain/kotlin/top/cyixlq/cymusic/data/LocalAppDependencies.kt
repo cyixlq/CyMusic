@@ -14,8 +14,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
  *
  * 未提供时直接 [error]：漏了 `CompositionLocalProvider` 应该立刻炸掉，
  * 而不是退化成「碰巧能跑」（例如 ViewModel 里 `deps` 为 null 后静默空转）。
- * 与 [top.cyixlq.cymusic.ui.res.LocalStringTable] 的「兜底键名」策略刻意不同——
- * 文案缺失只是显示难看，依赖缺失是功能性错误。
+ * 依赖缺失是功能性错误，没有合理的默认值可退化。
  */
 val LocalAppDependencies = staticCompositionLocalOf<AppDependencies> {
     error("LocalAppDependencies not provided: wrap the UI in CompositionLocalProvider(LocalAppDependencies provides ...)")

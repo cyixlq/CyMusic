@@ -4,7 +4,6 @@ import android.app.Application
 import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.DesktopLyricSettings
-import top.cyixlq.cymusic.ui.res.UiStringsProvider
 import top.cyixlq.cymusic.utils.CLog
 import top.cyixlq.cymusic.utils.PlaybackRepository
 
@@ -68,8 +67,6 @@ class CyMusicApp : Application() {
         PreferenceStringStore.install(
             SharedPreferencesStringStore(getSharedPreferences(SHARED_PREFS_NAME, MODE_PRIVATE))
         )
-        // 共享 UI 组件的文案/图标来源（:shared 不认识 Android 的 R）。
-        UiStringsProvider.install(AndroidStringTable, AndroidIconTable)
     }
 
     private fun migratePlaybackSnapshotIfNeeded() {

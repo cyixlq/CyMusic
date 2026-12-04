@@ -38,11 +38,6 @@ import top.cyixlq.cymusic.navgation.NoOpAppNavPlatformHooks
 import top.cyixlq.cymusic.ui.AppCapabilities
 import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.ComposeResourcesIconTable
-import top.cyixlq.cymusic.ui.res.ComposeResourcesStringTable
-import top.cyixlq.cymusic.ui.res.LocalIconTable
-import top.cyixlq.cymusic.ui.res.LocalStringTable
-import top.cyixlq.cymusic.ui.res.UiStringsProvider
 import top.cyixlq.cymusic.utils.CLog
 
 fun main() {
@@ -142,7 +137,6 @@ private fun installDesktopWiring() {
     CLog.sink = DesktopLogSink
     CLog.isEnabled = true
     top.cyixlq.cymusic.data.repository.PreferenceStringStore.install(DesktopPreferencesStore())
-    UiStringsProvider.install(ComposeResourcesStringTable, ComposeResourcesIconTable)
 }
 
 /**
@@ -161,8 +155,6 @@ private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies)
     // 而且阶段 7 接 AppNav 时漏掉了这一步，导致界面颜色全变。
     DesktopTheme {
         CompositionLocalProvider(
-            LocalStringTable provides ComposeResourcesStringTable,
-            LocalIconTable provides ComposeResourcesIconTable,
             LocalAppDependencies provides dependencies,
             LocalPlaybackUi provides playbackUi,
             LocalCapabilities provides AppCapabilities(

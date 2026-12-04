@@ -16,8 +16,6 @@ import top.cyixlq.cymusic.data.LocalAppDependencies
 import top.cyixlq.cymusic.navgation.AppNav
 import top.cyixlq.cymusic.navgation.AppNavPlatformHooks
 import top.cyixlq.cymusic.playback.AndroidPlaybackUi
-import top.cyixlq.cymusic.resources.Res
-import top.cyixlq.cymusic.resources.play_all_songs
 import top.cyixlq.cymusic.ui.AndroidSongActionHost
 import top.cyixlq.cymusic.ui.AppCapabilities
 import top.cyixlq.cymusic.ui.LocalCapabilities
@@ -33,12 +31,7 @@ import top.cyixlq.cymusic.ui.platform.AndroidDownloadPlatform
 import top.cyixlq.cymusic.ui.platform.AndroidLocalMusicPlatform
 import top.cyixlq.cymusic.ui.platform.AndroidPlayerPlatform
 import top.cyixlq.cymusic.ui.platform.AndroidSettingsPlatform
-import top.cyixlq.cymusic.ui.res.LocalIconTable
-import top.cyixlq.cymusic.ui.res.LocalStringTable
 import top.cyixlq.cymusic.ui.theme.CyMusicTheme
-
-// 探针：验证 :app 能在编译期引用 :shared 生成的 Res（Task 10 删除）
-private val resourceProbe = Res.string.play_all_songs
 
 /**
  * 提示（Toast）专用的进程级作用域。
@@ -90,8 +83,6 @@ fun AndroidApp(hooks: AppNavPlatformHooks) {
 
     CyMusicTheme {
         CompositionLocalProvider(
-            LocalStringTable provides AndroidStringTable,
-            LocalIconTable provides AndroidIconTable,
             LocalAppDependencies provides AppContainer.dependencies(),
             LocalPlaybackUi provides AndroidPlaybackUi,
             LocalToaster provides toaster,

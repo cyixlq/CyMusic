@@ -13,7 +13,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import top.cyixlq.cymusic.WithTestUiStrings
 import top.cyixlq.cymusic.data.repository.PlaylistTagStore
 import top.cyixlq.cymusic.data.repository.StringStore
 import top.cyixlq.cymusic.model.bean.PageResult
@@ -60,23 +59,21 @@ class HomeScreenFormFactorScreenshotTest {
         }
         composeTestRule.setContent {
             MaterialTheme {
-                WithTestUiStrings {
-                    Surface(modifier = Modifier.fillMaxSize()) {
-                        PlaylistsPage(
-                            onOpenPlaylist = {},
-                            viewModel = PlaylistsViewModel(
-                                fixedPlatform = Platform.KW,
-                                playlistsProvider = { _, _, _, _ ->
-                                    PageResult(mockPlaylists(), null)
-                                },
-                                tagsProvider = { _, _ ->
-                                    listOf(PlaylistTag("366-10000", "运动", "场景"))
-                                },
-                                sortsProvider = { listOf(PlaylistSort.NEW, PlaylistSort.HOT) },
-                                tagStore = PlaylistTagStore(memory),
-                            ),
-                        )
-                    }
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    PlaylistsPage(
+                        onOpenPlaylist = {},
+                        viewModel = PlaylistsViewModel(
+                            fixedPlatform = Platform.KW,
+                            playlistsProvider = { _, _, _, _ ->
+                                PageResult(mockPlaylists(), null)
+                            },
+                            tagsProvider = { _, _ ->
+                                listOf(PlaylistTag("366-10000", "运动", "场景"))
+                            },
+                            sortsProvider = { listOf(PlaylistSort.NEW, PlaylistSort.HOT) },
+                            tagStore = PlaylistTagStore(memory),
+                        ),
+                    )
                 }
             }
         }
