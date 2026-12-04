@@ -5,8 +5,17 @@ import kotlinx.serialization.Serializable
 
 sealed class Route: NavKey {
 
+    /**
+     * 首页（歌单 / 榜单 / 我的 三个页签）。
+     *
+     * [tab] 携带当前页签序号，因为导航栏被提到了 `AppNav` 层：
+     * 它要包住整个 `NavDisplay`，才能让侧栏贯穿整个窗口而不是只占列表窗格。
+     * 页签是首页的状态，所以由路由参数承载，而不是藏在 `HomeScreen` 内部。
+     *
+     * 用 Int 而不是 enum，是为了让路由保持纯数据、旧默认值（0）行为不变。
+     */
     @Serializable
-    data object Home : Route()
+    data class Home(val tab: Int = 0) : Route()
 
     @Serializable
     data object Player : Route()

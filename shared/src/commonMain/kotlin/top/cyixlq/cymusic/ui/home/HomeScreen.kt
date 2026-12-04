@@ -6,17 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -24,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
+import top.cyixlq.cymusic.model.bean.Board
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
@@ -31,27 +27,52 @@ import top.cyixlq.cymusic.ui.LocalPlaybackUi
 import top.cyixlq.cymusic.ui.boards.BoardsPage
 import top.cyixlq.cymusic.ui.mylist.MinePage
 import top.cyixlq.cymusic.ui.playlists.PlaylistsPage
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 import top.cyixlq.cymusic.ui.widget.PlayerCard
 
-private const val TAB_PLAYLISTS = 0
-private const val TAB_BOARDS = 1
-private const val TAB_MINE = 2
+/** 首页三个页签的序号，与 [Route.Home.tab] 一一对应。 */
+object HomeTab {
+    const val PLAYLISTS = 0
+    const val BOARDS = 1
+    const val MINE = 2
+    const val COUNT = 3
 
-@OptIn(ExperimentalMaterial3Api::class)
+    /** 页签序号 → 文案 key。 */
+    fun titleKey(tab: Int): String = when (tab) {
+        BOARDS -> "tab_boards"
+        MINE -> "tab_mine"
+        else -> "tab_playlists"
+    }
+}
+
+/**
+ * 首页内容：三个页签的横向分页。
+ *
+ * **不再自己持有 `NavigationSuiteScaffold`**。导航栏被提到 `AppNav` 层包住整个
+ * `NavDisplay`——否则宽屏列表-详情双窗格时，导航栏会被困在列表窗格内部，
+ * 高度只到窗格底部，详情窗格也没有导航。
+ *
+ * 页签状态因此上移：当前页签由 [Route.Home.tab] 承载，这里只负责渲染与回报变化。
+ *
+ * **顶栏也由调用方提供**：同理，顶栏必须横跨「列表 + 详情」两个窗格，
+ * 否则详情窗格顶部会留一块空白带。见 `AppNav` 的 `HomeTopBar`。
+ *
+ * @param tab 当前页签（来自路由）
+ * @param onTabChange 用户切换页签时回调，由调用方写回路由
+ */
 @Composable
 fun HomeScreen(
+    tab: Int,
+    onTabChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pagerState = rememberPagerState(initialPage = TAB_PLAYLISTS, pageCount = { 3 })
+    val pagerState = rememberPagerState(initialPage = tab, pageCount = { HomeTab.COUNT })
     val scope = rememberCoroutineScope()
     val nav = LocalNavController.get()
     val onOpenPlaylist: (PlaylistSummary) -> Unit = { summary ->
         nav?.add(Route.PlaylistDetail(summary.platform.id, summary.id))
     }
-    val onOpenBoard: (top.cyixlq.cymusic.model.bean.Board) -> Unit = { board ->
+    val onOpenBoard: (Board) -> Unit = { board ->
         nav?.add(
             Route.BoardDetail(
                 platform = board.platform.id,
@@ -63,6 +84,18 @@ fun HomeScreen(
         )
     }
 
+    // 路由驱动的外部切换（例如宽屏下点导航栏）：pager 跟随。
+    LaunchedEffect(tab) {
+        if (tab != pagerState.currentPage) {
+            pagerState.animateScrollToPage(tab.coerceIn(0, HomeTab.COUNT - 1))
+        }
+    }
+    // 用户滑动分页：把结果写回路由，导航栏的选中态才能跟着变。
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }
+            .collect { page -> if (page != tab) onTabChange(page) }
+    }
+
     val playbackState by LocalPlaybackUi.current.state.collectAsStateWithLifecycle()
     val hasPlayer = playbackState.currentPlayInfo != null
     val backgroundColor = MaterialTheme.colorScheme.background
@@ -72,93 +105,43 @@ fun HomeScreen(
         drawContent()
     }
 
-    // 导航区自适应：手机竖屏走底部栏，平板/折叠屏展开走侧栏，桌面宽窗常驻侧栏。
-    // 具体形态由 NavigationSuiteScaffold 依据窗口宽度自动选择（currentWindowAdaptiveInfo），
-    // 不在这里手写断点——断点散落会形成隐式耦合。
-    NavigationSuiteScaffold(
-        modifier = modifier.fillMaxSize(),
-        navigationItems = {
-            NavigationSuiteItem(
-                selected = pagerState.currentPage == TAB_PLAYLISTS,
-                onClick = { scope.launch { pagerState.animateScrollToPage(TAB_PLAYLISTS) } },
-                icon = { Icon(uiIcon("outline_playlist_play_24"), contentDescription = null) },
-                label = { Text(uiString("tab_playlists")) },
-            )
-            NavigationSuiteItem(
-                selected = pagerState.currentPage == TAB_BOARDS,
-                onClick = { scope.launch { pagerState.animateScrollToPage(TAB_BOARDS) } },
-                icon = { Icon(uiIcon("outline_local_fire_department_24"), contentDescription = null) },
-                label = { Text(uiString("tab_boards")) },
-            )
-            NavigationSuiteItem(
-                selected = pagerState.currentPage == TAB_MINE,
-                onClick = { scope.launch { pagerState.animateScrollToPage(TAB_MINE) } },
-                icon = { Icon(uiIcon("baseline_person_24"), contentDescription = null) },
-                label = { Text(uiString("tab_mine")) },
-            )
-        },
-    ) {
-        // 内容层：顶栏 + 分页列表，铺满整个导航区剩余空间。
-        // 迷你播放器叠在底部（而非放进 bottomBar），这样列表能延伸到它下方供玻璃折射。
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                TopAppBar(
-                    modifier = Modifier.fillMaxWidth(),
-                    title = {
-                        Text(
-                            text = uiString(
-                                when (pagerState.currentPage) {
-                                    TAB_BOARDS -> "tab_boards"
-                                    TAB_MINE -> "tab_mine"
-                                    else -> "tab_playlists"
-                                },
-                            ),
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                    },
-                    actions = {
-                        IconButton(onClick = { nav?.add(Route.Search) }) {
-                            Icon(
-                                painter = uiIcon("search"),
-                                contentDescription = uiString("search"),
-                            )
-                        }
-                    },
-                )
-                HorizontalPager(
-                    state = pagerState,
-                    key = { it },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .layerBackdrop(backdrop),
-                ) { page ->
-                    // 列表要在自身 contentPadding 里预留播放器高度，否则最后一项会被盖住。
-                    val bottomBarHeight = if (hasPlayer) PLAYER_CARD_RESERVED_HEIGHT else 0.dp
-                    when (page) {
-                        TAB_PLAYLISTS -> PlaylistsPage(
-                            onOpenPlaylist = onOpenPlaylist,
-                            bottomContentPadding = bottomBarHeight,
-                        )
-                        TAB_BOARDS -> BoardsPage(
-                            bottomContentPadding = bottomBarHeight,
-                            onOpenBoard = onOpenBoard,
-                        )
-                        TAB_MINE -> MinePage(
-                            onOpenPlaylist = { id -> nav?.add(Route.MyPlaylistDetail(id)) },
-                            onOpenSettings = { nav?.add(Route.Settings) },
-                            onOpenLocalMusic = { nav?.add(Route.LocalMusic) },
-                            bottomContentPadding = bottomBarHeight,
-                        )
-                    }
+    // 内容层：分页列表。迷你播放器叠在底部（而非放进 bottomBar），
+    // 这样列表能延伸到它下方供玻璃折射。
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            HorizontalPager(
+                state = pagerState,
+                key = { it },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(backdrop),
+            ) { page ->
+                // 列表要在自身 contentPadding 里预留播放器高度，否则最后一项会被盖住。
+                val bottomBarHeight = if (hasPlayer) PLAYER_CARD_RESERVED_HEIGHT else 0.dp
+                when (page) {
+                    HomeTab.PLAYLISTS -> PlaylistsPage(
+                        onOpenPlaylist = onOpenPlaylist,
+                        bottomContentPadding = bottomBarHeight,
+                    )
+                    HomeTab.BOARDS -> BoardsPage(
+                        bottomContentPadding = bottomBarHeight,
+                        onOpenBoard = onOpenBoard,
+                    )
+                    HomeTab.MINE -> MinePage(
+                        onOpenPlaylist = { id -> nav?.add(Route.MyPlaylistDetail(id)) },
+                        onOpenSettings = { nav?.add(Route.Settings) },
+                        onOpenLocalMusic = { nav?.add(Route.LocalMusic) },
+                        bottomContentPadding = bottomBarHeight,
+                    )
                 }
             }
-            // 迷你播放器：叠在内容之上、导航区之上方，保持液态玻璃折射。
-            PlayerCard(
-                backdrop = backdrop,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth(),
-            )
         }
+        // 迷你播放器：叠在内容之上，保持液态玻璃折射。
+        PlayerCard(
+            backdrop = backdrop,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+        )
     }
 }

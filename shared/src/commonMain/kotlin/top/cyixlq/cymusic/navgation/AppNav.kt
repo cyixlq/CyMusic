@@ -14,10 +14,17 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
@@ -25,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,10 +47,12 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import top.cyixlq.cymusic.ui.batch.BatchSongsScreen
+import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.batch.BatchSwitchScreen
 import top.cyixlq.cymusic.ui.boards.BoardDetailScreen
 import top.cyixlq.cymusic.ui.home.HomeScreen
+import top.cyixlq.cymusic.ui.home.HomeTab
 import top.cyixlq.cymusic.ui.mylist.MyPlaylistDetailScreen
 import top.cyixlq.cymusic.ui.player.PlayerScreen
 import top.cyixlq.cymusic.ui.playlists.PlaylistDetailScreen
@@ -89,15 +99,35 @@ private val routeSavedStateConfiguration: SavedStateConfiguration =
         }
     }
 
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@OptIn(ExperimentalMaterial3AdaptiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AppNav(hooks: AppNavPlatformHooks) {
-    val backStack = rememberNavBackStack(routeSavedStateConfiguration, Route.Home)
+    val backStack = rememberNavBackStack(routeSavedStateConfiguration, Route.Home())
     LocalNavController.set(backStack)
 
     // 列表-详情双窗格：窗口够宽（平板横屏 / 桌面）时左右并排，窄屏退回单栏。
     // 断点由 Material3 Adaptive 依据窗口宽度决定，不手写。
     val listDetailStrategy = rememberListDetailSceneStrategy<NavKey>()
+
+    // 导航区**必须**包住整个 NavDisplay，而不是放进 HomeScreen：
+    // 宽屏下 HomeScreen 只是列表窗格的内容，把导航栏放进去会让侧栏
+    // 只占列表窗格高度，详情窗格没有导航入口。
+    //
+    // 只有首页显示导航栏；进入详情/设置等二级页后隐藏（二级页有自己的返回路径）。
+    val backStackKey = backStack.lastOrNull()
+    val showNavigation = backStackKey is Route.Home
+    val navState = rememberNavigationSuiteScaffoldState()
+    LaunchedEffect(showNavigation) {
+        if (showNavigation) navState.show() else navState.hide()
+    }
+    val scope = rememberCoroutineScope()
+    val currentTab = (backStackKey as? Route.Home)?.tab ?: HomeTab.PLAYLISTS
+    // 页签切换 = 替换栈顶的 Home，而不是入栈新条目（否则会堆出一串 Home）。
+    val onTabChange: (Int) -> Unit = { tab ->
+        if (backStackKey is Route.Home && backStackKey.tab != tab) {
+            backStack[backStack.lastIndex] = Route.Home(tab)
+        }
+    }
 
     // 启动时检查更新：有更新或请求失败时弹框（见 UpdateCheckDialog）。
     // 平台细节（读 versionCode / 发请求 / 跳链接）都在 AppNavPlatformHooks 后面。
@@ -112,7 +142,41 @@ fun AppNav(hooks: AppNavPlatformHooks) {
             onUpdate = { url -> hooks.openUpdateUrl(url) },
         )
     }
-        NavDisplay<NavKey>(
+    NavigationSuiteScaffold(
+        modifier = Modifier.fillMaxSize(),
+        state = navState,
+        navigationItems = {
+            HomeTabItem(
+                selected = currentTab == HomeTab.PLAYLISTS,
+                onClick = { onTabChange(HomeTab.PLAYLISTS) },
+                icon = "outline_playlist_play_24",
+                labelKey = "tab_playlists",
+            )
+            HomeTabItem(
+                selected = currentTab == HomeTab.BOARDS,
+                onClick = { onTabChange(HomeTab.BOARDS) },
+                icon = "outline_local_fire_department_24",
+                labelKey = "tab_boards",
+            )
+            HomeTabItem(
+                selected = currentTab == HomeTab.MINE,
+                onClick = { onTabChange(HomeTab.MINE) },
+                icon = "baseline_person_24",
+                labelKey = "tab_mine",
+            )
+        },
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 顶栏放在 NavDisplay **外面**：宽屏双窗格时它要横跨「列表 + 详情」，
+            // 放进 HomeScreen 会让详情窗格顶部留一条空白带。
+            if (showNavigation) {
+                HomeTopBar(
+                    tab = currentTab,
+                    onSearch = { backStack.add(Route.Search) },
+                )
+            }
+            NavDisplay<NavKey>(
+            modifier = Modifier.fillMaxSize(),
             entryDecorators = listOf(
                 // Add the default decorators for managing scenes and saving state
                 rememberSaveableStateHolderNavEntryDecorator(),
@@ -153,7 +217,7 @@ fun AppNav(hooks: AppNavPlatformHooks) {
                             },
                         ),
                     ) {
-                        HomeScreen()
+                        HomeScreen(tab = key.tab, onTabChange = onTabChange)
                     }
                     is Route.Search -> NavEntry(key) {
                         SearchScreen()
@@ -248,6 +312,49 @@ fun AppNav(hooks: AppNavPlatformHooks) {
                     else -> NavEntry(key) { Text("Unknown route") }
                 }
             }
+            )
+        }
+    }
+}
+
+/**
+ * 首页顶栏：横跨整个内容区（含双窗格的列表 + 详情）。
+ *
+ * 标题随页签变化，搜索入口固定在右侧。宽度由外层决定，
+ * 因此窄屏单栏与宽屏双窗格下都能铺满。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeTopBar(tab: Int, onSearch: () -> Unit) {
+    androidx.compose.material3.TopAppBar(
+        modifier = Modifier.fillMaxWidth(),
+        title = {
+            Text(
+                text = uiString(HomeTab.titleKey(tab)),
+                style = MaterialTheme.typography.titleLarge,
+            )
+        },
+        actions = {
+            androidx.compose.material3.IconButton(onClick = onSearch) {
+                Icon(painter = uiIcon("search"), contentDescription = uiString("search"))
+            }
+        },
+    )
+}
+
+/** 导航区的一个页签。抽出来避免三段几乎相同的 `NavigationSuiteItem` 重复。 */
+@Composable
+private fun HomeTabItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: String,
+    labelKey: String,
+) {
+    NavigationSuiteItem(
+        selected = selected,
+        onClick = onClick,
+        icon = { Icon(uiIcon(icon), contentDescription = null) },
+        label = { Text(uiString(labelKey)) },
     )
 }
 

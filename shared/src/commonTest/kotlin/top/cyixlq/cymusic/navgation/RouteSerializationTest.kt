@@ -24,7 +24,8 @@ class RouteSerializationTest {
     @Test
     fun everyRouteSubtypeIsExhaustivelyListed() {
         val routes = listOf(
-            Route.Home,
+            Route.Home(),
+            Route.Home(tab = 2),
             Route.Player,
             Route.Search,
             Route.PlaylistDetail(platform = "kw", playlistId = "1"),

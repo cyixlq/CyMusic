@@ -471,12 +471,28 @@ Roborazzi 基线（画布约 340dp）当场抓到。
 - **辅助窗格**（`SupportingPaneSceneStrategy`）：播放页队列面板。播放页是整屏覆盖式路由，
   改成辅助窗格要重排整页，收益不抵风险，本期不做。**播放页应当全屏展示，这是有意为之。**
 
-**已知结构问题**
+**结构问题已修复（2026-12-04）**
 
-导航 rail 由 `HomeScreen` 持有，而 `HomeScreen` 是列表窗格的入口——因此双窗格下
-rail 落在**列表窗格内部**，详情窗格没有导航。桌面截图可见（rail | 列表 | 详情 三栏，
-但 rail 高度只到列表窗格）。要修得把 `NavigationSuiteScaffold` 提到 `AppNav` 层，
-涉及「导航状态在 HomeScreen 的 pager 里」的重构，本期不做。
+原问题：导航 rail 由 `HomeScreen` 持有，而 `HomeScreen` 正是列表窗格的内容——
+双窗格下 rail 落在**列表窗格内部**，高度只到列表窗格，详情窗格没有导航。
+
+修法是把 `NavigationSuiteScaffold` 提到 `AppNav` 层包住整个 `NavDisplay`：
+
+| 改动 | 说明 |
+|---|---|
+| `Route.Home` | `data object` → `data class Home(val tab: Int = 0)`，页签由路由承载 |
+| `HomeScreen` | 不再持有 scaffold 与顶栏，改为受控页签（`tab` + `onTabChange`） |
+| `AppNav` | scaffold 包住 `NavDisplay`；`HomeTopBar` 也提到外面横跨两个窗格 |
+| 导航区显隐 | 非首页路由（详情/设置等）调 `navState.hide()`，二级页不显示导航区 |
+
+**顶栏必须一起提**：只提导航栏而把 `TopAppBar` 留在 `HomeScreen` 里，
+详情窗格顶部会留一条空白带（截图验证过）。同理，顶栏要横跨「列表 + 详情」。
+
+**页签切换用替换而非入栈**：`backStack[backStack.lastIndex] = Route.Home(tab)`，
+否则点几次页签会堆出一串 `Home` 条目，返回键要按很多次。
+
+**为什么用 Int 而不是 enum**：路由保持纯数据，默认值 0 让旧行为不变，
+也避免 enum 序列化在 `SavedStateConfiguration` 里的额外注册。
 
 **关键约束**
 
