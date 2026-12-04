@@ -21,7 +21,8 @@ plugins {
  * 因此 Android 侧不会重复打包 JetBrains 的 Compose 运行时。
  */
 kotlin {
-    androidLibrary {
+    // `androidLibrary { }` 在 AGP 9 已废弃，改为 `android { }`。
+    android {
         namespace = "top.cyixlq.cymusic.shared"
         compileSdk {
             version = release(37) { minorApiLevel = 2 }
@@ -48,12 +49,14 @@ kotlin {
             // 音源插件运行时：自带 Windows/macOS/Linux/Android 原生库
             api(libs.quickjs.kt)
 
-            // Compose Multiplatform
-            implementation(compose.runtime)
-            implementation(compose.foundation)
-            implementation(compose.material3)
-            implementation(compose.ui)
-            implementation(compose.components.resources)
+            // Compose Multiplatform。
+            // 不用 `compose.runtime` 等 DSL：它们已废弃，且 `compose.material3`
+            // 固定在 1.9.0，会与 runtime 1.13.0 跨版本混用。显式写坐标，版本统一在 toml。
+            implementation(libs.compose.multiplatform.runtime)
+            implementation(libs.compose.multiplatform.foundation)
+            implementation(libs.compose.multiplatform.material3)
+            implementation(libs.compose.multiplatform.ui)
+            implementation(libs.compose.multiplatform.components.resources)
             // @Preview 注解：共享 widget 的预览函数写在 commonMain，需要这个轻量注解包
             implementation(libs.compose.multiplatform.ui.tooling.preview)
 

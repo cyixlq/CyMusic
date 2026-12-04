@@ -1,5 +1,4 @@
-import com.android.build.gradle.AppExtension
-import com.android.build.gradle.api.ApkVariantOutput
+import com.android.build.api.variant.impl.VariantOutputImpl
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
@@ -105,21 +104,31 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
-extensions.configure<AppExtension>("android") {
-    applicationVariants.all(Action {
-        val variant = this
-        outputs.all(Action {
-            // versionName 已含渠道后缀（如 "2.0.0.0 alpha Std"），文件名不再重复拼 flavor。
-            (this as ApkVariantOutput).outputFileName =
-                "Cy音乐助手_${variant.versionName}_${variant.buildType.name}.apk"
-        })
-    })
+/**
+ * APK 文件名：`Cy音乐助手_{versionName}_{buildType}.apk`。
+ *
+ * 用 `androidComponents.onVariants`（AGP 9 的新 API）。旧的
+ * `applicationVariants.all { outputs.all { ... } }` 已被标记 obsolete，
+ * 且在没有 `android.newDsl=false` 时 `AppExtension` 强转会直接抛 ClassCastException。
+ *
+ * versionName 本身已含渠道后缀（如 "2.0.0.0_Std"），文件名不再重复拼 flavor。
+ */
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val impl = output as? VariantOutputImpl ?: return@forEach
+            // versionName 在 variant 级不暴露，要从 output 上取（Property，可能未设置）。
+            val versionName = output.versionName.orNull ?: return@forEach
+            impl.outputFileName.set("Cy音乐助手_${versionName}_${variant.buildType}.apk")
+        }
+    }
 }
 
 dependencies {
     implementation(project(":shared"))
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
+    // lifecycle-runtime-ktx 已移除：app 侧 0 引用。collectAsStateWithLifecycle
+    // 来自 shared 传递的 lifecycle-runtime-compose，不需要这个。
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
@@ -172,7 +181,7 @@ val releaseApkDirectories = listOf(
     layout.projectDirectory.dir("release").asFile,
 )
 
-val verifyReleasePlugin by tasks.registering {
+val verifyReleasePlugin = tasks.register("verifyReleasePlugin") {
     doLast {
         val expected = sha256(releasePluginSource.readBytes())
         val apk = releaseApkDirectories

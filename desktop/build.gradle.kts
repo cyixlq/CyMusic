@@ -15,7 +15,7 @@ plugins {
  * 之前是手工复制到 `desktop/src/desktopMain/resources/`，两份副本会漂移。
  * 这里在打包资源时从源目录复制，源文件只有一处。
  */
-val syncPluginAssets by tasks.registering(Copy::class) {
+val syncPluginAssets = tasks.register<Copy>("syncPluginAssets") {
     from(rootProject.layout.projectDirectory.file("app/src/main/assets/script/user-api-preload.js")) {
         into("script")
     }
@@ -32,14 +32,16 @@ kotlin {
     jvm("desktop")
 
     sourceSets {
-        val desktopMain by getting {
+        val desktopMain = getByName("desktopMain") {
             // 把同步产物并入桌面资源，替代手工副本
             resources.srcDir(layout.buildDirectory.dir("generated/pluginAssets"))
             dependencies {
                 implementation(project(":shared"))
                 implementation(compose.desktop.currentOs)
-                implementation(compose.material3)
-                implementation(compose.components.resources)
+                // 不用 `compose.material3` / `compose.components.resources`：
+                // 这两个 DSL 已废弃，且 material3 会锁在 1.9.0。显式写坐标。
+                implementation(libs.compose.multiplatform.material3)
+                implementation(libs.compose.multiplatform.components.resources)
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.vlcj)
                 // 下载直写文件系统：与 Android 共用同一套请求头与 OkHttp 版本
@@ -47,7 +49,7 @@ kotlin {
                 implementation(libs.quickjs.kt)
             }
         }
-        val desktopTest by getting {
+        val desktopTest = getByName("desktopTest") {
             dependencies {
                 implementation(libs.junit)
                 implementation(libs.kotlinx.coroutines.test)

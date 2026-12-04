@@ -46,7 +46,11 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 
 ## 依赖管理
 
-通过版本目录 `gradle/libs.versions.toml` 统一管理 —— 所有新依赖都加在那里，不要内联版本号。重点版本：AGP 9.0.0、Kotlin 2.3.10、`androidx.navigation3`（Navigation 3，不是 Navigation-Compose）、Coil 3、Media3 1.9.2、Room 2.8.5 + KSP 2.3.10、quickjs-kt 1.0.19。
+通过版本目录 `gradle/libs.versions.toml` 统一管理 —— 所有新依赖都加在那里，不要内联版本号。重点版本：AGP 9.5.3、Kotlin 2.3.10、`androidx.navigation3`（Navigation 3，不是 Navigation-Compose）、Coil 3.6.3、Media3 1.11.1、Room 2.8.5 + KSP 2.3.10、quickjs-kt 1.1.2、OkHttp 5.5.1。
+
+**不要用 `compose.runtime` / `compose.material3` 这类 DSL**。它们已废弃，且 `compose.material3` 会锁在 1.9.0，与 runtime 1.13.0 跨版本混用。Compose Multiplatform 一律写 `libs.compose.multiplatform.*` 坐标（版本统一在 toml）。注意 material3 自 1.13.0 起才与主版本同步，之前是独立版本线。
+
+**AGP 9 的构建脚本写法**：`:shared` 用 `android { }`（`androidLibrary { }` 已废弃）；APK 文件名改走 `androidComponents.onVariants`（`applicationVariants` 已 obsolete，且 `AppExtension` 强转会抛 ClassCastException）；`by tasks.registering` / `by getting` 这类委托在 Gradle 10 会移除，改用 `tasks.register<...>(name) { }` 与 `getByName(name) { }`。
 
 ## 架构
 
