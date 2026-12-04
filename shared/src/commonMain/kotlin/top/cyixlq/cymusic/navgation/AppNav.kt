@@ -114,21 +114,41 @@ fun AppNav(hooks: AppNavPlatformHooks) {
     val listDetailStrategy = rememberSupportingPaneSceneStrategy<NavKey>()
 
     // 导航区**必须**包住整个 NavDisplay，而不是放进 HomeScreen：
-    // 宽屏下 HomeScreen 只是列表窗格的内容，把导航栏放进去会让侧栏
-    // 只占列表窗格高度，详情窗格没有导航入口。
+    // 宽屏下 HomeScreen 只是主窗格的内容，把导航栏放进去会让侧栏
+    // 只占窗格高度，辅助窗格没有导航入口。
     //
-    // 只有首页显示导航栏；进入详情/设置等二级页后隐藏（二级页有自己的返回路径）。
+    // 可见性判断不能只看栈顶。`SupportingPaneSceneStrategy` 下，点歌单会在
+    // 栈顶压入 `PlaylistDetail`，但**首页仍作为主窗格显示着**——此时导航区
+    // 若隐藏，用户就被困在详情页里出不去了。所以判据是「栈里还有没有首页」，
+    // 而不是「栈顶是不是首页」。
+    //
+    // 二级页是否全屏由各自的路由语义决定：设置、关于这类独占页面会把首页留在
+    // 栈底但整页覆盖，需要隐藏导航区。用一个白名单表达这个区别。
     val backStackKey = backStack.lastOrNull()
-    val showNavigation = backStackKey is Route.Home
+    val hasHomeInStack = backStack.any { it is Route.Home }
+    // 显示条件：栈里有首页，且栈顶不是「独占整页」的二级页。
+    // 歌单/榜单详情属于窗格内容（栈顶是它，但首页仍在旁边），导航区要留着。
+    val showNavigation =
+        hasHomeInStack && (backStackKey as? Route)?.isFullScreen() == false
     val navState = rememberNavigationSuiteScaffoldState()
     LaunchedEffect(showNavigation) {
         if (showNavigation) navState.show() else navState.hide()
     }
-    val currentTab = (backStackKey as? Route.Home)?.tab ?: HomeTab.PLAYLISTS
-    // 页签切换 = 替换栈顶的 Home，而不是入栈新条目（否则会堆出一串 Home）。
+    // 页签高亮沿用栈里那份首页的页签（栈顶可能是详情页）。
+    val homeEntry = backStack.lastOrNull { it is Route.Home } as? Route.Home
+    val currentTab = homeEntry?.tab ?: HomeTab.PLAYLISTS
+    // 页签切换 = 替换栈里的 Home，而不是入栈新条目（否则会堆出一串 Home）。
+    // 详情页在栈顶时也要能切页签（桌面宽屏下导航区一直可见）。
     val onTabChange: (Int) -> Unit = { tab ->
-        if (backStackKey is Route.Home && backStackKey.tab != tab) {
-            backStack[backStack.lastIndex] = Route.Home(tab)
+        val idx = backStack.indexOfLast { it is Route.Home }
+        if (idx >= 0) {
+            val home = backStack[idx] as Route.Home
+            if (home.tab != tab) {
+                backStack[idx] = Route.Home(tab)
+                // 切页签时把详情从栈里摘掉：换页签意味着换列表，
+                // 上一个页签的详情没有意义，留着会让宽屏下显示错位的内容。
+                while (backStack.size > idx + 1) backStack.removeAt(backStack.lastIndex)
+            }
         }
     }
 
@@ -329,6 +349,38 @@ private fun HomeTopBar(tab: Int, onSearch: () -> Unit) {
             }
         },
     )
+}
+
+/**
+ * 该路由是否是「独占整页」——会把首页盖住，因此要隐藏导航区。
+ *
+ * 判断依据是**页面是否是窗格内容**，而不是它是否在栈顶：
+ * - 歌单/榜单详情 → 窗格内容，首页仍在旁边显示 → 保留导航区
+ * - 设置/关于/播放页/搜索等 → 整页覆盖 → 隐藏导航区
+ *
+ * 穷尽 `when`：新增 `Route` 子类若不在这里归类，编译会失败，逼你显式表态，
+ * 避免又出现「加了新页面却忘了决定导航区该不该显示」这类问题。
+ */
+private fun Route.isFullScreen(): Boolean = when (this) {
+    // 窗格内容：与首页并排或作为其详情，首页仍在显示。
+    is Route.Home,
+    is Route.PlaylistDetail,
+    is Route.MyPlaylistDetail,
+    is Route.BoardDetail,
+    -> false
+
+    // 整页覆盖：首页被完全盖住，隐藏导航区（页面自带返回）。
+    is Route.Player,
+    is Route.Search,
+    is Route.Settings,
+    is Route.LocalMusic,
+    is Route.SongFilter,
+    is Route.AddToPlaylist,
+    is Route.BatchSongs,
+    is Route.BatchSwitch,
+    is Route.About,
+    is Route.DesktopLyricSettings,
+    -> true
 }
 
 /** 导航区的一个页签。抽出来避免三段几乎相同的 `NavigationSuiteItem` 重复。 */
