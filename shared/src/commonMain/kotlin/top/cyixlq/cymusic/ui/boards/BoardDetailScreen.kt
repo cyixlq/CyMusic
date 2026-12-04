@@ -31,7 +31,10 @@ import top.cyixlq.cymusic.ui.widget.FloatingToolbarPlayerScaffold
 import top.cyixlq.cymusic.ui.widget.SongListActions
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.home_load_failed
+import top.cyixlq.cymusic.resources.home_no_songs
 
 /** 工具栏开始淡出的滚动距离（dp），与歌单详情保持一致。 */
 private val TOOLBAR_FADE_START_DP = 220.dp
@@ -106,7 +109,7 @@ fun BoardDetailScreen(
             ) { CircularProgressIndicator() }
 
             state.error != null && state.songs.isEmpty() -> LocalStateMessage(
-                text = uiString("home_load_failed"),
+                text = stringResource(Res.string.home_load_failed),
             )
 
             else -> LazyColumn(
@@ -127,7 +130,7 @@ fun BoardDetailScreen(
                 if (state.songs.isEmpty()) {
                     item(key = "empty") {
                         LocalStateMessage(
-                            text = uiString("home_no_songs"),
+                            text = stringResource(Res.string.home_no_songs),
                             modifier = Modifier.fillMaxWidth().height(200.dp),
                         )
                     }

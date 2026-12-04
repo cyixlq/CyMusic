@@ -63,10 +63,25 @@ import top.cyixlq.cymusic.ui.LocalLocalMusicPlatform
 import top.cyixlq.cymusic.ui.NoopDownloadPlatform
 import top.cyixlq.cymusic.ui.NoopLocalMusicPlatform
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.back
 import top.cyixlq.cymusic.resources.baseline_download_24
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.resources.baseline_more_vert_24
+import top.cyixlq.cymusic.resources.delete
+import top.cyixlq.cymusic.resources.delete_local_confirm_message
+import top.cyixlq.cymusic.resources.download_empty
+import top.cyixlq.cymusic.resources.ic_add_24
+import top.cyixlq.cymusic.resources.local_music
+import top.cyixlq.cymusic.resources.local_music_count
+import top.cyixlq.cymusic.resources.local_music_download
+import top.cyixlq.cymusic.resources.local_music_empty
+import top.cyixlq.cymusic.resources.local_scan
+import top.cyixlq.cymusic.resources.local_scan_songs
+import top.cyixlq.cymusic.resources.local_scanning
+import top.cyixlq.cymusic.resources.more_options
+import top.cyixlq.cymusic.resources.outline_arrow_back_24
 
 /** 本地 / 下载两个页签。顺序即 pager 顺序（Std 渠道只有 LOCAL）。 */
 enum class LocalMusicTab { LOCAL, DOWNLOAD }
@@ -159,8 +174,8 @@ fun LocalMusicScreen(
         ) { page ->
             val bottomPadding = contentPadding.calculateBottomPadding()
             // 文案在 composable 作用域里取好：onSearch 是普通 lambda，不能在里面调 stringResource。
-            val localTitle = uiString("local_music")
-            val downloadTitle = uiString("local_music_download")
+            val localTitle = stringResource(Res.string.local_music)
+            val downloadTitle = stringResource(Res.string.local_music_download)
             when (tabs.getOrNull(page)) {
                 LocalMusicTab.LOCAL -> LocalSongsTab(
                     songs = allLocalSongs,
@@ -187,7 +202,7 @@ fun LocalMusicScreen(
 
     pendingLocalDelete?.let { song ->
         DeleteConfirmDialog(
-            message = uiString("delete_local_confirm_message", song.name),
+            message = stringResource(Res.string.delete_local_confirm_message, song.name),
             onDismiss = { pendingLocalDelete = null },
             onConfirm = { deleteFile ->
                 pendingLocalDelete = null
@@ -223,8 +238,8 @@ fun LocalMusicToolbar(
     ) {
         ToolbarCircleButton(onClick = onBack) {
             Icon(
-                painter = uiIcon("outline_arrow_back_24"),
-                contentDescription = uiString("back"),
+                painter = painterResource(Res.drawable.outline_arrow_back_24),
+                contentDescription = stringResource(Res.string.back),
             )
         }
         Row(
@@ -234,10 +249,10 @@ fun LocalMusicToolbar(
         ) {
             tabs.forEach { tab ->
                 TabLabel(
-                    text = uiString(
+                    text = stringResource(
                         when (tab) {
-                            LocalMusicTab.LOCAL -> "local_music"
-                            LocalMusicTab.DOWNLOAD -> "local_music_download"
+                            LocalMusicTab.LOCAL -> Res.string.local_music
+                            LocalMusicTab.DOWNLOAD -> Res.string.local_music_download
                         },
                     ),
                     selected = tab == selected,
@@ -252,14 +267,14 @@ fun LocalMusicToolbar(
             Box {
                 ToolbarCircleButton(onClick = { showMenu = true }) {
                     Icon(
-                        painter = uiIcon("baseline_more_vert_24"),
-                        contentDescription = uiString("more_options"),
+                        painter = painterResource(Res.drawable.baseline_more_vert_24),
+                        contentDescription = stringResource(Res.string.more_options),
                     )
                 }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     // 多选与搜索都在列表头部那一行；菜单只留「扫描」。
                     DropdownMenuItem(
-                        text = { Text(text = uiString("local_scan")) },
+                        text = { Text(text = stringResource(Res.string.local_scan)) },
                         onClick = {
                             showMenu = false
                             onScan()
@@ -326,7 +341,7 @@ fun LocalSongsTab(
             ) {
                 CircularProgressIndicator()
                 Text(
-                    text = uiString("local_scanning"),
+                    text = stringResource(Res.string.local_scanning),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -339,17 +354,17 @@ fun LocalSongsTab(
             verticalArrangement = Arrangement.Center,
         ) {
             LocalStateMessage(
-                text = uiString("local_music_empty"),
+                text = stringResource(Res.string.local_music_empty),
                 modifier = Modifier.fillMaxWidth().height(120.dp),
             )
             Button(onClick = onScan) {
                 Icon(
-                    painter = uiIcon("ic_add_24"),
+                    painter = painterResource(Res.drawable.ic_add_24),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(text = uiString("local_scan_songs"))
+                Text(text = stringResource(Res.string.local_scan_songs))
             }
         }
 
@@ -363,7 +378,7 @@ fun LocalSongsTab(
                     enabled = songs.isNotEmpty(),
                     onSearch = onSearch,
                     onBatch = { openBatchSongs(songs, localLibrary = true) },
-                    trailingText = uiString("local_music_count", songs.size),
+                    trailingText = stringResource(Res.string.local_music_count, songs.size),
                 )
             }
             itemsIndexed(songs, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
@@ -375,7 +390,7 @@ fun LocalSongsTab(
                     showDownload = false,
                     menuExtras = { dismiss ->
                         DropdownMenuItem(
-                            text = { Text(text = uiString("delete")) },
+                            text = { Text(text = stringResource(Res.string.delete)) },
                             onClick = {
                                 dismiss()
                                 onDelete(song)
@@ -400,7 +415,7 @@ private fun DownloadTab(
     val playbackUi = LocalPlaybackUi.current
     if (tasks.isNullOrEmpty()) {
         LocalStateMessage(
-            text = uiString("download_empty"),
+            text = stringResource(Res.string.download_empty),
             icon = Res.drawable.baseline_download_24,
         )
         return
@@ -411,7 +426,7 @@ private fun DownloadTab(
             enabled = downloadedSongs.isNotEmpty(),
             onSearch = onSearch,
             onBatch = { openBatchSongs(downloadedSongs, localLibrary = true) },
-            trailingText = uiString("local_music_count", downloadedSongs.size),
+            trailingText = stringResource(Res.string.local_music_count, downloadedSongs.size),
         )
         DownloadTaskList(
             tasks = tasks,

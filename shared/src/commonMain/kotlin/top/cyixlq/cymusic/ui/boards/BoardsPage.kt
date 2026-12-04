@@ -35,8 +35,12 @@ import top.cyixlq.cymusic.model.bean.Board
 import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.home_load_failed
+import top.cyixlq.cymusic.resources.home_no_songs
+import top.cyixlq.cymusic.resources.ic_thumb_placeholder
 
 @Composable
 fun BoardsPage(
@@ -58,10 +62,10 @@ fun BoardsPage(
         ) { CircularProgressIndicator() }
 
         state.error != null && state.groups.isEmpty() ->
-            LocalStateMessage(text = uiString("home_load_failed"))
+            LocalStateMessage(text = stringResource(Res.string.home_load_failed))
 
         state.groups.isEmpty() ->
-            LocalStateMessage(text = uiString("home_no_songs"))
+            LocalStateMessage(text = stringResource(Res.string.home_no_songs))
 
         else -> BoxWithConstraints(modifier = modifier.fillMaxSize()) {
             // 自适应列数：手机竖屏 1 列（卡片占满一行，信息最清楚），
@@ -129,8 +133,8 @@ private fun BoardCard(board: Board, onClick: () -> Unit) {
         ) {
             AsyncImage(
                 model = board.cover,
-                placeholder = uiIcon("ic_thumb_placeholder"),
-                error = uiIcon("ic_thumb_placeholder"),
+                placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
+                error = painterResource(Res.drawable.ic_thumb_placeholder),
                 contentDescription = null,
                 modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)),
             )

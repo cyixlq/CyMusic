@@ -30,10 +30,13 @@ import coil3.compose.AsyncImage
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_download_24
+import top.cyixlq.cymusic.resources.download_quality_title
+import top.cyixlq.cymusic.resources.ic_check_24
 import top.cyixlq.cymusic.ui.res.qualityLabelOf
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.LocalDownloadPlatform
 import top.cyixlq.cymusic.ui.LocalToaster
 
@@ -59,7 +62,7 @@ fun DownloadQualitySheet(
         modifier = modifier,
     ) {
         Text(
-            text = uiString("download_quality_title"),
+            text = stringResource(Res.string.download_quality_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
         )
@@ -102,7 +105,7 @@ private fun QualityRow(quality: Quality, selected: Boolean, onClick: () -> Unit)
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(
-            painter = uiIcon("baseline_download_24"),
+            painter = painterResource(Res.drawable.baseline_download_24),
             contentDescription = null,
             modifier = Modifier.size(22.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -115,7 +118,7 @@ private fun QualityRow(quality: Quality, selected: Boolean, onClick: () -> Unit)
         )
         if (selected) {
             Icon(
-                painter = uiIcon("ic_check_24"),
+                painter = painterResource(Res.drawable.ic_check_24),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
