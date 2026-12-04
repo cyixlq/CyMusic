@@ -24,9 +24,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_clear_24
+import top.cyixlq.cymusic.resources.clear_play_list
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,12 +60,12 @@ fun PlayListSheet(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
                         Icon(
-                            painter = uiIcon("baseline_clear_24"),
+                            painter = painterResource(Res.drawable.baseline_clear_24),
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = uiString("clear_play_list"), fontSize = 12.sp)
+                        Text(text = stringResource(Res.string.clear_play_list), fontSize = 12.sp)
                     }
                 }
                 LazyColumn(modifier = Modifier.weight(1f)) {

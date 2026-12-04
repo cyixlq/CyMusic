@@ -63,6 +63,8 @@ import top.cyixlq.cymusic.ui.LocalLocalMusicPlatform
 import top.cyixlq.cymusic.ui.NoopDownloadPlatform
 import top.cyixlq.cymusic.ui.NoopLocalMusicPlatform
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_download_24
 import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.res.uiIcon
 
@@ -399,7 +401,7 @@ private fun DownloadTab(
     if (tasks.isNullOrEmpty()) {
         LocalStateMessage(
             text = uiString("download_empty"),
-            iconName = "baseline_download_24",
+            icon = Res.drawable.baseline_download_24,
         )
         return
     }

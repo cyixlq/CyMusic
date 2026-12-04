@@ -65,10 +65,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.LyricItem
 import top.cyixlq.cymusic.model.bean.findPlayingIndex
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_play_circle_outline_24
+import top.cyixlq.cymusic.resources.no_lyric
+import top.cyixlq.cymusic.resources.target_this_row
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -316,7 +320,7 @@ fun LyricsUI(
 private fun EmptyLyricState(modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Text(
-            text = uiString("no_lyric"),
+            text = stringResource(Res.string.no_lyric),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
         )
@@ -706,8 +710,8 @@ private fun SeekPreview(
             colors = IconButtonDefaults.iconButtonColors().copy(containerColor = Color(0xff3399ff))
         ) {
             Icon(
-                painter = uiIcon("baseline_play_circle_outline_24"),
-                contentDescription = uiString("target_this_row"),
+                painter = painterResource(Res.drawable.baseline_play_circle_outline_24),
+                contentDescription = stringResource(Res.string.target_this_row),
                 tint = Color.White
             )
         }

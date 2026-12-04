@@ -21,10 +21,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_clear_24
+import top.cyixlq.cymusic.resources.remove
 
 @Composable
 fun PlayListItem(
@@ -56,8 +59,8 @@ fun PlayListItem(
                 modifier = Modifier.align(Alignment.CenterVertically)
             ) {
                 Icon(
-                    painter = uiIcon("baseline_clear_24"),
-                    contentDescription = uiString("remove"),
+                    painter = painterResource(Res.drawable.baseline_clear_24),
+                    contentDescription = stringResource(Res.string.remove),
                     tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
             }

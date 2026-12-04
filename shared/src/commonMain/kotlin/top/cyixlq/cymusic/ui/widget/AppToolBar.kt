@@ -22,8 +22,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.back
+import top.cyixlq.cymusic.resources.outline_arrow_back_24
 
 /**
  * 二级页面的统一工具栏（歌单详情、自建歌单、设置、关于）。
@@ -66,8 +69,8 @@ fun AppToolBar(
         if (showBackButton) {
             ToolbarCircleButton(onClick = onBack) {
                 Icon(
-                    painter = uiIcon("outline_arrow_back_24"),
-                    contentDescription = uiString("back"),
+                    painter = painterResource(Res.drawable.outline_arrow_back_24),
+                    contentDescription = stringResource(Res.string.back),
                 )
             }
         }

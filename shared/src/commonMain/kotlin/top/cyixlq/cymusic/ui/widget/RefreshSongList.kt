@@ -18,11 +18,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.add_to_play_list
+import top.cyixlq.cymusic.resources.added_to_play_list
+import top.cyixlq.cymusic.resources.outline_playlist_add_24
+import top.cyixlq.cymusic.resources.play_all
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
 import top.cyixlq.cymusic.ui.LocalToaster
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
 
 @Composable
 fun RefreshSongList(
@@ -43,8 +48,8 @@ fun RefreshSongList(
     val playbackUi = LocalPlaybackUi.current
     val toaster = LocalToaster.current
     val onPlayAll = { playbackUi.playSongs(songList) }
-    // uiString 是 @Composable，lambda 里调不到，先取出来
-    val addedToPlaylistMessage = uiString("added_to_play_list")
+    // stringResource 是 @Composable，lambda 里调不到，先取出来
+    val addedToPlaylistMessage = stringResource(Res.string.added_to_play_list)
     val onAddToPlaylist = {
         playbackUi.addSongs(songList)
         toaster.show(addedToPlaylistMessage)
@@ -89,7 +94,7 @@ fun RefreshSongList(
                     item(key = "collection_actions") {
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Button(onClick = onPlayAll) {
-                                Text(text = uiString("play_all"))
+                                Text(text = stringResource(Res.string.play_all))
                             }
                             Spacer(modifier = Modifier.weight(1f))
                             IconButton(
@@ -98,8 +103,8 @@ fun RefreshSongList(
                             ) {
                                 Icon(
                                     modifier = Modifier.size(30.dp),
-                                    painter = uiIcon("outline_playlist_add_24"),
-                                    contentDescription = uiString("add_to_play_list")
+                                    painter = painterResource(Res.drawable.outline_playlist_add_24),
+                                    contentDescription = stringResource(Res.string.add_to_play_list)
                                 )
                             }
                         }

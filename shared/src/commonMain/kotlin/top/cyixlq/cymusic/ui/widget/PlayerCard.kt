@@ -48,12 +48,21 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_pause_circle_outline_24
+import top.cyixlq.cymusic.resources.baseline_play_circle_outline_24
+import top.cyixlq.cymusic.resources.ic_thumb_placeholder
+import top.cyixlq.cymusic.resources.outline_queue_music_24
+import top.cyixlq.cymusic.resources.pause
+import top.cyixlq.cymusic.resources.play
+import top.cyixlq.cymusic.resources.play_list
+import top.cyixlq.cymusic.resources.song_cover
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
 
 @Composable
 fun PlayerCard(backdrop: Backdrop, modifier: Modifier = Modifier) {
@@ -123,9 +132,9 @@ private fun PlayerArtworkWithProgress(
         }
         AsyncImage(
             model = song.cover,
-            placeholder = uiIcon("ic_thumb_placeholder"),
-            error = uiIcon("ic_thumb_placeholder"),
-            contentDescription = uiString("song_cover"),
+            placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
+            error = painterResource(Res.drawable.ic_thumb_placeholder),
+            contentDescription = stringResource(Res.string.song_cover),
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(50.dp)
@@ -274,8 +283,14 @@ private fun PlayerCardContent(
                 modifier = Modifier.align(Alignment.CenterVertically)
             ) {
                 Icon(
-                    painter = uiIcon(if (isPlaying) "baseline_pause_circle_outline_24" else "baseline_play_circle_outline_24"),
-                    contentDescription = uiString(if (isPlaying) "pause" else "play"),
+                    painter = painterResource(
+                        if (isPlaying) {
+                            Res.drawable.baseline_pause_circle_outline_24
+                        } else {
+                            Res.drawable.baseline_play_circle_outline_24
+                        }
+                    ),
+                    contentDescription = stringResource(if (isPlaying) Res.string.pause else Res.string.play),
                     modifier = Modifier.size(30.dp)
                 )
             }
@@ -284,8 +299,8 @@ private fun PlayerCardContent(
                 modifier = Modifier.align(Alignment.CenterVertically)
             ) {
                 Icon(
-                    painter = uiIcon("outline_queue_music_24"),
-                    contentDescription = uiString("play_list"),
+                    painter = painterResource(Res.drawable.outline_queue_music_24),
+                    contentDescription = stringResource(Res.string.play_list),
                     modifier = Modifier.size(30.dp)
                 )
             }
