@@ -28,6 +28,11 @@ kotlin {
             version = release(37) { minorApiLevel = 2 }
         }
         minSdk = 26
+        // Compose Resources 要在 Android 目标可用，必须显式开启；
+        // 默认关闭时生成的 Res 只在 commonMainResourceAccessors，Android 目标解析不到。
+        androidResources {
+            enable = true
+        }
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
         }

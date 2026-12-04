@@ -10,6 +10,8 @@ import top.cyixlq.cymusic.data.LocalAppDependencies
 import top.cyixlq.cymusic.navgation.AppNav
 import top.cyixlq.cymusic.navgation.AppNavPlatformHooks
 import top.cyixlq.cymusic.playback.AndroidPlaybackUi
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.play_all_songs
 import top.cyixlq.cymusic.ui.AndroidSongActionHost
 import top.cyixlq.cymusic.ui.AppCapabilities
 import top.cyixlq.cymusic.ui.LocalCapabilities
@@ -28,6 +30,9 @@ import top.cyixlq.cymusic.ui.platform.AndroidSettingsPlatform
 import top.cyixlq.cymusic.ui.res.LocalIconTable
 import top.cyixlq.cymusic.ui.res.LocalStringTable
 import top.cyixlq.cymusic.ui.theme.CyMusicTheme
+
+// 探针：验证 :app 能在编译期引用 :shared 生成的 Res（Task 10 删除）
+private val resourceProbe = Res.string.play_all_songs
 
 /**
  * Android 端的 UI 入口：把共享 `AppNav` 需要的平台实现铺好。
