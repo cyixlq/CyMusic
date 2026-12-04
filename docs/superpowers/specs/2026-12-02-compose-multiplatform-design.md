@@ -431,16 +431,45 @@ Roborazzi 基线（画布约 340dp）当场抓到。
 
 正确做法是**从既有视觉基线反推最小列宽**：3 列 @ 360dp ≈ 104dp/列。
 因此用 `GridCells.Fixed(手算列数)`，列数 = `(可用宽 + 间距) / (104dp + 间距)`，
-`coerceIn(3, 8)`——下限 3 保证窄窗口不退化成 1–2 列，上限 8 避免超宽窗口卡片过小。
+下限 3 保证窄窗口不退化成 1–2 列。
 改回 3 列下限后 Roborazzi 基线**零变化**，证明与既有设计一致。
+
+**上限不能压太死**：最初写 `coerceIn(3, 8)`，1280dp 平板被卡在 8 列，
+每列 155dp，比手机端 104dp 大 50%——同一份 UI 在平板和手机上观感不一致。
+四形态基线一画出来就暴露了。改成 `coerceAtLeast(3)` 后，列数跟着宽度走，
+卡片尺寸在各形态之间保持接近。
+
+**四形态截图基线（已做）**
+
+分两条渲染路径，因为它们真的不一样：
+
+| 路径 | 位置 | 渲染机制 |
+|---|---|---|
+| Android | `app/src/test/.../HomeScreenFormFactorScreenshotTest.kt` | Robolectric + layoutlib |
+| Desktop | `shared/src/desktopTest/.../DesktopFormFactorScreenshotTest.kt` | 真实 Compose Desktop（Skiko + JVM） |
+
+两处都覆盖 Phone 360 / Foldable 673 / Tablet 1280 / Desktop 1440 四种尺寸
+（`app/src/test/.../FormFactor.kt` 的 `FormFactors` 与桌面测试里的 `formFactors` 保持一致）。
+
+- Android 侧用 Robolectric 的 `@Config(qualifiers = "w360dp-h780dp-160dpi")`，
+  基线落在 `app/src/test/screenshots/`
+- 桌面侧用 `runSkikoComposeUiTest(size = Size(w, h))` + `roborazzi-compose-desktop`，
+  基线落在 `shared/build/screenshots/desktop/`
+
+**为什么桌面侧要单独做**：CMP 在 Android 走 AndroidX 实现、在桌面走 Skiko，
+字体度量、图片解码、布局取整都可能不同。只测一条路径不能证明「同一套自适应布局两端都对」。
+
+**踩坑：`roborazzi-compose-desktop` 的包名不统一**
+
+`captureRoboImage` 在 `io.github.takahirom.roborazzi`，而 `RoborazziOptions` /
+`provideRoborazziContext` 在 `com.github.takahirom.roborazzi`。这是 Roborazzi 自身的历史遗留，
+两个包都要 import。另外桌面端没有 Gradle 任务开关，必须显式传
+`RoborazziTaskType.Record`，否则 `captureRoboImage` 会因 `taskType.isEnabled() == false` 静默返回。
 
 **未做（明确记录）**
 
 - **辅助窗格**（`SupportingPaneSceneStrategy`）：播放页队列面板。播放页是整屏覆盖式路由，
-  改成辅助窗格要重排整页，收益不抵风险，本期不做。
-- **四形态截图基线**：项目用 Roborazzi（`@Config(qualifiers=...)`），不是 skill 里的
-  Compose Preview Screenshot Testing 工具。四形态基线需要另起一套配置，本期用桌面实机截图
-  验证双窗格（`scripts/capture-desktop-ui.ps1`），未扩展 Roborazzi 预设。
+  改成辅助窗格要重排整页，收益不抵风险，本期不做。**播放页应当全屏展示，这是有意为之。**
 
 **已知结构问题**
 

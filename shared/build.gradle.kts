@@ -96,6 +96,17 @@ kotlin {
             // 迁入的测试沿用 JUnit4 写法；Android 与 desktop 的 JVM target 都支持。
             implementation(libs.junit)
         }
+        // 桌面端截图测试：走真实 Compose Desktop（Skiko）渲染，
+        // 与 app 侧 Robolectric 模拟 Android 尺寸是两条不同的渲染路径，
+        // 两者都测才算覆盖了 CMP 的两个平台。
+        //
+        // `desktopTest` 之前不存在（测试都写在 commonTest），这里首次创建，
+        // 所以必须用 getByName 而不是 `val desktopTest by ...`。
+        getByName("desktopTest").dependencies {
+            implementation(libs.roborazzi.compose.desktop)
+            implementation(compose.desktop.currentOs)
+            implementation(libs.compose.multiplatform.ui.test.junit4)
+        }
     }
 }
 

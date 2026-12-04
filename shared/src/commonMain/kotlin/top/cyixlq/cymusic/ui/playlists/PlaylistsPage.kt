@@ -422,9 +422,13 @@ private fun SortGrid(
                     // 104dp 是「3 列 @ 360dp 手机」的卡片宽度，也就是这个页面一直以来的
                     // 视觉基线。**不要照抄 spec 里的 160dp**：360dp 手机上 160dp 只能算出
                     // 1 列，方图卡片会被撑成占满整屏的巨图（Roborazzi 基线抓到过）。
-                    // 下限 3 保证窄窗口不会退化成 1–2 列；上限 8 避免超宽窗口里卡片过小。
+                    // 下限 3 保证窄窗口不会退化成 1–2 列。
+                    //
+                    // 上限**不能压太死**：当初写 8 时，1280dp 平板被卡在 8 列，
+                    // 每列 155dp，比手机端 104dp 大 50%，同一份 UI 在两端观感不一致。
+                    // 让列数跟着宽度走，卡片才能保持接近的视觉尺寸。
                     val available = maxWidth - 24.dp // 左右 contentPadding 各 12dp
-                    ((available + 10.dp) / (104.dp + 10.dp)).toInt().coerceIn(3, 8)
+                    ((available + 10.dp) / (104.dp + 10.dp)).toInt().coerceAtLeast(3)
                 }
                 LazyVerticalGrid(
                     state = gridState,
