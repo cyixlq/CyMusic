@@ -30,8 +30,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.rotate
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_delete_24
+import top.cyixlq.cymusic.resources.baseline_expand_more_24
+import top.cyixlq.cymusic.resources.clear
+import top.cyixlq.cymusic.resources.search_history
+import top.cyixlq.cymusic.resources.search_history_clear_all
+import top.cyixlq.cymusic.resources.search_history_collapse
+import top.cyixlq.cymusic.resources.search_history_delete
+import top.cyixlq.cymusic.resources.search_history_delete_one
+import top.cyixlq.cymusic.resources.search_history_done
+import top.cyixlq.cymusic.resources.search_history_expand
 
 /** 折叠状态下最多显示几条历史词。 */
 private const val COLLAPSED_HISTORY_COUNT = 4
@@ -73,7 +84,7 @@ fun SearchHistoryPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = uiString("search_history"),
+                text = stringResource(Res.string.search_history),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
@@ -85,13 +96,13 @@ fun SearchHistoryPanel(
                     },
                 ) {
                     Text(
-                        text = uiString("search_history_clear_all"),
+                        text = stringResource(Res.string.search_history_clear_all),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
                 TextButton(onClick = { editing = false }) {
                     Text(
-                        text = uiString("search_history_done"),
+                        text = stringResource(Res.string.search_history_done),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -99,8 +110,8 @@ fun SearchHistoryPanel(
             } else {
                 IconButton(onClick = { editing = true }) {
                     Icon(
-                        painter = uiIcon("baseline_delete_24"),
-                        contentDescription = uiString("search_history_delete"),
+                        painter = painterResource(Res.drawable.baseline_delete_24),
+                        contentDescription = stringResource(Res.string.search_history_delete),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
@@ -154,8 +165,8 @@ private fun HistoryChip(
         )
         if (editable) {
             Icon(
-                painter = uiIcon("clear"),
-                contentDescription = uiString("search_history_delete_one", word),
+                painter = painterResource(Res.drawable.clear),
+                contentDescription = stringResource(Res.string.search_history_delete_one, word),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .padding(start = 4.dp)
@@ -183,9 +194,9 @@ private fun HistoryExpandButton(expanded: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            painter = uiIcon("baseline_expand_more_24"),
-            contentDescription = uiString(
-                if (expanded) "search_history_collapse" else "search_history_expand",
+            painter = painterResource(Res.drawable.baseline_expand_more_24),
+            contentDescription = stringResource(
+                if (expanded) Res.string.search_history_collapse else Res.string.search_history_expand,
             ),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier

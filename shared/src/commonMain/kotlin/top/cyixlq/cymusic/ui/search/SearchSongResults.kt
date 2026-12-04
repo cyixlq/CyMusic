@@ -21,11 +21,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.no_result
+import top.cyixlq.cymusic.resources.search_error
 import top.cyixlq.cymusic.ui.widget.SongListActions
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.uiString
 
 /**
  * 单曲搜索结果。
@@ -78,7 +81,9 @@ fun SearchSongResults(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = uiString(if (hasError) "search_error" else "no_result"),
+                            text = stringResource(
+                                if (hasError) Res.string.search_error else Res.string.no_result,
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

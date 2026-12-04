@@ -36,11 +36,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.back
+import top.cyixlq.cymusic.resources.no_search_suggestions_yet
+import top.cyixlq.cymusic.resources.outline_arrow_back_24
+import top.cyixlq.cymusic.resources.pls_enter_song_name_to_search
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.widget.MiniPlayerScaffold
 import top.cyixlq.cymusic.ui.widget.SearchInput
 
@@ -107,14 +112,14 @@ fun SearchScreen() {
             ) {
                 IconButton(onClick = { LocalNavController.get()?.removeLastOrNull() }) {
                     Icon(
-                        painter = uiIcon("outline_arrow_back_24"),
-                        contentDescription = uiString("back"),
+                        painter = painterResource(Res.drawable.outline_arrow_back_24),
+                        contentDescription = stringResource(Res.string.back),
                     )
                 }
                 SearchInput(
                     query = searchQuery,
                     onQueryChange = { searchViewModel.onQueryChanged(it) },
-                    placeholder = uiString("pls_enter_song_name_to_search"),
+                    placeholder = stringResource(Res.string.pls_enter_song_name_to_search),
                     onSearch = {
                         keyboardController?.hide()
                         searchViewModel.searchSong(searchQuery)
@@ -162,7 +167,7 @@ fun SearchScreen() {
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = uiString("no_search_suggestions_yet"),
+                            text = stringResource(Res.string.no_search_suggestions_yet),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

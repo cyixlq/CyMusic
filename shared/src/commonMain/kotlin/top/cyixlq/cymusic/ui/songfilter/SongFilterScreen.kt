@@ -30,14 +30,19 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.back
+import top.cyixlq.cymusic.resources.outline_arrow_back_24
+import top.cyixlq.cymusic.resources.song_search_empty
+import top.cyixlq.cymusic.resources.song_search_hint
 import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.SearchInput
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.ui.widget.matchSong
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
 
 /**
  * 歌曲筛选页的入参快照。
@@ -93,15 +98,15 @@ fun SongFilterScreen(onBack: () -> Unit) {
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    painter = uiIcon("outline_arrow_back_24"),
-                    contentDescription = uiString("back"),
+                    painter = painterResource(Res.drawable.outline_arrow_back_24),
+                    contentDescription = stringResource(Res.string.back),
                 )
             }
             // 返回键就在左边，不再放「取消」——两个按钮做同一件事。
             SearchInput(
                 query = query,
                 onQueryChange = { query = it },
-                placeholder = uiString("song_search_hint"),
+                placeholder = stringResource(Res.string.song_search_hint),
                 onSearch = { keyboard?.hide() },
                 onClear = { query = "" },
                 focusRequester = focusRequester,
@@ -153,7 +158,7 @@ fun SongFilterList(
             SearchInput(
                 query = query,
                 onQueryChange = onQueryChange,
-                placeholder = uiString("song_search_hint"),
+                placeholder = stringResource(Res.string.song_search_hint),
                 onClear = { onQueryChange("") },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -162,7 +167,7 @@ fun SongFilterList(
         }
         if (songs.isEmpty()) {
             LocalStateMessage(
-                text = uiString("song_search_empty", query.trim()),
+                text = stringResource(Res.string.song_search_empty, query.trim()),
                 modifier = Modifier.fillMaxWidth().height(200.dp),
             )
         } else {

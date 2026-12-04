@@ -43,11 +43,19 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import top.cyixlq.cymusic.ui.batch.BatchSongsScreen
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import top.cyixlq.cymusic.ui.res.homeTabTitleOf
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_person_24
+import top.cyixlq.cymusic.resources.outline_local_fire_department_24
+import top.cyixlq.cymusic.resources.outline_playlist_play_24
+import top.cyixlq.cymusic.resources.search
+import top.cyixlq.cymusic.resources.tab_boards
+import top.cyixlq.cymusic.resources.tab_mine
+import top.cyixlq.cymusic.resources.tab_playlists
+import top.cyixlq.cymusic.ui.batch.BatchSongsScreen
 import top.cyixlq.cymusic.ui.batch.BatchSwitchScreen
 import top.cyixlq.cymusic.ui.boards.BoardDetailScreen
 import top.cyixlq.cymusic.ui.home.HomeScreen
@@ -55,6 +63,7 @@ import top.cyixlq.cymusic.ui.home.HomeTab
 import top.cyixlq.cymusic.ui.mylist.MyPlaylistDetailScreen
 import top.cyixlq.cymusic.ui.player.PlayerScreen
 import top.cyixlq.cymusic.ui.playlists.PlaylistDetailScreen
+import top.cyixlq.cymusic.ui.res.homeTabTitleOf
 import top.cyixlq.cymusic.ui.search.SearchScreen
 import top.cyixlq.cymusic.ui.settings.AboutScreen
 import top.cyixlq.cymusic.ui.settings.SettingsScreen
@@ -174,20 +183,20 @@ fun AppNav(hooks: AppNavPlatformHooks) {
             HomeTabItem(
                 selected = currentTab == HomeTab.PLAYLISTS,
                 onClick = { onTabChange(HomeTab.PLAYLISTS) },
-                icon = "outline_playlist_play_24",
-                labelKey = "tab_playlists",
+                icon = Res.drawable.outline_playlist_play_24,
+                label = Res.string.tab_playlists,
             )
             HomeTabItem(
                 selected = currentTab == HomeTab.BOARDS,
                 onClick = { onTabChange(HomeTab.BOARDS) },
-                icon = "outline_local_fire_department_24",
-                labelKey = "tab_boards",
+                icon = Res.drawable.outline_local_fire_department_24,
+                label = Res.string.tab_boards,
             )
             HomeTabItem(
                 selected = currentTab == HomeTab.MINE,
                 onClick = { onTabChange(HomeTab.MINE) },
-                icon = "baseline_person_24",
-                labelKey = "tab_mine",
+                icon = Res.drawable.baseline_person_24,
+                label = Res.string.tab_mine,
             )
         },
     ) {
@@ -347,7 +356,10 @@ private fun HomeTopBar(tab: Int, onSearch: () -> Unit) {
         },
         actions = {
             androidx.compose.material3.IconButton(onClick = onSearch) {
-                Icon(painter = uiIcon("search"), contentDescription = uiString("search"))
+                Icon(
+                    painter = painterResource(Res.drawable.search),
+                    contentDescription = stringResource(Res.string.search),
+                )
             }
         },
     )
@@ -390,14 +402,14 @@ private fun Route.isFullScreen(): Boolean = when (this) {
 private fun HomeTabItem(
     selected: Boolean,
     onClick: () -> Unit,
-    icon: String,
-    labelKey: String,
+    icon: DrawableResource,
+    label: StringResource,
 ) {
     NavigationSuiteItem(
         selected = selected,
         onClick = onClick,
-        icon = { Icon(uiIcon(icon), contentDescription = null) },
-        label = { Text(uiString(labelKey)) },
+        icon = { Icon(painterResource(icon), contentDescription = null) },
+        label = { Text(stringResource(label)) },
     )
 }
 
