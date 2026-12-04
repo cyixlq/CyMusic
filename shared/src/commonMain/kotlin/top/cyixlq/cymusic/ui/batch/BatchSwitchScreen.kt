@@ -50,11 +50,39 @@ import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.switchsource.SourceCandidatePicker
 import top.cyixlq.cymusic.ui.widget.PlatformTag
 import top.cyixlq.cymusic.ui.util.formatMusicTime
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_check_circle_24
+import top.cyixlq.cymusic.resources.batch_close
+import top.cyixlq.cymusic.resources.batch_switch_applying
+import top.cyixlq.cymusic.resources.batch_switch_apply
+import top.cyixlq.cymusic.resources.batch_switch_clear_all
+import top.cyixlq.cymusic.resources.batch_switch_filter_all
+import top.cyixlq.cymusic.resources.batch_switch_filter_confident
+import top.cyixlq.cymusic.resources.batch_switch_filter_empty
+import top.cyixlq.cymusic.resources.batch_switch_filter_not_found
+import top.cyixlq.cymusic.resources.batch_switch_filter_weak
+import top.cyixlq.cymusic.resources.batch_switch_merge_hint
+import top.cyixlq.cymusic.resources.batch_switch_pick
+import top.cyixlq.cymusic.resources.batch_switch_pick_title
+import top.cyixlq.cymusic.resources.batch_switch_pick_warn
+import top.cyixlq.cymusic.resources.batch_switch_preferred
+import top.cyixlq.cymusic.resources.batch_switch_preferred_any
+import top.cyixlq.cymusic.resources.batch_switch_progress
+import top.cyixlq.cymusic.resources.batch_switch_resume
+import top.cyixlq.cymusic.resources.batch_switch_select_all
+import top.cyixlq.cymusic.resources.batch_switch_state_confident
+import top.cyixlq.cymusic.resources.batch_switch_state_not_found
+import top.cyixlq.cymusic.resources.batch_switch_state_searching
+import top.cyixlq.cymusic.resources.batch_switch_state_skipped
+import top.cyixlq.cymusic.resources.batch_switch_state_weak
+import top.cyixlq.cymusic.resources.batch_switch_stop
+import top.cyixlq.cymusic.resources.batch_switch_summary
+import top.cyixlq.cymusic.resources.batch_switch_title
+import top.cyixlq.cymusic.resources.outline_circle_24
 import top.cyixlq.cymusic.ui.res.platformLabelOf
-import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.LocalToaster
-import top.cyixlq.cymusic.ui.res.uiIcon
 
 /**
  * 待换源的歌曲快照。
@@ -116,7 +144,7 @@ fun BatchSwitchScreen(
         if (rows.isEmpty()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = uiString("batch_switch_filter_empty"),
+                    text = stringResource(Res.string.batch_switch_filter_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -184,18 +212,26 @@ private fun BatchSwitchTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = onBack) {
-                Text(text = uiString("batch_close"))
+                Text(text = stringResource(Res.string.batch_close))
             }
             Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = uiString("batch_switch_title"),
+                    text = stringResource(Res.string.batch_switch_title),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
                     text = if (state.searching) {
-                        uiString("batch_switch_progress", state.processed, state.total)
+                        stringResource(
+                            Res.string.batch_switch_progress,
+                            state.processed,
+                            state.total,
+                        )
                     } else {
-                        uiString("batch_switch_summary", state.confidentCount, state.weakCount)
+                        stringResource(
+                            Res.string.batch_switch_summary,
+                            state.confidentCount,
+                            state.weakCount,
+                        )
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -207,7 +243,7 @@ private fun BatchSwitchTopBar(
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(
-                        text = { Text(text = uiString("batch_switch_preferred_any")) },
+                        text = { Text(text = stringResource(Res.string.batch_switch_preferred_any)) },
                         onClick = {
                             menuExpanded = false
                             onPreferred(null)
@@ -231,9 +267,9 @@ private fun BatchSwitchTopBar(
 @Composable
 private fun preferredLabel(platform: Platform?): String =
     if (platform == null) {
-        uiString("batch_switch_preferred_any")
+        stringResource(Res.string.batch_switch_preferred_any)
     } else {
-        uiString("batch_switch_preferred", stringResource(platformLabelOf(platform)))
+        stringResource(Res.string.batch_switch_preferred, stringResource(platformLabelOf(platform)))
     }
 
 /** 筛选页签：几百首时必须能直接跳到「需要人处理」的那几首。 */
@@ -246,22 +282,22 @@ private fun BatchSwitchFilters(state: BatchSwitchUiState, onFilter: (BatchSwitch
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         FilterChipItem(
-            label = uiString("batch_switch_filter_all", state.rows.size),
+            label = stringResource(Res.string.batch_switch_filter_all, state.rows.size),
             selected = state.filter == BatchSwitchFilter.All,
             onClick = { onFilter(BatchSwitchFilter.All) },
         )
         FilterChipItem(
-            label = uiString("batch_switch_filter_confident", state.confidentCount),
+            label = stringResource(Res.string.batch_switch_filter_confident, state.confidentCount),
             selected = state.filter == BatchSwitchFilter.Confident,
             onClick = { onFilter(BatchSwitchFilter.Confident) },
         )
         FilterChipItem(
-            label = uiString("batch_switch_filter_weak", state.weakCount),
+            label = stringResource(Res.string.batch_switch_filter_weak, state.weakCount),
             selected = state.filter == BatchSwitchFilter.Weak,
             onClick = { onFilter(BatchSwitchFilter.Weak) },
         )
         FilterChipItem(
-            label = uiString("batch_switch_filter_not_found", state.notFoundCount),
+            label = stringResource(Res.string.batch_switch_filter_not_found, state.notFoundCount),
             selected = state.filter == BatchSwitchFilter.NotFound,
             onClick = { onFilter(BatchSwitchFilter.NotFound) },
         )
@@ -309,11 +345,11 @@ fun BatchSwitchRowItem(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = uiIcon(
+            painter = painterResource(
                 when {
-                    !row.selectable -> "outline_circle_24"
-                    row.enabled -> "baseline_check_circle_24"
-                    else -> "outline_circle_24"
+                    !row.selectable -> Res.drawable.outline_circle_24
+                    row.enabled -> Res.drawable.baseline_check_circle_24
+                    else -> Res.drawable.outline_circle_24
                 },
             ),
             contentDescription = null,
@@ -394,11 +430,11 @@ fun BatchSwitchRowItem(
         if (row.groups.isNotEmpty()) {
             TextButton(onClick = onPick) {
                 Text(
-                    text = uiString(
+                    text = stringResource(
                         if (row.state == SwitchProposalState.Weak) {
-                            "batch_switch_pick_warn"
+                            Res.string.batch_switch_pick_warn
                         } else {
-                            "batch_switch_pick"
+                            Res.string.batch_switch_pick
                         },
                     ),
                 )
@@ -411,15 +447,15 @@ fun BatchSwitchRowItem(
 private fun StatusLabel(row: BatchSwitchRow) {
     val (text, color) = when (row.state) {
         SwitchProposalState.Searching ->
-            uiString("batch_switch_state_searching") to MaterialTheme.colorScheme.onSurfaceVariant
+            stringResource(Res.string.batch_switch_state_searching) to MaterialTheme.colorScheme.onSurfaceVariant
         SwitchProposalState.Confident ->
-            uiString("batch_switch_state_confident") to MaterialTheme.colorScheme.primary
+            stringResource(Res.string.batch_switch_state_confident) to MaterialTheme.colorScheme.primary
         SwitchProposalState.Weak ->
-            uiString("batch_switch_state_weak") to MaterialTheme.colorScheme.error
+            stringResource(Res.string.batch_switch_state_weak) to MaterialTheme.colorScheme.error
         SwitchProposalState.NotFound ->
-            uiString("batch_switch_state_not_found") to MaterialTheme.colorScheme.onSurfaceVariant
+            stringResource(Res.string.batch_switch_state_not_found) to MaterialTheme.colorScheme.onSurfaceVariant
         SwitchProposalState.Skipped ->
-            uiString("batch_switch_state_skipped") to MaterialTheme.colorScheme.onSurfaceVariant
+            stringResource(Res.string.batch_switch_state_skipped) to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Text(text = text, style = MaterialTheme.typography.labelSmall, color = color)
 }
@@ -445,28 +481,28 @@ private fun BatchSwitchBottomBar(
             val merged = state.mergedCount
             if (merged > 0) {
                 Text(
-                    text = uiString("batch_switch_merge_hint", merged),
+                    text = stringResource(Res.string.batch_switch_merge_hint, merged),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onSelectAll) {
-                    Text(text = uiString("batch_switch_select_all"))
+                    Text(text = stringResource(Res.string.batch_switch_select_all))
                 }
                 TextButton(onClick = onClear) {
-                    Text(text = uiString("batch_switch_clear_all"))
+                    Text(text = stringResource(Res.string.batch_switch_clear_all))
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 // 「停止」与「应用」同时存在：几百首歌要搜好几分钟，
                 // 已经出结果的行应当立刻可用——先落库这些，剩下的下次再说。
                 when {
                     state.searching -> TextButton(onClick = onStop) {
-                        Text(text = uiString("batch_switch_stop"))
+                        Text(text = stringResource(Res.string.batch_switch_stop))
                     }
                     // 停止后仍有未搜完的行：给一个继续入口，否则那批歌只能退出重进。
                     state.hasPending -> TextButton(onClick = onResume) {
-                        Text(text = uiString("batch_switch_resume"))
+                        Text(text = stringResource(Res.string.batch_switch_resume))
                     }
                 }
                 Button(
@@ -475,9 +511,9 @@ private fun BatchSwitchBottomBar(
                 ) {
                     Text(
                         text = if (state.applying) {
-                            uiString("batch_switch_applying")
+                            stringResource(Res.string.batch_switch_applying)
                         } else {
-                            uiString("batch_switch_apply", state.enabledRows.size)
+                            stringResource(Res.string.batch_switch_apply, state.enabledRows.size)
                         },
                         maxLines = 1,
                     )
@@ -501,7 +537,7 @@ private fun BatchSwitchPickSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Text(
-            text = uiString("batch_switch_pick_title", row.origin.name),
+            text = stringResource(Res.string.batch_switch_pick_title, row.origin.name),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         )

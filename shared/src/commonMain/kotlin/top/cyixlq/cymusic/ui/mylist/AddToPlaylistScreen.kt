@@ -38,9 +38,19 @@ import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
 import top.cyixlq.cymusic.ui.appViewModel
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.LocalToaster
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.already_in_playlist
+import top.cyixlq.cymusic.resources.batch_add_to_playlist
+import top.cyixlq.cymusic.resources.cancel
+import top.cyixlq.cymusic.resources.ic_add_24
+import top.cyixlq.cymusic.resources.ic_check_24
+import top.cyixlq.cymusic.resources.ic_thumb_placeholder
+import top.cyixlq.cymusic.resources.new_playlist
+import top.cyixlq.cymusic.resources.no_playlist
+import top.cyixlq.cymusic.resources.playlist_song_count_short
 
 /**
  * 「添加到歌单」页的入参快照：要收藏的歌曲。
@@ -94,12 +104,12 @@ fun AddToPlaylistScreen(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = uiString("batch_add_to_playlist"),
+                text = stringResource(Res.string.batch_add_to_playlist),
                 style = MaterialTheme.typography.titleMedium,
             )
             Box(modifier = Modifier.align(Alignment.CenterStart)) {
                 TextButton(onClick = onBack) {
-                    Text(text = uiString("cancel"))
+                    Text(text = stringResource(Res.string.cancel))
                 }
             }
         }
@@ -125,14 +135,14 @@ fun AddToPlaylistScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            painter = uiIcon("ic_add_24"),
+                            painter = painterResource(Res.drawable.ic_add_24),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(28.dp),
                         )
                     }
                     Text(
-                        text = uiString("new_playlist"),
+                        text = stringResource(Res.string.new_playlist),
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -141,7 +151,7 @@ fun AddToPlaylistScreen(
             if (playlists != null && rows.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        text = uiString("no_playlist"),
+                        text = stringResource(Res.string.no_playlist),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
@@ -174,7 +184,7 @@ fun AddToPlaylistScreen(
 
     if (showCreateDialog) {
         PlaylistNameDialog(
-            title = uiString("new_playlist"),
+            title = stringResource(Res.string.new_playlist),
             initialName = "",
             onDismiss = { showCreateDialog = false },
             onConfirm = { name ->
@@ -203,8 +213,8 @@ private fun AddToPlaylistRow(playlist: LocalPlaylist, checked: Boolean, onClick:
     ) {
         AsyncImage(
             model = playlist.cover,
-            placeholder = uiIcon("ic_thumb_placeholder"),
-            error = uiIcon("ic_thumb_placeholder"),
+            placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
+            error = painterResource(Res.drawable.ic_thumb_placeholder),
             contentDescription = null,
             modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)),
         )
@@ -216,15 +226,15 @@ private fun AddToPlaylistRow(playlist: LocalPlaylist, checked: Boolean, onClick:
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = uiString("playlist_song_count_short", playlist.songCount),
+                text = stringResource(Res.string.playlist_song_count_short, playlist.songCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (checked) {
             Icon(
-                painter = uiIcon("ic_check_24"),
-                contentDescription = uiString("already_in_playlist"),
+                painter = painterResource(Res.drawable.ic_check_24),
+                contentDescription = stringResource(Res.string.already_in_playlist),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )
