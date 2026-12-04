@@ -165,14 +165,14 @@ fun AddToPlaylistScreen(
                     checked = playlist.id in membership,
                     onClick = {
                         if (playlist.id in membership) {
-                            toaster.showResource("already_in_playlist")
+                            toaster.showRes(Res.string.already_in_playlist)
                         } else {
                             viewModel.addTo(playlist.id) { added ->
                                 if (added > 0) {
-                                    toaster.showResource("batch_add_to_playlist")
+                                    toaster.showRes(Res.string.batch_add_to_playlist)
                                     onBack()
                                 } else {
-                                    toaster.showResource("already_in_playlist")
+                                    toaster.showRes(Res.string.already_in_playlist)
                                 }
                             }
                         }
@@ -192,7 +192,7 @@ fun AddToPlaylistScreen(
                 // 建完顺手把歌放进去，用户不用回列表再点一次。
                 viewModel.createAndAdd(name) { added ->
                     if (added > 0) {
-                        toaster.showResource("batch_add_to_playlist")
+                        toaster.showRes(Res.string.batch_add_to_playlist)
                     }
                     onBack()
                 }

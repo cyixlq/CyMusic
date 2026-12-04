@@ -45,6 +45,7 @@ import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.about_title
 import top.cyixlq.cymusic.resources.batch_quality_preferred
+import top.cyixlq.cymusic.resources.cache_cleared
 import top.cyixlq.cymusic.resources.cache_limit_custom
 import top.cyixlq.cymusic.resources.cache_limit_gb1
 import top.cyixlq.cymusic.resources.cache_limit_gb2
@@ -253,7 +254,7 @@ fun SettingsScreen(
                     showClearConfirm = false
                     scope.launch {
                         viewModel.clearCache()
-                        toaster.showResource("cache_cleared")
+                        toaster.showRes(Res.string.cache_cleared)
                     }
                 }) { Text(stringResource(Res.string.confirm)) }
             },

@@ -30,7 +30,9 @@ import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.home_retry
 import top.cyixlq.cymusic.resources.switch_source
 import top.cyixlq.cymusic.resources.switch_source_confirm
+import top.cyixlq.cymusic.resources.switch_source_done
 import top.cyixlq.cymusic.resources.switch_source_empty
+import top.cyixlq.cymusic.resources.switch_source_failed
 import top.cyixlq.cymusic.resources.switch_source_searching
 import top.cyixlq.cymusic.resources.switch_source_subtitle
 import top.cyixlq.cymusic.ui.appViewModel
@@ -129,10 +131,10 @@ fun SwitchSourceSheet(
             onClick = {
                 viewModel.confirm { ok ->
                     if (ok) {
-                        toaster.showResource("switch_source_done")
+                        toaster.showRes(Res.string.switch_source_done)
                         onDismiss()
                     } else {
-                        toaster.showResource("switch_source_failed")
+                        toaster.showRes(Res.string.switch_source_failed)
                     }
                 }
             },

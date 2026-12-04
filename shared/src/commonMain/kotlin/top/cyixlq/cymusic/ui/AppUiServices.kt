@@ -1,6 +1,7 @@
 package top.cyixlq.cymusic.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import org.jetbrains.compose.resources.StringResource
 
 /**
  * 平台能力开关。Android 侧由 `ChannelConfig.downloadsEnabled` 决定（Std/Pro），
@@ -27,13 +28,16 @@ data class AppCapabilities(
 /**
  * 轻提示。
  *
- * 两个入口：[show] 直接给成品文案；[showResource] 给资源 key——ViewModel 里
- * 读不到 `@Composable` 的 `uiString`，只能把 key 交给平台侧解析。
+ * 两个入口：[show] 直接给成品文案；[showRes] 给 Compose Resources 的
+ * [StringResource]——ViewModel 里读不到 `@Composable` 的 `stringResource`，
+ * 只能把资源引用交给平台侧解析。
+ *
+ * [StringResource] 只是资源 id + 参数项的普通对象，ViewModel 持有它不违反分层；
+ * 平台侧解析出的才是本地化文案。
  */
 interface Toaster {
     fun show(message: String)
-    fun showResource(name: String) {}
-    fun showResource(name: String, vararg args: Any) {}
+    fun showRes(res: StringResource, vararg args: Any)
 }
 
 /** 构造 ViewModel 时可用的非依赖类服务。 */
@@ -49,4 +53,5 @@ val LocalToaster = staticCompositionLocalOf<Toaster> { NoopToaster }
 /** 空实现：测试与预览默认用它，不产生任何副作用。 */
 object NoopToaster : Toaster {
     override fun show(message: String) = Unit
+    override fun showRes(res: StringResource, vararg args: Any) = Unit
 }

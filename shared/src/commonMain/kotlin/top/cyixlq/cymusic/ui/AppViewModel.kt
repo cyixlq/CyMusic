@@ -32,8 +32,8 @@ inline fun <reified VM : ViewModel> appViewModel(
 /**
  * 需要往界面发提示的 ViewModel 用这个重载：多给一个 [UiServices]。
  *
- * ViewModel 不能读 `@Composable` 的 `uiString`，所以拿到的是 [Toaster] 的
- * `showResource(key)` 入口，由平台侧把 key 解析成本地化文案。
+ * ViewModel 不能读 `@Composable` 的 `stringResource`，所以拿到的是 [Toaster] 的
+ * `showRes(res)` 入口，由平台侧把 `StringResource` 解析成本地化文案。
  */
 @Composable
 inline fun <reified VM : ViewModel> appViewModel(

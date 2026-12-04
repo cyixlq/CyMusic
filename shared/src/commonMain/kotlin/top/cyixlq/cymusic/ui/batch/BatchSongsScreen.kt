@@ -56,9 +56,11 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.add_to_queue
+import top.cyixlq.cymusic.resources.added_to_play_list
 import top.cyixlq.cymusic.resources.baseline_check_circle_24
 import top.cyixlq.cymusic.resources.baseline_download_24
 import top.cyixlq.cymusic.resources.baseline_swap_horiz_24
+import top.cyixlq.cymusic.resources.batch_action_failed
 import top.cyixlq.cymusic.resources.batch_add_to_playlist
 import top.cyixlq.cymusic.resources.batch_close
 import top.cyixlq.cymusic.resources.batch_download
@@ -67,8 +69,11 @@ import top.cyixlq.cymusic.resources.batch_remove_from_playlist
 import top.cyixlq.cymusic.resources.batch_select_all
 import top.cyixlq.cymusic.resources.batch_select_none
 import top.cyixlq.cymusic.resources.batch_selected_count
+import top.cyixlq.cymusic.resources.batch_switch_no_playlist
+import top.cyixlq.cymusic.resources.batch_switch_none_selected
 import top.cyixlq.cymusic.resources.batch_switch_source
 import top.cyixlq.cymusic.resources.clear
+import top.cyixlq.cymusic.resources.download_started
 import top.cyixlq.cymusic.resources.home_no_songs
 import top.cyixlq.cymusic.resources.outline_circle_24
 import top.cyixlq.cymusic.resources.outline_playlist_add_24
@@ -97,7 +102,7 @@ fun BatchSongsScreen(
             scope.launch {
                 runCatching { songActionHost.removeFromPlaylist(playlistId, selected) }
                     .onSuccess { onBack() }
-                    .onFailure { toaster.showResource("batch_action_failed") }
+                    .onFailure { toaster.showRes(Res.string.batch_action_failed) }
             }
         }
     }
@@ -147,22 +152,22 @@ fun BatchSongsScreen(
                     // 批量下载优先音质读自设置；SettingsStore 已在 shared，无需平台介入。
                     val quality = SettingsStore(PreferenceStringStore).batchQuality()
                     selected.forEach { downloadPlatform?.enqueue(it, quality) }
-                    toaster.showResource("download_started")
+                    toaster.showRes(Res.string.download_started)
                     onBack()
                 }
             },
             onAddToQueue = {
                 playbackUi.addSongs(batch.songs)
-                toaster.showResource("added_to_play_list")
+                toaster.showRes(Res.string.added_to_play_list)
                 onBack()
             },
             onSwitchSource = {
                 val playlistId = removeFromPlaylistId
                 if (playlistId == null) {
                     // 入口已经限定了只有本地歌单才显示这个按钮，这里只是兜底。
-                    toaster.showResource("batch_switch_no_playlist")
+                    toaster.showRes(Res.string.batch_switch_no_playlist)
                 } else if (batch.count == 0) {
-                    toaster.showResource("batch_switch_none_selected")
+                    toaster.showRes(Res.string.batch_switch_none_selected)
                 } else {
                     // 不再在这里直接跑完写库：跳转到批量换源页，先看建议再确认。
                     //
@@ -172,7 +177,7 @@ fun BatchSongsScreen(
                     BatchSwitchSnapshot.songs = batch.songs
                     val nav = LocalNavController.get()
                     if (nav == null || nav.isEmpty()) {
-                        toaster.showResource("batch_switch_no_playlist")
+                        toaster.showRes(Res.string.batch_switch_no_playlist)
                     } else {
                         // 原位替换：一次列表变更，不会先闪回到歌单再推入新页。
                         nav[nav.lastIndex] = Route.BatchSwitch(playlistId)

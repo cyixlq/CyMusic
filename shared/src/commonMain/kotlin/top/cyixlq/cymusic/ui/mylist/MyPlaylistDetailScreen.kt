@@ -53,6 +53,9 @@ import top.cyixlq.cymusic.resources.more_options
 import top.cyixlq.cymusic.resources.rename_playlist
 import top.cyixlq.cymusic.resources.sync_playlist
 import top.cyixlq.cymusic.resources.sync_playlist_confirm
+import top.cyixlq.cymusic.resources.sync_playlist_done
+import top.cyixlq.cymusic.resources.sync_playlist_failed
+import top.cyixlq.cymusic.resources.sync_playlist_up_to_date
 import top.cyixlq.cymusic.resources.syncing_playlist
 import top.cyixlq.cymusic.resources.tab_mine
 
@@ -212,9 +215,9 @@ fun MyPlaylistDetailScreen(
                         viewModel.sync { added ->
                             showSync = false
                             when {
-                                added < 0 -> toaster.showResource("sync_playlist_failed")
-                                added == 0 -> toaster.showResource("sync_playlist_up_to_date")
-                                else -> toaster.showResource("sync_playlist_done", added)
+                                added < 0 -> toaster.showRes(Res.string.sync_playlist_failed)
+                                added == 0 -> toaster.showRes(Res.string.sync_playlist_up_to_date)
+                                else -> toaster.showRes(Res.string.sync_playlist_done, added)
                             }
                         }
                     },

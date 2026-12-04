@@ -43,6 +43,7 @@ import top.cyixlq.cymusic.resources.desktop_lyric_blue
 import top.cyixlq.cymusic.resources.desktop_lyric_color
 import top.cyixlq.cymusic.resources.desktop_lyric_font_size
 import top.cyixlq.cymusic.resources.desktop_lyric_green
+import top.cyixlq.cymusic.resources.desktop_lyric_need_permission
 import top.cyixlq.cymusic.resources.desktop_lyric_position_x
 import top.cyixlq.cymusic.resources.desktop_lyric_position_y
 import top.cyixlq.cymusic.resources.desktop_lyric_red
@@ -110,7 +111,7 @@ fun DesktopLyricSettingsScreen(
                                     else -> {
                                         // 未授权：引导到系统设置；拒绝后开关保持关闭（Q12）。
                                         platform?.openOverlayPermissionSettings()
-                                        toaster.showResource("desktop_lyric_need_permission")
+                                        toaster.showRes(Res.string.desktop_lyric_need_permission)
                                     }
                                 }
                             },

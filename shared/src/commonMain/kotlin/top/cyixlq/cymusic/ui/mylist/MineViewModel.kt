@@ -15,6 +15,10 @@ import top.cyixlq.cymusic.data.repository.PlaylistLinkParser
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import top.cyixlq.cymusic.model.bean.Platform
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.import_done
+import top.cyixlq.cymusic.resources.import_playlist_failed
+import top.cyixlq.cymusic.resources.import_playlist_invalid
 import top.cyixlq.cymusic.ui.NoopToaster
 import top.cyixlq.cymusic.ui.Toaster
 
@@ -60,7 +64,7 @@ class MineViewModel(
                 PlaylistLinkParser.Parsed(SettingsStore(PreferenceStringStore).platform(), id)
             }
         if (parsed == null) {
-            toaster.showResource("import_playlist_invalid")
+            toaster.showRes(Res.string.import_playlist_invalid)
             onDone(null)
             return
         }
@@ -72,7 +76,7 @@ class MineViewModel(
                 }.getOrNull()
                 if (songs.isNullOrEmpty()) {
                     // 空歌单也算失败：多半是链接无效或平台拒绝，落库只会是个空壳。
-                    toaster.showResource("import_playlist_failed")
+                    toaster.showRes(Res.string.import_playlist_failed)
                     onDone(null)
                     return@launch
                 }
@@ -88,9 +92,9 @@ class MineViewModel(
                     )
                 }.getOrNull()
                 if (playlistId == null) {
-                    toaster.showResource("import_playlist_failed")
+                    toaster.showRes(Res.string.import_playlist_failed)
                 } else {
-                    toaster.showResource("import_done", songs.size)
+                    toaster.showRes(Res.string.import_done, songs.size)
                 }
                 onDone(playlistId)
             } finally {

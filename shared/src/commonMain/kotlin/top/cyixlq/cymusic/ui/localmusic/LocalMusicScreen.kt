@@ -71,13 +71,17 @@ import top.cyixlq.cymusic.resources.baseline_download_24
 import top.cyixlq.cymusic.resources.baseline_more_vert_24
 import top.cyixlq.cymusic.resources.delete
 import top.cyixlq.cymusic.resources.delete_local_confirm_message
+import top.cyixlq.cymusic.resources.download_delete_from_device_failed
 import top.cyixlq.cymusic.resources.download_empty
+import top.cyixlq.cymusic.resources.download_removed
 import top.cyixlq.cymusic.resources.ic_add_24
 import top.cyixlq.cymusic.resources.local_music
 import top.cyixlq.cymusic.resources.local_music_count
 import top.cyixlq.cymusic.resources.local_music_download
 import top.cyixlq.cymusic.resources.local_music_empty
+import top.cyixlq.cymusic.resources.local_music_permission_needed
 import top.cyixlq.cymusic.resources.local_scan
+import top.cyixlq.cymusic.resources.local_scan_done
 import top.cyixlq.cymusic.resources.local_scan_songs
 import top.cyixlq.cymusic.resources.local_scanning
 import top.cyixlq.cymusic.resources.more_options
@@ -137,14 +141,14 @@ fun LocalMusicScreen(
     // 授权回调：拿到权限后立刻补一次扫描，用户点完授权就看到结果。
     val requestPermission = (localPlatform ?: NoopLocalMusicPlatform).rememberPermissionRequester()
     val scanNow: () -> Unit = {
-        viewModel.scan { count -> toaster.showResource("local_scan_done", count) }
+        viewModel.scan { count -> toaster.showRes(Res.string.local_scan_done, count) }
     }
     val requestScan: () -> Unit = {
         if (viewModel.hasAudioPermission()) {
             scanNow()
         } else {
             requestPermission { granted ->
-                if (granted) scanNow() else toaster.showResource("local_music_permission_needed")
+                if (granted) scanNow() else toaster.showRes(Res.string.local_music_permission_needed)
             }
         }
     }
@@ -208,9 +212,9 @@ fun LocalMusicScreen(
                 pendingLocalDelete = null
                 viewModel.deleteLocal(song, deleteFile) { fileRemoved ->
                     if (deleteFile && !fileRemoved) {
-                        toaster.showResource("download_delete_from_device_failed", )
+                        toaster.showRes(Res.string.download_delete_from_device_failed)
                     } else {
-                        toaster.showResource("download_removed", )
+                        toaster.showRes(Res.string.download_removed)
                     }
                 }
             },

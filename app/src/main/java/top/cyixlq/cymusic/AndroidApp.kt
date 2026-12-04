@@ -4,7 +4,11 @@ import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import top.cyixlq.cymusic.data.AppContainer
 import top.cyixlq.cymusic.data.LocalAppDependencies
 import top.cyixlq.cymusic.navgation.AppNav
@@ -50,18 +54,17 @@ fun AndroidApp(hooks: AppNavPlatformHooks) {
     val settingsPlatform = remember(appContext) { AndroidSettingsPlatform(appContext) }
     val downloadPlatform = remember(appContext) { AndroidDownloadPlatform(appContext) }
     val localMusicPlatform = remember(appContext) { AndroidLocalMusicPlatform(appContext) }
-    val toaster = remember(context) {
+    val scope = rememberCoroutineScope()
+    val toaster = remember(context, scope) {
         object : Toaster {
             override fun show(message: String) {
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
 
-            override fun showResource(name: String) {
-                show(context.getString(AndroidStringTable.androidStringId(name)))
-            }
-
-            override fun showResource(name: String, vararg args: Any) {
-                show(context.getString(AndroidStringTable.androidStringId(name), *args))
+            override fun showRes(res: StringResource, vararg args: Any) {
+                // `getString` 是挂起函数（首次读 .cvr 要走 IO），
+                // 所以先在自己的协程里解析成成品文案，再交给 [show] 弹 Toast。
+                scope.launch { show(getString(res, *args)) }
             }
         }
     }

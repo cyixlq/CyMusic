@@ -55,8 +55,10 @@ import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.baseline_check_circle_24
 import top.cyixlq.cymusic.resources.batch_close
+import top.cyixlq.cymusic.resources.batch_switch_applied
 import top.cyixlq.cymusic.resources.batch_switch_applying
 import top.cyixlq.cymusic.resources.batch_switch_apply
+import top.cyixlq.cymusic.resources.batch_switch_apply_failed
 import top.cyixlq.cymusic.resources.batch_switch_clear_all
 import top.cyixlq.cymusic.resources.batch_switch_filter_all
 import top.cyixlq.cymusic.resources.batch_switch_filter_confident
@@ -166,10 +168,10 @@ fun BatchSwitchScreen(
             onApply = {
                 viewModel.apply { applied ->
                     if (applied > 0) {
-                        toaster.showResource("batch_switch_applied", applied)
+                        toaster.showRes(Res.string.batch_switch_applied, applied)
                         onBack()
                     } else {
-                        toaster.showResource("batch_switch_apply_failed")
+                        toaster.showRes(Res.string.batch_switch_apply_failed)
                     }
                 }
             },

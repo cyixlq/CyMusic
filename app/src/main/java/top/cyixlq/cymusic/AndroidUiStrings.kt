@@ -24,7 +24,7 @@ object AndroidStringTable : StringTable {
     override fun string(name: String, vararg args: Any): String =
         stringResource(androidStringId(name), *args)
 
-    /** 资源名 → `R.string` id。ViewModel 里的 `showResource(key)` 也要用它。 */
+    /** 资源名 → `R.string` id。 */
     fun androidStringId(name: String): Int = when (name) {
         "back" -> R.string.back
         "cancel" -> R.string.cancel

@@ -36,7 +36,9 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.delete
+import top.cyixlq.cymusic.resources.download_deleted_from_device
 import top.cyixlq.cymusic.resources.download_done_mark
+import top.cyixlq.cymusic.resources.download_removed
 import top.cyixlq.cymusic.resources.download_status_done
 import top.cyixlq.cymusic.resources.download_status_failed
 import top.cyixlq.cymusic.resources.download_status_queued
@@ -91,9 +93,9 @@ fun DownloadTaskList(
                 pendingDelete = null
                 onDelete(target, deleteFile)
                 if (deleteFile) {
-                    toaster.showResource("download_deleted_from_device")
+                    toaster.showRes(Res.string.download_deleted_from_device)
                 } else {
-                    toaster.showResource("download_removed")
+                    toaster.showRes(Res.string.download_removed)
                 }
             },
         )

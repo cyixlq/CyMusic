@@ -35,6 +35,7 @@ import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.baseline_download_24
 import top.cyixlq.cymusic.resources.download_quality_title
+import top.cyixlq.cymusic.resources.download_started
 import top.cyixlq.cymusic.resources.ic_check_24
 import top.cyixlq.cymusic.ui.res.qualityLabelOf
 import top.cyixlq.cymusic.ui.LocalDownloadPlatform
@@ -83,7 +84,7 @@ fun DownloadQualitySheet(
                     viewModel.select(quality)
                     scope.launch {
                         downloadPlatform?.enqueue(song, quality)
-                        toaster.showResource("download_started")
+                        toaster.showRes(Res.string.download_started)
                     }
                     onDismiss()
                 },
