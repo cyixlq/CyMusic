@@ -148,7 +148,7 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 - **只改 `shared/src/commonMain/composeResources/values/strings.xml`**。改已有条目的值时
   改完即生效，不需要动 Kotlin；新增条目才需要在用到它的文件里加一行按名 import。
 - 访问器是 `Res` 的**扩展属性**（`public val Res.string.x`），必须按名字
-  `import top.cyixlq.cymusic.resources.x` 才能写 `Res.string.x`；通配 import 可以但会拖慢编译。
+  `import top.cyixlq.cymusic.resources.x` 才能写 `Res.string.x`；按名 import 也是本仓库的书写风格。
 - 格式化只认 `%1$s` / `%1$d`，**不认 `%%` 转义**。要显示一个百分号就写单个 `%`
   （`<string name="value_percent">%1$d%</string>`），写 `%%` 会渲染成两个百分号。
   该行为由 `ComposeResourcesProbeTest.percentPlaceholderRendersSinglePercentSign` 守住。
@@ -156,7 +156,8 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 - `app/src/main/res/values/strings.xml` 的 12 条**不是界面文案**，而是
   `AndroidManifest` 的 `android:label`、`AlertDialog.Builder`、`Context.getString`
   按**资源 id** 读的系统通道文案（Compose Resources 读不到 `R.string`）。**不要往那里加界面文案**。
-  唯一的同名条目是 `app_name`（界面内由 `MinePage` 经 `Res.string` 读取，清单由 `@string/app_name` 读取），
+  唯一的同名条目是 `app_name`（清单由 `@string/app_name` 读取；界面内由 `MinePage`、
+  桌面窗口标题与托盘经 `Res.string.app_name` 读取），
   改显示名时**两份都要改**；通知权限提示与 `play_error*` 只在 `:app`，shared 那份已删，不要加回来。
 
 ## 发布包约束
