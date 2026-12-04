@@ -49,6 +49,15 @@ kotlin {
                 implementation(libs.quickjs.kt)
                 // 全局播放条要能打开播放页，需要往导航栈里压路由。
                 implementation(libs.navigation3.multiplatform.ui)
+                // 提示：经 :shared 传递进来（api/implementation 链），不需要重复声明。
+                //
+                // sonner-desktop 0.3.9 的 POM 里硬写了一个 macOS 专用 Compose 产物
+                // （`desktop-jvm-macos-arm64`），会把 `skiko-awt-runtime-macos-arm64`
+                // 带进桌面运行时 classpath。**不加 exclude**：Compose 1.13 的打包器会
+                // 在 `createDistributable` / `packageMsi` 阶段自动剔除与目标平台不符的
+                // 原生二进制（见 Gradle 对 `compose.desktop.currentOs` 的弃用提示：
+                // "During packaging, binaries for non-target operating systems are
+                // automatically removed"）。手写 exclude 反而会在 macOS 上误删所需产物。
             }
         }
         val desktopTest = getByName("desktopTest") {
