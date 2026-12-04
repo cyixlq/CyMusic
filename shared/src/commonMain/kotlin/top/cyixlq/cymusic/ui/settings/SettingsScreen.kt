@@ -42,9 +42,34 @@ import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
 import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.about_title
+import top.cyixlq.cymusic.resources.batch_quality_preferred
+import top.cyixlq.cymusic.resources.cache_limit_custom
+import top.cyixlq.cymusic.resources.cache_limit_gb1
+import top.cyixlq.cymusic.resources.cache_limit_gb2
+import top.cyixlq.cymusic.resources.cache_limit_gb4
+import top.cyixlq.cymusic.resources.cache_limit_gb8
+import top.cyixlq.cymusic.resources.cache_limit_mb500
+import top.cyixlq.cymusic.resources.cache_limit_off
+import top.cyixlq.cymusic.resources.cancel
+import top.cyixlq.cymusic.resources.clear_cache_confirm
+import top.cyixlq.cymusic.resources.confirm
+import top.cyixlq.cymusic.resources.setting_auto_cache
+import top.cyixlq.cymusic.resources.setting_cache_limit
+import top.cyixlq.cymusic.resources.setting_clear_cache
+import top.cyixlq.cymusic.resources.setting_default_quality
+import top.cyixlq.cymusic.resources.setting_desktop_lyric
+import top.cyixlq.cymusic.resources.setting_desktop_lyric_off
+import top.cyixlq.cymusic.resources.setting_desktop_lyric_on
+import top.cyixlq.cymusic.resources.setting_group_about
+import top.cyixlq.cymusic.resources.setting_group_display
+import top.cyixlq.cymusic.resources.setting_group_playback
+import top.cyixlq.cymusic.resources.setting_group_source
+import top.cyixlq.cymusic.resources.setting_source_platform
+import top.cyixlq.cymusic.resources.settings
 import top.cyixlq.cymusic.ui.res.qualityLabelOf
 import top.cyixlq.cymusic.ui.res.platformLabelOf
-import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.ui.LocalSettingsPlatform
 import top.cyixlq.cymusic.ui.NoopSettingsPlatform
@@ -76,7 +101,7 @@ fun SettingsScreen(
         showPlayer = false,
         toolbar = {
             AppToolBar(
-                title = uiString("settings"),
+                title = stringResource(Res.string.settings),
                 onBack = onBack,
             )
         },
@@ -91,21 +116,21 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                SettingsGroup(title = uiString("setting_group_playback")) {
+                SettingsGroup(title = stringResource(Res.string.setting_group_playback)) {
                     SwitchRow(
-                        label = uiString("setting_auto_cache"),
+                        label = stringResource(Res.string.setting_auto_cache),
                         checked = state.cacheEnabled,
                         onCheckedChange = viewModel::setCacheEnabled,
                     )
                     HorizontalDivider()
                     ValueRow(
-                        label = uiString("setting_cache_limit"),
+                        label = stringResource(Res.string.setting_cache_limit),
                         value = cacheLimitLabel(state.cacheLimit, state.customCacheBytes),
                         onClick = { showLimitPicker = true },
                     )
                     HorizontalDivider()
                     ValueRow(
-                        label = uiString("setting_default_quality"),
+                        label = stringResource(Res.string.setting_default_quality),
                         value = stringResource(qualityLabelOf(state.quality)),
                         onClick = { showQualityPicker = true },
                     )
@@ -113,42 +138,46 @@ fun SettingsScreen(
                     if (LocalCapabilities.current.downloadsEnabled) {
                         HorizontalDivider()
                         ValueRow(
-                            label = uiString("batch_quality_preferred"),
+                            label = stringResource(Res.string.batch_quality_preferred),
                             value = stringResource(qualityLabelOf(state.batchQuality)),
                             onClick = { showBatchQualityPicker = true },
                         )
                     }
                     HorizontalDivider()
                     ValueRow(
-                        label = uiString("setting_clear_cache"),
+                        label = stringResource(Res.string.setting_clear_cache),
                         value = formatBytes(state.cacheSizeBytes),
                         onClick = { showClearConfirm = true },
                     )
                 }
             }
             item {
-                SettingsGroup(title = uiString("setting_group_source")) {
+                SettingsGroup(title = stringResource(Res.string.setting_group_source)) {
                     ValueRow(
-                        label = uiString("setting_source_platform"),
+                        label = stringResource(Res.string.setting_source_platform),
                         value = stringResource(platformLabelOf(state.platform)),
                         onClick = { showPlatformPicker = true },
                     )
                 }
             }
             item {
-                SettingsGroup(title = uiString("setting_group_about")) {
+                SettingsGroup(title = stringResource(Res.string.setting_group_about)) {
                     ValueRow(
-                        label = uiString("about_title"),
+                        label = stringResource(Res.string.about_title),
                         value = "",
                         onClick = onOpenAbout,
                     )
                 }
             }
             item {
-                SettingsGroup(title = uiString("setting_group_display")) {
+                SettingsGroup(title = stringResource(Res.string.setting_group_display)) {
                     ValueRow(
-                        label = uiString("setting_desktop_lyric"),
-                        value = if (state.desktopLyric) uiString("setting_desktop_lyric_on") else uiString("setting_desktop_lyric_off"),
+                        label = stringResource(Res.string.setting_desktop_lyric),
+                        value = if (state.desktopLyric) {
+                            stringResource(Res.string.setting_desktop_lyric_on)
+                        } else {
+                            stringResource(Res.string.setting_desktop_lyric_off)
+                        },
                         onClick = onOpenDesktopLyric,
                     )
                 }
@@ -158,7 +187,7 @@ fun SettingsScreen(
 
     if (showLimitPicker) {
         ChoiceDialog(
-            title = uiString("setting_cache_limit"),
+            title = stringResource(Res.string.setting_cache_limit),
             options = CacheLimit.entries.map { it to cacheLimitLabel(it, state.customCacheBytes) },
             selected = state.cacheLimit,
             onDismiss = { showLimitPicker = false },
@@ -171,7 +200,7 @@ fun SettingsScreen(
 
     if (showQualityPicker) {
         ChoiceDialog(
-            title = uiString("setting_default_quality"),
+            title = stringResource(Res.string.setting_default_quality),
             options = top.cyixlq.cymusic.model.bean.AVAILABLE_QUALITIES
                 .sortedByDescending { it.ordinal }
                 .map { it to stringResource(qualityLabelOf(it)) },
@@ -186,7 +215,7 @@ fun SettingsScreen(
 
     if (showBatchQualityPicker) {
         ChoiceDialog(
-            title = uiString("batch_quality_preferred"),
+            title = stringResource(Res.string.batch_quality_preferred),
             options = top.cyixlq.cymusic.model.bean.AVAILABLE_QUALITIES
                 .sortedByDescending { it.ordinal }
                 .map { it to stringResource(qualityLabelOf(it)) },
@@ -201,7 +230,7 @@ fun SettingsScreen(
 
     if (showPlatformPicker) {
         ChoiceDialog(
-            title = uiString("setting_source_platform"),
+            title = stringResource(Res.string.setting_source_platform),
             // 只列出可播放平台（技术方案 9.0）；当前五个平台均可解析播放地址。
             options = top.cyixlq.cymusic.platform.PlatformRegistry.playable
                 .map { it to stringResource(platformLabelOf(it)) },
@@ -217,8 +246,8 @@ fun SettingsScreen(
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            title = { Text(uiString("setting_clear_cache")) },
-            text = { Text(uiString("clear_cache_confirm")) },
+            title = { Text(stringResource(Res.string.setting_clear_cache)) },
+            text = { Text(stringResource(Res.string.clear_cache_confirm)) },
             confirmButton = {
                 TextButton(onClick = {
                     showClearConfirm = false
@@ -226,11 +255,11 @@ fun SettingsScreen(
                         viewModel.clearCache()
                         toaster.showResource("cache_cleared")
                     }
-                }) { Text(uiString("confirm")) }
+                }) { Text(stringResource(Res.string.confirm)) }
             },
             dismissButton = {
                 TextButton(onClick = { showClearConfirm = false }) {
-                    Text(uiString("cancel"))
+                    Text(stringResource(Res.string.cancel))
                 }
             },
         )
@@ -308,20 +337,20 @@ private fun <T> ChoiceDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(uiString("cancel")) }
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) }
         },
     )
 }
 
 @Composable
 private fun cacheLimitLabel(limit: CacheLimit, customBytes: Long): String = when (limit) {
-    CacheLimit.OFF -> uiString("cache_limit_off")
-    CacheLimit.MB500 -> uiString("cache_limit_mb500")
-    CacheLimit.GB1 -> uiString("cache_limit_gb1")
-    CacheLimit.GB2 -> uiString("cache_limit_gb2")
-    CacheLimit.GB4 -> uiString("cache_limit_gb4")
-    CacheLimit.GB8 -> uiString("cache_limit_gb8")
-    CacheLimit.CUSTOM -> "${uiString("cache_limit_custom")} · ${formatBytes(customBytes)}"
+    CacheLimit.OFF -> stringResource(Res.string.cache_limit_off)
+    CacheLimit.MB500 -> stringResource(Res.string.cache_limit_mb500)
+    CacheLimit.GB1 -> stringResource(Res.string.cache_limit_gb1)
+    CacheLimit.GB2 -> stringResource(Res.string.cache_limit_gb2)
+    CacheLimit.GB4 -> stringResource(Res.string.cache_limit_gb4)
+    CacheLimit.GB8 -> stringResource(Res.string.cache_limit_gb8)
+    CacheLimit.CUSTOM -> "${stringResource(Res.string.cache_limit_custom)} · ${formatBytes(customBytes)}"
 }
 
 internal fun formatBytes(bytes: Long): String {

@@ -19,7 +19,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.about_audio
+import top.cyixlq.cymusic.resources.about_audio_title
+import top.cyixlq.cymusic.resources.about_copyright
+import top.cyixlq.cymusic.resources.about_copyright_title
+import top.cyixlq.cymusic.resources.about_data_source
+import top.cyixlq.cymusic.resources.about_data_source_title
+import top.cyixlq.cymusic.resources.about_title
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
 
@@ -40,7 +48,7 @@ fun AboutScreen(
         showPlayer = false,
         toolbar = {
             AppToolBar(
-                title = uiString("about_title"),
+                title = stringResource(Res.string.about_title),
                 onBack = onBack,
             )
         },
@@ -49,9 +57,24 @@ fun AboutScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { AboutSection(uiString("about_data_source_title"), uiString("about_data_source")) }
-            item { AboutSection(uiString("about_audio_title"), uiString("about_audio")) }
-            item { AboutSection(uiString("about_copyright_title"), uiString("about_copyright")) }
+            item {
+                AboutSection(
+                    stringResource(Res.string.about_data_source_title),
+                    stringResource(Res.string.about_data_source),
+                )
+            }
+            item {
+                AboutSection(
+                    stringResource(Res.string.about_audio_title),
+                    stringResource(Res.string.about_audio),
+                )
+            }
+            item {
+                AboutSection(
+                    stringResource(Res.string.about_copyright_title),
+                    stringResource(Res.string.about_copyright),
+                )
+            }
         }
     }
 }
