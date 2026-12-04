@@ -70,10 +70,13 @@ fun AndroidApp(hooks: AppNavPlatformHooks) {
     val settingsPlatform = remember(appContext) { AndroidSettingsPlatform(appContext) }
     val downloadPlatform = remember(appContext) { AndroidDownloadPlatform(appContext) }
     val localMusicPlatform = remember(appContext) { AndroidLocalMusicPlatform(appContext) }
-    val toaster = remember(context) {
+    // 用 appContext 而不是 Activity context：`Toaster` 会被 ViewModel 长期持有
+    // （`MineViewModel` 在 Activity 的 ViewModelStore 里），持有 Activity context 会
+    // 让旧 Activity 在转屏后无法回收。Toast 用 application context 完全可用。
+    val toaster = remember(appContext) {
         object : Toaster {
             override fun show(message: String) {
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
             }
 
             override fun showRes(res: StringResource, vararg args: Any) {
