@@ -4,8 +4,10 @@ import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -39,6 +41,20 @@ import top.cyixlq.cymusic.ui.theme.CyMusicTheme
 private val resourceProbe = Res.string.play_all_songs
 
 /**
+ * 提示（Toast）专用的进程级作用域。
+ *
+ * 不能用 `rememberCoroutineScope()`：那个作用域随组合销毁而取消，而 `Toaster` 会被
+ * ViewModel 长期持有（`MineViewModel` 在 Activity 的 ViewModelStore 里，转屏后仍存活）。
+ * 转屏后旧 toaster 的 scope 已取消，`getString` 永远不会执行，提示静默消失。
+ *
+ * 作为 `object` 的单例字段，它在进程内只创建一次，不随任何组合或 Activity 销毁；
+ * `SupervisorJob` 保证一次失败的 `getString` 不会连坐取消后续的提示。
+ */
+private object ToastScope {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+}
+
+/**
  * Android 端的 UI 入口：把共享 `AppNav` 需要的平台实现铺好。
  *
  * 这些注入原先写在 `AppNav` 里。`AppNav` 搬到 `:shared` 后必须由各端自己提供——
@@ -54,8 +70,7 @@ fun AndroidApp(hooks: AppNavPlatformHooks) {
     val settingsPlatform = remember(appContext) { AndroidSettingsPlatform(appContext) }
     val downloadPlatform = remember(appContext) { AndroidDownloadPlatform(appContext) }
     val localMusicPlatform = remember(appContext) { AndroidLocalMusicPlatform(appContext) }
-    val scope = rememberCoroutineScope()
-    val toaster = remember(context, scope) {
+    val toaster = remember(context) {
         object : Toaster {
             override fun show(message: String) {
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -63,8 +78,9 @@ fun AndroidApp(hooks: AppNavPlatformHooks) {
 
             override fun showRes(res: StringResource, vararg args: Any) {
                 // `getString` 是挂起函数（首次读 .cvr 要走 IO），
-                // 所以先在自己的协程里解析成成品文案，再交给 [show] 弹 Toast。
-                scope.launch { show(getString(res, *args)) }
+                // 所以先在协程里解析成成品文案，再交给 [show] 弹 Toast。
+                // 作用域必须是进程级的：toaster 可能被 ViewModel 带过转屏。
+                ToastScope.scope.launch { show(getString(res, *args)) }
             }
         }
     }
