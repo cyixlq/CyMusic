@@ -1,8 +1,0 @@
-HTTP/2 200
-server: nginx
-date: Wed, 04 Nov 2026 09:19:49 GMT
-content-type: application/json
-content-length: 381
-strict-transport-security: max-age=31536000
-
-{"code":0,"msg":"success","data":"http:\/\/fsandroid.kugou.com\/202611041719\/84fba1a53da1b7ed5f458e78c29734a9\/v3\/2b7ec9acf208cc288eb8f531bb01c3a3\/yp\/full\/ap1005_us1641138476_df3481ru4h6vpy4qd8a33ymi9e_pi2_mx109185868_qu128_pa151369488_ct420300_s2838402539.mp3","extra":{"cache":false,"quality":{"target":"128k","result":"128k"},"expire":{"time":1793870389,"canExpire":true}}}

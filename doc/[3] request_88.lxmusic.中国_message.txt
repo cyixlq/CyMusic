@@ -1,7 +1,0 @@
-GET /v4s/url/kw/228908/128k?e=263e70803468a7a1a1d72a54c0336a4f&to=175f41b95259c1c7c3b518&fp=42bc92aaf1a30247e40eab9523ca0713&s2=f36354bb5b7c2f85aee3e38494affe0a&v=7&si=1beb1dbc5b4f0ec2ee8bcba006279047&s3=80d706750b4e7f052c10b4e58586f112 HTTP/2
-host: 88.lxmusic.xn--fiqs8s
-user-agent: lx-music-mobile/2.0.0
-accept: application/json
-content-type: application/json
-accept-encoding: gzip
-

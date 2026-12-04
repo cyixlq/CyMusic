@@ -1,8 +1,0 @@
-HTTP/2 200
-server: nginx
-date: Tue, 03 Nov 2026 01:57:17 GMT
-content-type: application/json
-content-length: 270
-strict-transport-security: max-age=31536000
-
-{"code":0,"msg":"success","data":"http:\/\/car-er.kuwo.cn\/22b04ce814c4044b945fefd0b5f9346f\/6ae93f7d\/resource\/30106\/trackmedia\/M500000bYDlc2XxKLs.mp3","extra":{"cache":false,"quality":{"target":"128k","result":"128k"},"expire":{"time":1793674637,"canExpire":true}}}
