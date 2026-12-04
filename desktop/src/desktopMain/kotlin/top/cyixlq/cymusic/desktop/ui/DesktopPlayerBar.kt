@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -28,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackHost
 import top.cyixlq.cymusic.playback.PlaybackCoordinator
 import top.cyixlq.cymusic.playback.PlaybackState
+import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.ui.widget.PlayListSheet
 import top.cyixlq.cymusic.ui.widget.PlayModeToggleButton
 
 /**
@@ -50,6 +56,7 @@ fun DesktopPlayerBar(
 
     // 拖动中的位置；null 表示没在拖，显示播放器上报的 position。
     var draggingPosition by remember { mutableStateOf<Float?>(null) }
+    var showPlaylist by remember { mutableStateOf(false) }
 
     val duration = state.duration.coerceAtLeast(0L)
 
@@ -61,7 +68,22 @@ fun DesktopPlayerBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // 上一首 / 播放暂停 / 下一首：与手机端「全部操作可见」的目标一致。
+                IconButton(
+                    onClick = host.coordinator::skipToPrevious,
+                    enabled = state.currentPlayInfo != null,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(uiIcon("previous"), contentDescription = uiString("previous"))
+                }
                 PlayPauseButton(state = state, onClick = host.coordinator::togglePlayState)
+                IconButton(
+                    onClick = host.coordinator::skipToNext,
+                    enabled = state.currentPlayInfo != null,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(uiIcon("next"), contentDescription = uiString("next"))
+                }
 
                 CurrentTrackInfo(state = state, startupError = startupError, modifier = Modifier.widthIn(min = 160.dp, max = 280.dp))
 
@@ -86,6 +108,21 @@ fun DesktopPlayerBar(
                 PlayModeToggleButton(
                     mode = state.playMode,
                     onClick = host.coordinator::togglePlaybackMode,
+                )
+                // 播放列表入口：复用共享的 PlayListSheet（ModalBottomSheet），
+                // 与手机端迷你播放卡片的「歌单」按钮是同一个面板。
+                IconButton(
+                    onClick = { showPlaylist = true },
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        uiIcon("outline_queue_music_24"),
+                        contentDescription = uiString("play_list"),
+                    )
+                }
+                PlayListSheet(
+                    isExpand = showPlaylist,
+                    onDismissRequest = { showPlaylist = false },
                 )
             }
             state.errorMessage?.takeIf { it.isNotBlank() }?.let { message ->

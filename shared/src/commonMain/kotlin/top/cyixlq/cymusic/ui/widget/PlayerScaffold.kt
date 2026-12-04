@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
 
 /** 迷你播放器占位高度：卡片自身高 64dp + 上下 6dp 外边距。 */
@@ -46,9 +47,16 @@ fun PlayerScaffold(
     content: @Composable (contentPadding: PaddingValues) -> Unit,
 ) {
     val playbackState by LocalPlaybackUi.current.state.collectAsStateWithLifecycle()
-    val hasPlayer = showPlayer && playbackState.currentPlayInfo != null
+    // 宿主自带全局播放条时（桌面端）这里不为迷你卡片预留底部空间。
+    val hostBar = LocalCapabilities.current.hostProvidesPlayerBar
+    val hasPlayer = showPlayer && !hostBar && playbackState.currentPlayInfo != null
     // 迷你播放器会额外占用导航栏高度，列表底部要一并让出。
-    val navigationBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 宿主自带全局播放条时（桌面）没有系统导航栏，别为它让出空间。
+    val navigationBarPadding = if (LocalCapabilities.current.hostProvidesPlayerBar) {
+        0.dp
+    } else {
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    }
     val backgroundColor = MaterialTheme.colorScheme.background
     val backdrop = rememberLayerBackdrop {
         drawRect(backgroundColor)
@@ -59,7 +67,8 @@ fun PlayerScaffold(
         modifier = modifier.fillMaxSize(),
         topBar = toolbar,
         bottomBar = {
-            if (showPlayer) {
+            // 宿主自带全局播放条时（桌面端）不再渲染迷你卡片，否则会重复。
+            if (showPlayer && !LocalCapabilities.current.hostProvidesPlayerBar) {
                 Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
                     PlayerCard(backdrop = backdrop)
                 }
@@ -106,10 +115,17 @@ fun FloatingToolbarPlayerScaffold(
     content: @Composable (contentPadding: PaddingValues) -> Unit,
 ) {
     val playbackState by LocalPlaybackUi.current.state.collectAsStateWithLifecycle()
-    val hasPlayer = showPlayer && playbackState.currentPlayInfo != null
+    // 宿主自带全局播放条时（桌面端）这里不为迷你卡片预留底部空间。
+    val hostBar = LocalCapabilities.current.hostProvidesPlayerBar
+    val hasPlayer = showPlayer && !hostBar && playbackState.currentPlayInfo != null
     // 迷你播放器自带导航栏内边距，列表底部也必须让出同样的高度，
     // 否则最后一项会被播放器压住一截。
-    val navigationBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 宿主自带全局播放条时（桌面）没有系统导航栏，别为它让出空间。
+    val navigationBarPadding = if (LocalCapabilities.current.hostProvidesPlayerBar) {
+        0.dp
+    } else {
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    }
     val backgroundColor = MaterialTheme.colorScheme.background
     val backdrop = rememberLayerBackdrop {
         drawRect(backgroundColor)
@@ -119,7 +135,8 @@ fun FloatingToolbarPlayerScaffold(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         bottomBar = {
-            if (showPlayer) {
+            // 宿主自带全局播放条时（桌面端）不再渲染迷你卡片，否则会重复。
+            if (showPlayer && !LocalCapabilities.current.hostProvidesPlayerBar) {
                 Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
                     PlayerCard(backdrop = backdrop)
                 }

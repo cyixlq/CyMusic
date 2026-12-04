@@ -32,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,7 +119,6 @@ fun AppNav(hooks: AppNavPlatformHooks) {
     LaunchedEffect(showNavigation) {
         if (showNavigation) navState.show() else navState.hide()
     }
-    val scope = rememberCoroutineScope()
     val currentTab = (backStackKey as? Route.Home)?.tab ?: HomeTab.PLAYLISTS
     // 页签切换 = 替换栈顶的 Home，而不是入栈新条目（否则会堆出一串 Home）。
     val onTabChange: (Int) -> Unit = { tab ->

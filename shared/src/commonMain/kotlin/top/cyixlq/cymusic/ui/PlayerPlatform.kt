@@ -107,7 +107,12 @@ fun AlbumArt(
     val success = state is AsyncImagePainter.State.Success
     LaunchedEffect(pic, success) {
         if (!success) return@LaunchedEffect
-        paletteState.generate(painter)
+        // 取色失败在桌面端不会抛到 UI，而是让背景一直停在兜底色。
+        // 显式记录失败原因，否则「取色没生效」只能靠猜。
+        runCatching { paletteState.generate(painter) }
+            .onFailure {
+                top.cyixlq.cymusic.utils.CLog.w("AlbumArt", "palette generate failed for $pic", it)
+            }
     }
     // 换封面时先清空，避免把上一首的颜色带过来。
     LaunchedEffect(pic) { paletteState.reset() }

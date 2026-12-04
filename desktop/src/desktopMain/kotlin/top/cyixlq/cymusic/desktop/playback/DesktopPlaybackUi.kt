@@ -19,10 +19,16 @@ class DesktopPlaybackUi(private val host: DesktopPlaybackHost) : PlaybackUi {
     override val state: StateFlow<PlaybackState> get() = coordinator.state
     override val queueState: StateFlow<PlaybackQueueState> get() = coordinator.queueState
 
-    override fun playSong(song: Song) = coordinator.playSong(song)
-    override fun playSongs(songs: List<Song>) = coordinator.playSongs(songs)
-    override fun addSongs(songs: List<Song>) = coordinator.addSongs(songs)
-    override fun playNext(song: Song) = coordinator.playNext(song)
+    // 凡是「构造队列条目」的入口都必须走 host 的 IO 包装。
+    //
+    // 这些方法内部会逐首调用 `playUri`（桌面上是阻塞式的 QuickJS 解析，30s 超时）。
+    // 直接在 UI 线程调用，点「全部播放」会分出几十上百次串行解析，整个窗口卡死；
+    // 单曲点击也会卡顿一下。播放控制（暂停/上一首等）不解析地址，留在原地即可。
+    override fun playSong(song: Song) = host.playSong(song)
+    override fun playSongs(songs: List<Song>) = host.playSongs(songs)
+    override fun addSongs(songs: List<Song>) = host.addSongs(songs)
+    override fun playNext(song: Song) = host.playNext(song)
+
     override fun replaceSong(index: Int) = coordinator.replaceSong(index)
     override fun removeSong(index: Int) = coordinator.removeSong(index)
     override fun clearPlaylist() = coordinator.clearPlaylist()

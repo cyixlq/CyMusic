@@ -125,6 +125,13 @@ class DesktopPlaybackHost(
                 if (!started) CLog.w(TAG, "source engine not ready; play url resolution will fail")
             }
         }
+        // 切歌后自动加载歌词。Android 侧一直是靠这条观察者拿歌词的
+        // （见 AndroidPlaybackHost），桌面端此前漏了这一步，表现为「歌词永远是空的」。
+        // 观察者在引擎回调线程上同步触发，`ensureLyricLoaded` 内部只做缓存查表 + 起协程，
+        // 不会阻塞播放，符合观察者「必须非阻塞」的约束。
+        coordinator.addTrackChangeObserver { current ->
+            current?.song?.let(coordinator::ensureLyricLoaded)
+        }
     }
 
     /**
@@ -150,6 +157,55 @@ class DesktopPlaybackHost(
                             "播放失败：${song.name}（${it.message ?: it::class.java.simpleName}）",
                         )
                     }
+            }
+        }
+    }
+
+    /**
+     * 整体替换队列并播放。与 [playSong] 同理，解析地址必须离开 UI 线程。
+     *
+     * 这个方法**逐首**同步解析，100 首的歌单会花很久——但至少界面不卡死，
+     * 用户能看到「正在准备」。真正的解法是惰性解析下一首，那要改 `playUri` 契约
+     * （同步返回 → 异步可等待），属于后续重构。
+     */
+    fun playSongs(songs: List<Song>?) {
+        if (released || songs == null) return
+        val quality = songs.firstOrNull()?.let(::qualityFor) ?: qualityProvider()
+        CLog.i(TAG, "playSongs: ${songs.size} songs quality=${quality.id}")
+        scope.launch(ioDispatcher) {
+            playGate.withLock {
+                if (released) return@withLock
+                runCatching { coordinator.playSongs(songs, quality) }
+                    .onFailure {
+                        CLog.e(TAG, "playSongs failed", it)
+                        coordinator.reportError("播放失败：${it.message ?: it::class.java.simpleName}")
+                    }
+            }
+        }
+    }
+
+    /** 队尾追加；同样要把逐首解析挪出 UI 线程。 */
+    fun addSongs(songs: List<Song>?) {
+        if (released || songs.isNullOrEmpty()) return
+        val quality = songs.first().let(::qualityFor)
+        scope.launch(ioDispatcher) {
+            playGate.withLock {
+                if (released) return@withLock
+                runCatching { coordinator.addSongs(songs, quality) }
+                    .onFailure { CLog.e(TAG, "addSongs failed", it) }
+            }
+        }
+    }
+
+    /** 下一首播放；`playNext` 在非空队列上也要构造条目，同样走 IO。 */
+    fun playNext(song: Song) {
+        if (released) return
+        val quality = qualityFor(song)
+        scope.launch(ioDispatcher) {
+            playGate.withLock {
+                if (released) return@withLock
+                runCatching { coordinator.playNext(song, quality) }
+                    .onFailure { CLog.e(TAG, "playNext failed", it) }
             }
         }
     }

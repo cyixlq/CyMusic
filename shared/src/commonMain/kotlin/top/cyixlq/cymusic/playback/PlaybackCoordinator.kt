@@ -226,14 +226,13 @@ class PlaybackCoordinator(
                 playMode = snapshot.mode?.let(::playModeOrderOf) ?: it.playMode,
             )
         }
-        // 进度回调是这里最高频的来源（一次播放中每秒数十次），所以必须走 [persistSnapshot]
-        // 内部的防抖；暂停/恢复是播放意图的转折点，原实现会在暂停瞬间立即落盘。
+        // 只有「播放/暂停转折」才需要落盘。位置变化每秒几十次，
+        // 让它每次都进 persistSnapshot 只会刷出成百上千条 `debounced` 日志、
+        // 白白递增版本号——真正的进度落盘由切歌（立即写）与退出（persistNow）覆盖。
         val wasPlaying = lastIsPlaying
         lastIsPlaying = snapshot.isPlaying
         if (wasPlaying != null && wasPlaying != snapshot.isPlaying) {
             persistSnapshot(commitImmediately = !snapshot.isPlaying)
-        } else {
-            persistSnapshot()
         }
     }
 

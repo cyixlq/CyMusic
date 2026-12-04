@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.window.Window
@@ -22,6 +23,9 @@ import top.cyixlq.cymusic.data.LocalAppDependencies
 import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackHost
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import top.cyixlq.cymusic.desktop.ui.DesktopPlayerBar
+import top.cyixlq.cymusic.desktop.ui.DesktopSettingsPlatform
+import top.cyixlq.cymusic.desktop.ui.DesktopSongActionHost
 import top.cyixlq.cymusic.desktop.ui.DesktopLyricWindow
 import top.cyixlq.cymusic.desktop.ui.handleFullscreenKey
 import top.cyixlq.cymusic.desktop.ui.DesktopTray
@@ -98,8 +102,18 @@ fun main() {
                     scope = appScope,
                 )
             }
+            // 歌曲菜单的三个跳转动作（加入歌单 / 下载 / 换源）。
+            // 不注入的话 `LocalSongActionHost` 用默认 Noop 实现，点了毫无反应——
+            // 桌面验收时「添加到歌单没反应」就是这个原因。
+            val songActionHost = remember(dependencies) {
+                DesktopSongActionHost(library = dependencies.library)
+            }
             androidx.compose.runtime.CompositionLocalProvider(
                 top.cyixlq.cymusic.ui.LocalDownloadPlatform provides downloader,
+                top.cyixlq.cymusic.ui.LocalSongActionHost provides songActionHost,
+                // 不注入的话歌词开关会被默认实现的 hasOverlayPermission()=false
+                // 与 setDesktopLyricEnabled()=false 双重拦下，永远打不开。
+                top.cyixlq.cymusic.ui.LocalSettingsPlatform provides DesktopSettingsPlatform(),
             ) {
             // 全局媒体键：不支持或注册失败时静默跳过，不影响启动。
             androidx.compose.runtime.DisposableEffect(host) {
@@ -151,11 +165,21 @@ private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies)
             LocalIconTable provides ComposeResourcesIconTable,
             LocalAppDependencies provides dependencies,
             LocalPlaybackUi provides playbackUi,
-            LocalCapabilities provides AppCapabilities(downloadsEnabled = true, versionName = "2.0.0"),
+            LocalCapabilities provides AppCapabilities(
+                downloadsEnabled = true,
+                versionName = "2.0.0",
+                // 桌面端由本壳层渲染唯一的全局播放条，页面内不再各自渲染迷你卡片。
+                hostProvidesPlayerBar = true,
+            ),
         ) {
             Surface(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    AppNav(hooks = NoOpAppNavPlatformHooks)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        AppNav(hooks = NoOpAppNavPlatformHooks)
+                    }
+                    // 全局唯一的播放条：带完整控件（上一首/播放/下一首/歌单/顺序/进度），
+                    // 常驻窗口底部，不会随页面切换增减。
+                    DesktopPlayerBar(host = host)
                 }
             }
         }

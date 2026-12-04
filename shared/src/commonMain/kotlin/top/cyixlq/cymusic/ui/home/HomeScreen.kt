@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
+import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.model.bean.Board
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.navgation.LocalNavController
@@ -117,7 +118,14 @@ fun HomeScreen(
                     .layerBackdrop(backdrop),
             ) { page ->
                 // 列表要在自身 contentPadding 里预留播放器高度，否则最后一项会被盖住。
-                val bottomBarHeight = if (hasPlayer) PLAYER_CARD_RESERVED_HEIGHT else 0.dp
+                // 只有页面自己渲染迷你卡片时才需要预留高度。
+                // 桌面端由全局播放条负责（在 NavDisplay 之外），再预留就会多出一块空白。
+                val bottomBarHeight =
+                    if (hasPlayer && !LocalCapabilities.current.hostProvidesPlayerBar) {
+                        PLAYER_CARD_RESERVED_HEIGHT
+                    } else {
+                        0.dp
+                    }
                 when (page) {
                     HomeTab.PLAYLISTS -> PlaylistsPage(
                         onOpenPlaylist = onOpenPlaylist,
@@ -137,11 +145,14 @@ fun HomeScreen(
             }
         }
         // 迷你播放器：叠在内容之上，保持液态玻璃折射。
-        PlayerCard(
-            backdrop = backdrop,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth(),
-        )
+        // 宿主自带全局播放条时（桌面端）不再渲染，否则每进一个页面就多一个卡片。
+        if (!LocalCapabilities.current.hostProvidesPlayerBar) {
+            PlayerCard(
+                backdrop = backdrop,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+            )
+        }
     }
 }

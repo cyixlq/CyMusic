@@ -12,6 +12,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 data class AppCapabilities(
     val downloadsEnabled: Boolean = true,
     val versionName: String = "",
+    /**
+     * 是否由宿主自己提供全局播放条。
+     *
+     * 桌面端只有一个全局播放条（`DesktopPlayerBar`，常驻窗口底部，带完整控件），
+     * 因此页面里**不能**再各自渲染迷你播放卡片——否则每进一个页面就多一个，
+     * 验收时看到的就是「两个迷你卡片」。
+     *
+     * Android 没有全局播放条，仍由各页面自带 `PlayerCard`，保持 false。
+     */
+    val hostProvidesPlayerBar: Boolean = false,
 )
 
 /**

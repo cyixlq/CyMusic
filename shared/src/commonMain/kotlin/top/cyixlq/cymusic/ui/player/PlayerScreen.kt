@@ -104,7 +104,8 @@ fun PlayerScreen() {
     var isShowBottomSheet by rememberSaveable { mutableStateOf(false) }
     var showCommentSheet by rememberSaveable { mutableStateOf(false) }
     var showDownloadSheet by rememberSaveable { mutableStateOf(false) }
-    var areTopControlsVisible by rememberSaveable { mutableStateOf(false) }
+    // 横屏顶部控件：进入时默认展示，3 秒后自动隐藏；点一下画面可再唤出。
+    var areTopControlsVisible by rememberSaveable { mutableStateOf(true) }
     val playbackUi = LocalPlaybackUi.current
     val playbackState by playbackUi.state.collectAsStateWithLifecycle()
     val currentPlayInfo = playbackState.currentPlayInfo
@@ -164,6 +165,14 @@ fun PlayerScreen() {
     )
     val toggleTopControls = {
         areTopControlsVisible = !areTopControlsVisible
+    }
+    // 顶部控件展示 3 秒后自动隐藏。`areTopControlsVisible` 变化就重新计时，
+    // 用户点出控件时能重新看到完整的 3 秒。
+    LaunchedEffect(areTopControlsVisible) {
+        if (areTopControlsVisible) {
+            kotlinx.coroutines.delay(3_000)
+            areTopControlsVisible = false
+        }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -231,6 +240,10 @@ fun PlayerScreen() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         onBack = { LocalNavController.get()?.removeLastOrNull() },
                         onDownload = { if (currentSong != null) showDownloadSheet = true },
+                        onAddToPlaylist = {
+                            currentSong?.let { top.cyixlq.cymusic.ui.mylist.openAddToPlaylist(listOf(it)) }
+                        },
+                        onComment = { if (currentSong != null) showCommentSheet = true },
                     )
                 }
 
@@ -519,6 +532,8 @@ private fun TransparentTopBar(
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
     onDownload: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onComment: () -> Unit,
     showDownload: Boolean? = null,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
@@ -532,12 +547,26 @@ private fun TransparentTopBar(
                 contentDesc = uiString("back"),
                 onClick = onBack
             )
-            if (showDownload ?: LocalCapabilities.current.downloadsEnabled) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 添加到歌单与评论：横屏下也要能操作（与竖屏底部的两个按钮对应）。
                 CircleIconButton(
-                    iconRes = "baseline_download_24",
-                    contentDesc = uiString("download"),
-                    onClick = onDownload
+                    iconRes = "baseline_add_circle_outline_24",
+                    contentDesc = uiString("batch_add_to_playlist"),
+                    onClick = onAddToPlaylist,
                 )
+                CircleIconButton(
+                    iconRes = "ic_comment_24",
+                    contentDesc = uiString("comments"),
+                    onClick = onComment,
+                )
+                // 下载入口跟随渠道：Std 不展示，Pro 才展示。
+                if (showDownload ?: LocalCapabilities.current.downloadsEnabled) {
+                    CircleIconButton(
+                        iconRes = "baseline_download_24",
+                        contentDesc = uiString("download"),
+                        onClick = onDownload
+                    )
+                }
             }
         }
     }

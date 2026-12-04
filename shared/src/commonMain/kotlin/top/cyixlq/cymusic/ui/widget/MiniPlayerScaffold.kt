@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
 
 /**
@@ -44,14 +45,17 @@ fun MiniPlayerScaffold(
         topBar = topBar,
         bottomBar = {
             Column {
-                PlayerCard(
-                    backdrop = backdrop,
-                    modifier = if (playerNavigationBarInsets) {
-                        Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                    } else {
-                        Modifier
-                    },
-                )
+                // 宿主自带全局播放条时（桌面端）不渲染，避免与全局播放条重复。
+                if (!LocalCapabilities.current.hostProvidesPlayerBar) {
+                    PlayerCard(
+                        backdrop = backdrop,
+                        modifier = if (playerNavigationBarInsets) {
+                            Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)
+                        } else {
+                            Modifier
+                        },
+                    )
+                }
                 bottomBar()
             }
         },
