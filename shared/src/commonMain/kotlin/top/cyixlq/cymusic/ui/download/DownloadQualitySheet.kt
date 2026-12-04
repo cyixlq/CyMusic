@@ -30,6 +30,8 @@ import coil3.compose.AsyncImage
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.ui.res.qualityLabelOf
 import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.LocalDownloadPlatform
@@ -106,7 +108,7 @@ private fun QualityRow(quality: Quality, selected: Boolean, onClick: () -> Unit)
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = uiString(qualityLabel(quality)),
+            text = stringResource(qualityLabelOf(quality)),
             style = MaterialTheme.typography.titleMedium,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
@@ -122,8 +124,3 @@ private fun QualityRow(quality: Quality, selected: Boolean, onClick: () -> Unit)
     }
 }
 
-private fun qualityLabel(quality: Quality): String = when (quality) {
-    Quality.FLAC24, Quality.FLAC -> "quality_flac"
-    Quality.K320 -> "quality_320k"
-    Quality.K128 -> "quality_128k"
-}

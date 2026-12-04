@@ -44,6 +44,8 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import top.cyixlq.cymusic.ui.batch.BatchSongsScreen
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.ui.res.homeTabTitleOf
 import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.batch.BatchSwitchScreen
@@ -339,7 +341,7 @@ private fun HomeTopBar(tab: Int, onSearch: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         title = {
             Text(
-                text = uiString(HomeTab.titleKey(tab)),
+                text = stringResource(homeTabTitleOf(tab)),
                 style = MaterialTheme.typography.titleLarge,
             )
         },

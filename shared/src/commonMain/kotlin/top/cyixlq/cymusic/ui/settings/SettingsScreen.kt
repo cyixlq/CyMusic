@@ -38,10 +38,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.data.settings.CacheLimit
-import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.ui.res.qualityLabelOf
+import top.cyixlq.cymusic.ui.res.platformLabelOf
 import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.ui.LocalSettingsPlatform
@@ -104,7 +106,7 @@ fun SettingsScreen(
                     HorizontalDivider()
                     ValueRow(
                         label = uiString("setting_default_quality"),
-                        value = uiString(qualityLabel(state.quality)),
+                        value = stringResource(qualityLabelOf(state.quality)),
                         onClick = { showQualityPicker = true },
                     )
                     // 批量下载音质只对下载有意义，Std 渠道不显示。
@@ -112,7 +114,7 @@ fun SettingsScreen(
                         HorizontalDivider()
                         ValueRow(
                             label = uiString("batch_quality_preferred"),
-                            value = uiString(qualityLabel(state.batchQuality)),
+                            value = stringResource(qualityLabelOf(state.batchQuality)),
                             onClick = { showBatchQualityPicker = true },
                         )
                     }
@@ -128,7 +130,7 @@ fun SettingsScreen(
                 SettingsGroup(title = uiString("setting_group_source")) {
                     ValueRow(
                         label = uiString("setting_source_platform"),
-                        value = uiString(platformLabel(state.platform)),
+                        value = stringResource(platformLabelOf(state.platform)),
                         onClick = { showPlatformPicker = true },
                     )
                 }
@@ -172,7 +174,7 @@ fun SettingsScreen(
             title = uiString("setting_default_quality"),
             options = top.cyixlq.cymusic.model.bean.AVAILABLE_QUALITIES
                 .sortedByDescending { it.ordinal }
-                .map { it to uiString(qualityLabel(it)) },
+                .map { it to stringResource(qualityLabelOf(it)) },
             selected = state.quality,
             onDismiss = { showQualityPicker = false },
             onSelect = { quality ->
@@ -187,7 +189,7 @@ fun SettingsScreen(
             title = uiString("batch_quality_preferred"),
             options = top.cyixlq.cymusic.model.bean.AVAILABLE_QUALITIES
                 .sortedByDescending { it.ordinal }
-                .map { it to uiString(qualityLabel(it)) },
+                .map { it to stringResource(qualityLabelOf(it)) },
             selected = state.batchQuality,
             onDismiss = { showBatchQualityPicker = false },
             onSelect = { quality ->
@@ -202,7 +204,7 @@ fun SettingsScreen(
             title = uiString("setting_source_platform"),
             // 只列出可播放平台（技术方案 9.0）；当前五个平台均可解析播放地址。
             options = top.cyixlq.cymusic.platform.PlatformRegistry.playable
-                .map { it to uiString(platformLabel(it)) },
+                .map { it to stringResource(platformLabelOf(it)) },
             selected = state.platform,
             onDismiss = { showPlatformPicker = false },
             onSelect = { platform ->
@@ -309,22 +311,6 @@ private fun <T> ChoiceDialog(
             TextButton(onClick = onDismiss) { Text(uiString("cancel")) }
         },
     )
-}
-
-private fun qualityLabel(quality: top.cyixlq.cymusic.model.bean.Quality): String = when (quality) {
-    top.cyixlq.cymusic.model.bean.Quality.FLAC24, top.cyixlq.cymusic.model.bean.Quality.FLAC -> "quality_flac"
-    top.cyixlq.cymusic.model.bean.Quality.K320 -> "quality_320k"
-    top.cyixlq.cymusic.model.bean.Quality.K128 -> "quality_128k"
-}
-
-private fun platformLabel(platform: Platform): String = when (platform) {
-    // 本地不是可选音源，进不了设置页的可选项；这里仅为穷尽分支。
-    Platform.LOCAL -> "local_music"
-    Platform.KW -> "platform_kw"
-    Platform.KG -> "platform_kg"
-    Platform.TX -> "platform_tx"
-    Platform.WY -> "platform_wy"
-    Platform.MG -> "platform_mg"
 }
 
 @Composable

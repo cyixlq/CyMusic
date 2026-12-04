@@ -27,6 +27,8 @@ import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.ui.widget.PlatformTag
 import top.cyixlq.cymusic.ui.util.formatMusicTime
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.ui.res.platformLabelOf
 import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.res.uiIcon
 
@@ -63,7 +65,7 @@ fun SourceCandidatePicker(
                     Tab(
                         selected = platform == selectedPlatform,
                         onClick = { onSelectPlatform(platform) },
-                        text = { Text(text = uiString(platformLabelKey(platform))) },
+                        text = { Text(text = stringResource(platformLabelOf(platform))) },
                     )
                 }
             }
@@ -212,15 +214,4 @@ private fun SourceComparison(origin: Song, picked: Song?) {
             }
         }
     }
-}
-
-/** 平台名，用于页签；与设置页共用同一批字符串（项目里用了别名）。 */
-@Composable
-fun platformLabelKey(platform: Platform): String = when (platform) {
-    Platform.LOCAL -> "local_music"
-    Platform.KW -> "platform_kw"
-    Platform.KG -> "platform_kg"
-    Platform.TX -> "platform_tx"
-    Platform.WY -> "platform_wy"
-    Platform.MG -> "platform_mg"
 }

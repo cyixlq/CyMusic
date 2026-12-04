@@ -55,10 +55,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
 import top.cyixlq.cymusic.ui.appViewModel
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.ui.res.playlistSortLabelOf
 import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.widget.LocalStateMessage
@@ -234,7 +235,7 @@ private fun PlaylistTabRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = when (tab) {
-                                is PlaylistTab.Sort -> uiString(sortLabel(tab.sort))
+                                is PlaylistTab.Sort -> stringResource(playlistSortLabelOf(tab.sort))
                                 PlaylistTab.Tags -> selectedTag?.name
                                     ?: uiString("playlist_tags_tab")
                             },
@@ -464,13 +465,6 @@ private fun SortGrid(
             }
         }
     }
-}
-
-/** 排序页签的显示名（D1：各平台可用排序不同）。 */
-internal fun sortLabel(sort: PlaylistSort): String = when (sort) {
-    PlaylistSort.NEW -> "sort_latest"
-    PlaylistSort.HOT -> "sort_hot"
-    PlaylistSort.RECOMMEND -> "sort_recommend"
 }
 
 /**

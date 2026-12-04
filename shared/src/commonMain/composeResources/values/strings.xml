@@ -137,7 +137,7 @@
     <string name="desktop_lyric_color">颜色</string>
     <string name="desktop_lyric_appearance">桌面歌词外观</string>
     <string name="value_sp">%1$d sp</string>
-    <string name="value_percent">%1$d%%</string>
+    <string name="value_percent">%1$d%</string>
     <string name="color_white">白色</string>
     <string name="color_black">黑色</string>
     <string name="color_yellow">黄色</string>
@@ -188,7 +188,7 @@
     <string name="song_search_empty">没有匹配「%1$s」的歌曲</string>
     <string name="download_empty">还没有下载任务</string>
     <string name="download_status_queued">排队中</string>
-    <string name="download_status_running">下载中 %1$d%%</string>
+    <string name="download_status_running">下载中 %1$d%</string>
     <string name="download_status_done">已完成</string>
     <string name="download_status_failed">下载失败</string>
     <string name="download_status_timeout">下载超时，请重试</string>

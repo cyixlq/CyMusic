@@ -37,13 +37,6 @@ object HomeTab {
     const val BOARDS = 1
     const val MINE = 2
     const val COUNT = 3
-
-    /** 页签序号 → 文案 key。 */
-    fun titleKey(tab: Int): String = when (tab) {
-        BOARDS -> "tab_boards"
-        MINE -> "tab_mine"
-        else -> "tab_playlists"
-    }
 }
 
 /**

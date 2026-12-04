@@ -48,13 +48,13 @@ import top.cyixlq.cymusic.data.repository.SwitchProposalState
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.switchsource.SourceCandidatePicker
-import top.cyixlq.cymusic.ui.switchsource.platformLabelKey
 import top.cyixlq.cymusic.ui.widget.PlatformTag
 import top.cyixlq.cymusic.ui.util.formatMusicTime
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.ui.res.platformLabelOf
 import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.switchsource.platformLabelKey
 
 /**
  * 待换源的歌曲快照。
@@ -215,7 +215,7 @@ private fun BatchSwitchTopBar(
                     )
                     state.platformChoices.forEach { platform ->
                         DropdownMenuItem(
-                            text = { Text(text = uiString(platformLabelKey(platform))) },
+                            text = { Text(text = stringResource(platformLabelOf(platform))) },
                             onClick = {
                                 menuExpanded = false
                                 onPreferred(platform)
@@ -233,7 +233,7 @@ private fun preferredLabel(platform: Platform?): String =
     if (platform == null) {
         uiString("batch_switch_preferred_any")
     } else {
-        uiString("batch_switch_preferred", uiString(platformLabelKey(platform)))
+        uiString("batch_switch_preferred", stringResource(platformLabelOf(platform)))
     }
 
 /** 筛选页签：几百首时必须能直接跳到「需要人处理」的那几首。 */
