@@ -133,6 +133,32 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 - 已移除 qqmp3（`www.qqmp3.vip`）数据层；不要再引入该站点或旧 `SongInfo`/`PlayInfo`/`ApiService` 类型。
 - **不要绕过第三方服务端的访问控制**（如伪造签名、复用他人指纹）。后端返回拒绝时如实上报，不做规避。tx 歌单详情的 `subcode=4000` 回退见平台数据层说明，是维护方确认的例外。
 
+## 资源（文案 / 图标）
+
+- 文案与图标单一来源：`shared/src/commonMain/composeResources/`
+- UI 代码直接用 `stringResource(Res.string.x)` / `painterResource(Res.drawable.x)`
+- `painterResource` 必须 import `org.jetbrains.compose.resources.painterResource`，
+  不是 `androidx.compose.ui.res.painterResource`（后者只收 `Int`）
+- 需要按枚举选资源时，写返回 `StringResource` / `DrawableResource` 的穷尽 `when`
+  （见 `ui/res/ResourceLabels.kt`），不要返回字符串 key
+- `:app` 只保留 Android 系统通道资源（`app_name`、通知权限提示、`play_error*`、启动图标）
+
+### 添加或修改文案时
+
+- **只改 `shared/src/commonMain/composeResources/values/strings.xml`**。改已有条目的值时
+  改完即生效，不需要动 Kotlin；新增条目才需要在用到它的文件里加一行按名 import。
+- 访问器是 `Res` 的**扩展属性**（`public val Res.string.x`），必须按名字
+  `import top.cyixlq.cymusic.resources.x` 才能写 `Res.string.x`；通配 import 可以但会拖慢编译。
+- 格式化只认 `%1$s` / `%1$d`，**不认 `%%` 转义**。要显示一个百分号就写单个 `%`
+  （`<string name="value_percent">%1$d%</string>`），写 `%%` 会渲染成两个百分号。
+  该行为由 `ComposeResourcesProbeTest.percentPlaceholderRendersSinglePercentSign` 守住。
+- 图标同理：文件放进 `composeResources/drawable/`，`Res.drawable.<文件名去掉扩展名>`。
+- `app/src/main/res/values/strings.xml` 的 12 条**不是界面文案**，而是
+  `AndroidManifest` 的 `android:label`、`AlertDialog.Builder`、`Context.getString`
+  按**资源 id** 读的系统通道文案（Compose Resources 读不到 `R.string`）。**不要往那里加界面文案**。
+  唯一的同名条目是 `app_name`（界面内由 `MinePage` 经 `Res.string` 读取，清单由 `@string/app_name` 读取），
+  改显示名时**两份都要改**；通知权限提示与 `play_error*` 只在 `:app`，shared 那份已删，不要加回来。
+
 ## 发布包约束
 
 - 只保留 `arm64-v8a`（`ndk { abiFilters }`），不启用 `splits.abi`。

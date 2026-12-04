@@ -4,7 +4,7 @@
 
     界面文案的唯一来源是 `:shared` 的 Compose Resources
     （`shared/src/commonMain/composeResources/values/strings.xml`）。这里的每一条都会被
-    `AndroidManifest.xml`、`Context.getString` 或 `NotificationCompat.Builder` 以
+    `AndroidManifest.xml`、`Context.getString` 或 `AlertDialog.Builder` 以
     **资源 id** 的形式读取——Compose 的 `stringResource` 走的是 `.cvr`，读不到 `:app` 的
     `R.string`，所以两套不能合并。
 
@@ -14,12 +14,13 @@
     <!-- AndroidManifest: android:label -->
     <string name="app_name">Cy音乐助手</string>
 
-    <!-- 通知权限引导对话框（Utils.kt，NotificationCompat.Builder 的 setTitle/setMessage） -->
+    <!-- 通知权限引导对话框（Utils.kt:62-76，AlertDialog.Builder 的 setTitle/setMessage/setPositiveButton） -->
     <string name="tip">提示</string>
     <string name="request_permission">申请权限</string>
     <string name="go_setting_notification">跳转设置通知权限</string>
     <string name="need_notification_permission">需要通知权限用来在通知栏展示音乐控制条</string>
     <string name="reject_notification_permission_forever">您已永久拒绝了通知权限，需要通知权限用来在通知栏展示音乐控制条</string>
+    <!-- Utils.kt:92：跳转通知设置失败时的 toast -->
     <string name="go_setting_notification_error">跳转到通知权限设置界面失败，请手动前往</string>
 
     <!-- 播放失败提示（AndroidPlaybackHost.kt，Context.getString） -->

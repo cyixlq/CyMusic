@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +36,8 @@ import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackUi
 import top.cyixlq.cymusic.desktop.source.DesktopSourcePlatform
 import top.cyixlq.cymusic.navgation.AppNav
 import top.cyixlq.cymusic.navgation.NoOpAppNavPlatformHooks
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.app_name
 import top.cyixlq.cymusic.ui.AppCapabilities
 import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
@@ -60,7 +63,9 @@ fun main() {
                 appScope.cancel()
                 exitApplication()
             },
-            title = "Cy 音乐助手",
+            // 与界面内的显示名同源（`:shared` 的 `Res.string.app_name`），不在这里另写一份字面量。
+            // `application { }` 的 lambda 是 @Composable 作用域，可以直接取资源。
+            title = stringResource(Res.string.app_name),
             // 尺寸/位置/最大化由偏好记忆，重启后回到上次的样子。
             state = windowState,
             // F11 切全屏、Esc 退出。用 preview 阶段：不管焦点在哪个子组件上都响应。
@@ -140,7 +145,7 @@ private fun installDesktopWiring() {
 }
 
 /**
- * 桌面壳层：主题、资源表、依赖与能力开关注入好之后，交给共享 `AppNav`。
+ * 桌面壳层：主题、依赖与能力开关注入好之后，交给共享 `AppNav`。
  *
  * 与 Android 的 `AndroidApp` 一一对应——同一个 `AppNav`，两端各自提供自己那份注入。
  * 桌面端目前没有 Toast、下载、本地音乐等能力，对应的 `CompositionLocal` 保持默认

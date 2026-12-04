@@ -8,8 +8,10 @@ import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.playback.PlaybackState
 import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.app_name
 import top.cyixlq.cymusic.resources.ic_app_logo
 
 /**
@@ -35,7 +37,9 @@ fun ApplicationScope.DesktopTray(
     val trayState = rememberTrayState()
     val current = playback.currentPlayInfo?.song
     // 托盘提示文字：有歌就显示「歌名 - 歌手」，没歌就是应用名。
-    val tooltip = current?.let { "${it.name} - ${it.artist}" } ?: "Cy 音乐助手"
+    // 应用名与窗口标题、界面内的显示名同源（`Res.string.app_name`）。
+    val appName = stringResource(Res.string.app_name)
+    val tooltip = current?.let { "${it.name} - ${it.artist}" } ?: appName
 
     Tray(
         icon = painterResource(Res.drawable.ic_app_logo),
