@@ -91,6 +91,10 @@ kotlin {
             // 核心 API 接收 Compose 的 ImageBitmap，两端都能用。
             implementation(libs.kmpalette.core)
 
+            // 轻提示：compose-sonner 是 KMP 库，Android 与桌面共用同一份 Toaster。
+            // 版本锁在 0.3.9（0.4.0+ 由 Kotlin 2.4.x 编译，与项目 2.3.10 有元数据兼容风险）。
+            implementation(libs.sonner)
+
             // Room 的 KMP 版：实体、DAO、数据库定义都在 commonMain，
             // 各端只负责提供 SQLite 驱动（Android 用系统自带的，桌面用 bundled）。
             // api：各端要自己搭 RoomDatabase.Builder，必须能直接看到 Room 与 driver 类型
