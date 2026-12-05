@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import top.cyixlq.cymusic.data.repository.LocalPlaylist
+import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 import top.cyixlq.cymusic.ui.widget.PlatformTag
@@ -78,16 +80,31 @@ fun MinePage(
     modifier: Modifier = Modifier,
     /** 底部栏（迷你播放器 + 导航栏）实测高度；列表要预留这么多，否则最后一项被盖住。 */
     bottomContentPadding: androidx.compose.ui.unit.Dp = PLAYER_CARD_RESERVED_HEIGHT,
-    viewModel: MineViewModel = appViewModel { deps, ui ->
-        MineViewModel(library = deps.library, importer = deps.playlistImporter, toaster = ui.toaster)
+    viewModel: MineViewModel = appViewModel { deps ->
+        MineViewModel(library = deps.library, importer = deps.playlistImporter)
     },
 ) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val importing by viewModel.importing.collectAsStateWithLifecycle()
+    val messages by viewModel.messages.collectAsStateWithLifecycle()
+    val toaster = LocalToaster.current
     var showCreateDialog by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+
+    // 提示由页面交给壳层的 Sonner，展示完把消息移出列表。
+    // `showRes` 自己负责解析（`getString` 是挂起函数，在提示宿主的进程级作用域里跑），
+    // 因此这里不需要 `LaunchedEffect` 去等解析结果——交给它就算展示完成。
+    //
+    // 按列表逐条消费：`messages` 是快照，两个 `LaunchedEffect` 并发时不会重复消费同一条
+    // （`consumeMessage` 过滤的是 id，重复调用无副作用）。
+    LaunchedEffect(messages) {
+        messages.forEach { message ->
+            toaster.showRes(message.res, *message.args.toTypedArray())
+            viewModel.consumeMessage(message.id)
+        }
+    }
 
     // 页面内不再重复「我的」标题：工具栏已有（需求 3）。
     // 结构：应用信息卡 → 操作行（新建歌单在左、设置在右）→ 我的歌单列表。

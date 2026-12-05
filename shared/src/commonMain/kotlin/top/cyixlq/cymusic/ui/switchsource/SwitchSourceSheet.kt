@@ -35,8 +35,9 @@ import top.cyixlq.cymusic.resources.switch_source_empty
 import top.cyixlq.cymusic.resources.switch_source_failed
 import top.cyixlq.cymusic.resources.switch_source_searching
 import top.cyixlq.cymusic.resources.switch_source_subtitle
-import top.cyixlq.cymusic.ui.appViewModel
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
 import top.cyixlq.cymusic.ui.LocalToaster
+import top.cyixlq.cymusic.ui.appViewModel
 
 /**
  * 换源弹窗（对标 lx-music 的 `MusicToggleModal`）。
@@ -52,14 +53,18 @@ fun SwitchSourceSheet(
     modifier: Modifier = Modifier,
     playlistId: Long? = null,
 ) {
+    // 播放能力从组合里读：`appViewModel` 的工厂 lambda 不是可组合的，读不了
+    // CompositionLocal，所以先取值再传进构造函数。ViewModel 本身不再接 `Toaster`
+    // ——提示由本页交给 Sonner（见下）。
+    val playback = LocalPlaybackUi.current
     val viewModel: SwitchSourceViewModel =
-        appViewModel(key = "switch:${song.platform.id}:${song.id}") { deps, ui ->
+        appViewModel(key = "switch:${song.platform.id}:${song.id}") { deps ->
             SwitchSourceViewModel(
                 origin = song,
                 playlistId = playlistId,
                 switcher = deps.sourceSwitcher,
                 library = deps.library,
-                playback = ui.playback,
+                playback = playback,
             )
         }
     val toaster = LocalToaster.current

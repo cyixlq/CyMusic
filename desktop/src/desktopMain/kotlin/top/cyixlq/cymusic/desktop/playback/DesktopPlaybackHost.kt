@@ -3,9 +3,6 @@ package top.cyixlq.cymusic.desktop.playback
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -87,16 +84,6 @@ class DesktopPlaybackHost(
         playUri = ::resolvePlayUri,
     )
 
-    private val _startupError = MutableStateFlow<String?>(null)
-
-    /**
-     * 启动期错误（libVLC 加载失败等），给播放栏显示。
-     *
-     * 单独一条流而不是塞进 `coordinator.state.errorMessage`：那条会被每一次播放回调覆盖，
-     * 而「VLC 根本没起来」这件事在整个会话里都成立，不能被后续事件冲掉。
-     */
-    val startupError: StateFlow<String?> = _startupError.asStateFlow()
-
     /**
      * 串行化「解析 + 入队」。
      *
@@ -115,7 +102,12 @@ class DesktopPlaybackHost(
             runCatching { (engine as? VlcPlayerEngine)?.ensureInitialized() }
                 .onFailure {
                     CLog.e(TAG, "libVLC init failed", it)
-                    _startupError.value = it.message ?: "libVLC 加载失败，桌面播放不可用"
+                    // 走**同一条**失败通道（`reportError` 会推进 `errorSeq`）而不是自己
+                    // 再维护一条 `startupError` 流：
+                    // - 提示层只需要观察一个判据，「启动错一次 + 单曲失败若干」都走它；
+                    // - 少一条流就少一份「谁先谁后、要不要去重」的规则。
+                    // 文案自带「桌面播放不可用」，整场会话都成立的含义写在这里。
+                    coordinator.reportError(it.message ?: "libVLC 加载失败，桌面播放不可用")
                 }
         }
         // 音源引擎同步启动：它要跑完 preload + 插件初始化，越早开始，第一下点歌越快。

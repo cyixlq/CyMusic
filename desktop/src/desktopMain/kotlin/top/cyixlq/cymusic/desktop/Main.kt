@@ -3,7 +3,6 @@ package top.cyixlq.cymusic.desktop
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -37,7 +36,6 @@ import top.cyixlq.cymusic.resources.app_name
 import top.cyixlq.cymusic.ui.AppCapabilities
 import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.utils.CLog
 
 fun main() {
@@ -166,50 +164,13 @@ private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies)
         ) {
             Surface(modifier = Modifier.fillMaxSize()) {
                 // 播放条不再是桌面壳层的一部分：它已上移为 `AppNav` 里的全局卡片，
-                // 因此这里只剩 `AppNav` 本身（卡片、导航区、三栏都在里面）。
+                // 因此这里只剩 `AppNav` 本身（卡片、导航区、三栏、提示都在里面）。
+                //
+                // **播放失败提示也搬进去了**：`PlaybackErrorToasts` 由 `AppNav` 自己
+                // 在 Sonner provider 之内观察。曾经它挂在这里（provider 之外），
+                // 读到的会是 `NoopToaster`，播放失败反馈会完全静默。
                 AppNav(hooks = NoOpAppNavPlatformHooks)
             }
-            // 播放失败提示：`DesktopPlayerBar` 删除后没有地方常驻显示 `errorMessage`，
-            // 改为 Sonner 提示。详见 [PlaybackErrorToasts]。
-            PlaybackErrorToasts(host)
         }
     }
 }
-
-/**
- * 把播放失败翻成一次性提示。
- *
- * 去重规则与「为什么不能按 songKey 直接去重」见 [PlaybackErrorDedupe]。
- * 这里只负责把状态喂给它、把判定结果交给 [LocalToaster]。
- *
- * 为什么写在桌面入口而不是共享层：`startupError` 是桌面宿主独有的概念，
- * Android 的 Media3 在连接期失败走的是另一条路径。
- *
- * **过渡期说明（Task 6 必须处理）**：`LocalToaster` 目前还没有桌面实现，
- * `show` 落到 `NoopToaster`，用户暂时看不到提示；同时写一条 CLog，至少失败原因还在日志里，
- * 不会像删掉播放条那样彻底丢失。
- *
- * 接 Sonner 时要注意位置：本函数挂在 `AppNav` **之外**，而按计划 Sonner 的
- * `LocalToaster` provider 在 `AppNav` **之内**。届时本函数读到的仍是 Noop，
- * 必须把这段观察搬进 Sonner provider 的作用域内（例如给 `AppNav` 加一个 overlaid 槽位，
- * 或者把宿主错误流包一层 CompositionLocal 传下去）。否则「播放失败弹提示」会静默失效——
- * 这正是删掉 `DesktopPlayerBar` 之后唯一剩下的失败反馈通道。
- */
-@Composable
-private fun PlaybackErrorToasts(host: DesktopPlaybackHost) {
-    val state by host.coordinator.state.collectAsState()
-    val startupError by host.startupError.collectAsState()
-    val toaster = LocalToaster.current
-    val dedupe = remember { PlaybackErrorDedupe() }
-
-    LaunchedEffect(startupError, state.errorMessage) {
-        // 启动期错误优先：它意味着整个会话都放不出声，比单曲失败更该说。
-        val message = dedupe.decide(startupError ?: state.errorMessage)
-        if (message != null) {
-            CLog.w(TAG, "playback error: $message")
-            toaster.show(message)
-        }
-    }
-}
-
-private const val TAG = "DesktopPlayback"

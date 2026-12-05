@@ -30,7 +30,6 @@ import top.cyixlq.cymusic.utils.CLog
 import top.cyixlq.cymusic.utils.needsPrepareAfterSeek
 import top.cyixlq.cymusic.utils.nextLowerQuality
 import top.cyixlq.cymusic.utils.shouldSkipAfterFailure
-import top.cyixlq.cymusic.utils.toastShort
 
 /**
  * Android 端的播放宿主：唯一持有 Media3 `MediaController` 的地方。
@@ -247,6 +246,10 @@ object AndroidPlaybackHost {
             snapshots = PlaybackSnapshotStore(PreferenceStringStore),
             scope = scope,
             qualityProvider = { SettingsStore(PreferenceStringStore).quality() },
+            // Media3 的错误先在下面的 `onPlaybackError` 里逐级降质重试，途中失败
+            // 很可能被救回来。引擎回调若也推进 errorSeq，用户会看到「其实播出来了」
+            // 却又闪一条失败提示——所以只让平台入口确认放弃时的 `reportError` 计数。
+            engineErrorsAreFinal = false,
         )
         // **C2**：切歌后自动加载歌词 + 保护当前歌曲不被缓存淘汰。
         // 挂在编排层的切歌回调上而不是自己再挂一个引擎 listener——引擎 listener
@@ -414,8 +417,11 @@ object AndroidPlaybackHost {
             canSkip -> context.getString(R.string.play_error_file_removed_skip, info.song.name)
             else -> context.getString(R.string.play_error_file_removed, info.song.name)
         }
+        // 只走 `reportError` 这一条：它会推进 `PlaybackState.errorSeq`，由壳层的
+        // `PlaybackErrorToasts` 弹 Sonner。这里**不再** `message.toastShort()`——
+        // 否则同一个失败会同时出系统 Toast 与 Sonner 两条，而且系统 Toast 不受
+        // 「一首歌一次」的约束。
         playbackCoordinator?.reportError(message)
-        message.toastShort()
         if (!canSkip) {
             controller.pause()
             return true
@@ -456,8 +462,9 @@ object AndroidPlaybackHost {
             else -> context.getString(R.string.play_error_quality, songName)
         }
         CLog.w(TAG, "playback failed after downgrade: song=$songName, canSkip=$canSkip, reason=${error.errorCodeName}")
+        // 同 `reportMissingLocalFile`：提示统一由 `errorSeq` → Sonner 走，
+        // 不再额外弹一条系统 Toast（两条同现、且系统 Toast 不受去重约束）。
         playbackCoordinator?.reportError(message)
-        message.toastShort()
         if (!canSkip) {
             controller?.pause()
             return

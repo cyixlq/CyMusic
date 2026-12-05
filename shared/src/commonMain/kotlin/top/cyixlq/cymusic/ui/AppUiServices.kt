@@ -31,22 +31,21 @@ data class AppCapabilities(
  * 轻提示。
  *
  * 两个入口：[show] 直接给成品文案；[showRes] 给 Compose Resources 的
- * [StringResource]——ViewModel 里读不到 `@Composable` 的 `stringResource`，
- * 只能把资源引用交给平台侧解析。
+ * [StringResource]——`@Composable` 之外的代码读不到 `stringResource`，
+ * 只能把资源引用交给宿主解析。
  *
- * [StringResource] 只是资源 id + 参数项的普通对象，ViewModel 持有它不违反分层；
- * 平台侧解析出的才是本地化文案。
+ * [StringResource] 只是资源 id + 参数项的普通对象，可以安全地跨层传递；
+ * 宿主解析出的才是本地化文案。
+ *
+ * **唯一的生产实现是壳层的 Sonner 适配器，由 `SonnerToasterProvider` 注入**
+ * （见 `SonnerToaster.kt`）。第二批之后 ViewModel 不再拿到 [Toaster]
+ * （`MineViewModel` 改为暴露 `UiMessage` 流），本接口只剩 UI 层使用——
+ * `SongListItem`、下载页这些「点一下就地提示」的地方。
  */
 interface Toaster {
     fun show(message: String)
     fun showRes(res: StringResource, vararg args: Any)
 }
-
-/** 构造 ViewModel 时可用的非依赖类服务。 */
-data class UiServices(
-    val toaster: Toaster,
-    val playback: PlaybackUi = EmptyPlaybackUiForServices,
-)
 
 val LocalCapabilities = staticCompositionLocalOf { AppCapabilities() }
 

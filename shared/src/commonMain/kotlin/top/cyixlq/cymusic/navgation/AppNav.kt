@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +80,9 @@ import top.cyixlq.cymusic.ui.res.homeTabTitleOf
 import top.cyixlq.cymusic.ui.search.SearchScreen
 import top.cyixlq.cymusic.ui.settings.AboutScreen
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.PlaybackErrorToasts
+import top.cyixlq.cymusic.ui.SonnerToasterProvider
+import top.cyixlq.cymusic.ui.SonnerToasterSurface
 import top.cyixlq.cymusic.ui.settings.SettingsScreen
 import top.cyixlq.cymusic.ui.widget.DetailPlaceholder
 import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
@@ -128,6 +132,22 @@ private val routeSavedStateConfiguration: SavedStateConfiguration =
 @OptIn(ExperimentalMaterial3AdaptiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AppNav(hooks: AppNavPlatformHooks) {
+    // 提示宿主必须包住整个 `AppNav`：`LocalToaster` 要是 `NavDisplay` 的**祖先**，
+    // 页面里的 `LocalToaster.current` 才读得到 Sonner 实现。放在本函数外面
+    // （例如各端入口里）会让页面拿不到、提示全部静默。
+    SonnerToasterProvider {
+        // 播放失败的观察点必须在这里，**不能**留在各端入口：`LocalToaster` 由上面的
+        // provider 提供，观察方一旦跑到 provider 外面（桌面入口曾经就是这么写的），
+        // 读到的就是 `NoopToaster`，提示静默丢弃——而这是删掉桌面播放条之后
+        // 唯一剩下的失败反馈通道。
+        PlaybackErrorToasts()
+        AppNavContent(hooks)
+    }
+}
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun AppNavContent(hooks: AppNavPlatformHooks) {
     val backStack = rememberNavBackStack(routeSavedStateConfiguration, Route.Home())
     LocalNavController.set(backStack)
 
@@ -458,6 +478,17 @@ fun AppNav(hooks: AppNavPlatformHooks) {
                                 .fillMaxWidth(),
                         )
                     }
+
+                    // 提示面与卡片同层（`NavigationSuiteScaffold` 收缩后的内容区里），
+                    // 因此不会盖住左侧 rail / 底部导航栏。排在卡片**之后**，
+                    // 提示浮在卡片上方：卡片常驻而提示瞬时，瞬时元素压住常驻元素更合适。
+                    // 底部让出卡片高度，提示才不会被卡片压住。
+                    SonnerToasterSurface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(bottom = playerBarHeight),
+                    )
                 }
             }
         }
