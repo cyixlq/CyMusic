@@ -113,8 +113,8 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
   （顶栏 + 三栏）。页面自持的 backdrop 只能折射自己那一屏。
 - 展开形态（≥600dp）比紧凑形态多出「添加到歌单 / 评论 / 播放模式 / 上一首 / 下一首」。
   进度**只有封面外圈的环**，没有可拖动进度条——要拖进度进播放页。
-- `DesktopPlayerBar` 已删除，桌面不再有第二条播放条。`AppCapabilities.hostProvidesPlayerBar`
-  恒为 `false`、只等删除，不要拿它再分支。
+- `DesktopPlayerBar` 已删除，桌面不再有第二条播放条；`AppCapabilities.hostProvidesPlayerBar`
+  也一并删掉了。不要重新引入「宿主自己提供播放条」这类开关——两端只有一条路径。
 
 ### 提示（Sonner）
 

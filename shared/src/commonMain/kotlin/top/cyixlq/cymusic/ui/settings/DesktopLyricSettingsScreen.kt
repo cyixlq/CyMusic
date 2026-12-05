@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
-import top.cyixlq.cymusic.navgation.isDetailPane
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
 import top.cyixlq.cymusic.ui.LocalToaster
@@ -82,7 +81,8 @@ fun DesktopLyricSettingsScreen(
                 title = stringResource(Res.string.setting_desktop_lyric),
                 onBack = onBack,
                 // 双窗格下左侧列表常驻，返回箭头多余。
-                showBackButton = !isDetailPane(),
+                // 同上：状态栏歌词页只会从设置页进，是第三栏的子页，必须能返回。
+                showBackButton = true,
             )
         },
     ) { contentPadding ->

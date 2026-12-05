@@ -368,8 +368,8 @@ BoxWithConstraints（测窗口宽度，定 compact = maxWidth < 600.dp）
   （删掉桌面播放条后它同样无处可点）。顺序为
   封面(环形进度) · 歌名/歌手 · 添加到歌单 · 评论 · ⟨弹性空隙⟩ · 播放模式 · 上一首 · 播放 · 下一首 · 队列。
   曲目信息列在宽屏下用 `widthIn(max = 240.dp)` 收缩，两个按钮才紧跟其后而不是被推到卡片中央。
-- `DesktopPlayerBar.kt` 已删除；`AppCapabilities.hostProvidesPlayerBar` 恒为 `false`，
-  **字段本身仍保留**（注释写明「恒为 false，字段保留一个版本后删除」）——不是已删干净。
+- `DesktopPlayerBar.kt` 已删除；`AppCapabilities.hostProvidesPlayerBar` 也一并删除
+  （删除时核实过：零生产读取点，留着只会让下一个人多查一次）。
 - 两条截图基线（`shared/src/desktopTest/screenshots/player_card_{compact,expanded}.png`）
   用真实 Skiko 渲染 + 假 `PlaybackUi`。**卡片在运行中的真实桌面窗口里是否出现未目视验证**
   （实现时那台机器处于锁屏），与三栏的宽窗观感同属未验证项。

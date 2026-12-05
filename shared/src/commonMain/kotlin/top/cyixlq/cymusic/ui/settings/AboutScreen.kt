@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
-import top.cyixlq.cymusic.navgation.isDetailPane
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.about_audio
 import top.cyixlq.cymusic.resources.about_audio_title
@@ -51,8 +50,10 @@ fun AboutScreen(
                 onBack = onBack,
                 // 双窗格下左侧列表常驻，返回箭头多余。
                 // 页面被单独渲染（截图基线、导航不可达的宿主）时读不到场景作用域，
-                // `isDetailPane()` 返回 false，箭头照常显示。
-                showBackButton = !isDetailPane(),
+                // **始终显示返回**：关于页只会从设置页再点进来，是第三栏的**子页**，
+                // 不是第三栏的底页。用 `!isDetailPane()` 会在宽屏下把返回藏掉——
+                // 而桌面没有系统返回键（Esc 只退全屏），用户就回不到设置页了。
+                showBackButton = true,
             )
         },
     ) { contentPadding ->

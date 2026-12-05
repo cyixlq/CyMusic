@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.Song
-import top.cyixlq.cymusic.navgation.isDetailPane
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.back
 import top.cyixlq.cymusic.resources.outline_arrow_back_24
@@ -107,15 +106,14 @@ fun SongFilterScreen(onBack: () -> Unit) {
                 .padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 双窗格下左侧列表常驻，返回箭头多余——用户点另一项就换了内容。
-            // 窄屏单栏时仍要它：那一栏就是整屏。
-            if (!isDetailPane()) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        painter = painterResource(Res.drawable.outline_arrow_back_24),
-                        contentDescription = stringResource(Res.string.back),
-                    )
-                }
+            // 始终显示返回：筛选页只会从本地/下载页或歌单详情**再点进来**，
+            // 是第三栏的子页，不是第三栏的底页。宽屏藏掉返回会让桌面端无路可退
+            // （桌面没有系统返回键，Esc 只退全屏）。
+            IconButton(onClick = onBack) {
+                Icon(
+                    painter = painterResource(Res.drawable.outline_arrow_back_24),
+                    contentDescription = stringResource(Res.string.back),
+                )
             }
             // 返回键就在左边，不再放「取消」——两个按钮做同一件事。
             SearchInput(
