@@ -50,9 +50,17 @@ enum class BatchEntry {
  */
 fun openBatchSongs(
     songs: List<Song>,
+    /**
+     * 是否在第三栏内入栈。
+     *
+     * **没有默认值**：现有 6 个调用方全在第三栏页面里（歌单/榜单/自建歌单详情、本地、
+     * 搜索），因此都是 `true`。留一个 `false` 默认值等于留一个没有被任何生产代码
+     * 走过、也没有测试覆盖的分支。将来若出现内容页入口（例如首页列表直接多选），
+     * 再加参数或拆函数，届时这个分支会有真实调用方。
+     */
+    asChild: Boolean,
     removeFromPlaylistId: Long? = null,
     localLibrary: Boolean = false,
-    asChild: Boolean = false,
 ) {
     BatchSongSnapshot.songs = songs
     BatchSongSnapshot.localLibrary = localLibrary

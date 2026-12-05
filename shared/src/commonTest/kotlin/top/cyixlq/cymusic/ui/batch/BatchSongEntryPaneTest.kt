@@ -48,12 +48,17 @@ class BatchSongEntryPaneTest {
         LocalNavController.set(NavBackStack())
     }
 
-    /** 内容页入口（默认 `asChild = false`）：歌单详情被替换掉，栈里只剩首页与新多选页。 */
+    /**
+     * 内容页入口（`asChild = false`）：歌单详情被替换掉，栈里只剩首页与新多选页。
+     *
+     * 当前**没有生产调用方**——现有 6 个入口全在第三栏页面里。这个用例守住
+     * `openAsDetail` 这一侧的行为，等将来真的出现内容页入口时它已经是对的。
+     */
     @Test
     fun contentPageEntryReplacesThirdPane() {
         val stack = install(Route.Home(0), Route.PlaylistDetail("kw", "1"))
 
-        openBatchSongs(listOf(song()))
+        openBatchSongs(listOf(song()), asChild = false)
 
         assertEquals(listOf(Route.Home(0), Route.BatchSongs()), stack.toList())
     }
