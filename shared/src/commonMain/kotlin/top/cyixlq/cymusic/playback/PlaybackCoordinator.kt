@@ -582,7 +582,8 @@ class PlaybackCoordinator(
         val isCurrent = index == currentIndex
         val position = if (isCurrent) engine.snapshot().positionMs.coerceAtLeast(0L) else 0L
         val wasPlaying = engine.snapshot().isPlaying || engine.playWhenReady()
-        engine.replaceItem(index, buildItem(target, quality))
+        val replacement = buildItem(target, quality)
+        engine.replaceItem(index, replacement)
         if (!isCurrent) {
             // 非当前曲目：只换条目，不能动播放位置。
             CLog.i(TAG, "source switched (queued): ${origin.platform.id}:${origin.id} -> ${target.platform.id}:${target.id}")
@@ -592,9 +593,21 @@ class PlaybackCoordinator(
             return true
         }
         // 换源后从原来的位置接着放；播放意图也要恢复，否则暂停换源会变成自动播放（反之亦然）。
-        engine.skipToIndex(index)
-        engine.seekTo(position)
-        if (wasPlaying) engine.play() else engine.pause()
+        //
+        // **替换后的地址为空时不能 `skipToIndex`**：目标源同样解析失败时，
+        // `skipToIndex` 会再走一次「空地址」分支并（按默认参数）自动前进一首，
+        // 用户就会在换源失败后被莫名其妙地甩到下一首。此时原地停住，
+        // 保留 `replaceItem` 已经写好的失败文案即可。
+        if (replacement.uri.isNotBlank()) {
+            engine.skipToIndex(index)
+            engine.seekTo(position)
+            if (wasPlaying) engine.play() else engine.pause()
+        } else {
+            // 空地址：连 play/pause 也不发。引擎里那一项从来没有被 prepare 过，
+            // 对它调 play() 只会把「要播放」的意图挂在一条放不出来的条目上，
+            // 用户看到的是卡在原曲目、没有任何反应。停在原地、保留失败文案即可。
+            CLog.w(TAG, "source switched to an unresolvable url; staying put")
+        }
 
         // 换源后歌词也要跟着换：旧歌词属于旧平台，继续显示会与音频对不上。
         ensureLyricLoaded(target)
