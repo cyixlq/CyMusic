@@ -32,8 +32,20 @@ import top.cyixlq.cymusic.data.toSong
 import top.cyixlq.cymusic.ui.widget.DeleteConfirmDialog
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.delete
+import top.cyixlq.cymusic.resources.download_deleted_from_device
+import top.cyixlq.cymusic.resources.download_done_mark
+import top.cyixlq.cymusic.resources.download_removed
+import top.cyixlq.cymusic.resources.download_status_done
+import top.cyixlq.cymusic.resources.download_status_failed
+import top.cyixlq.cymusic.resources.download_status_queued
+import top.cyixlq.cymusic.resources.download_status_running
+import top.cyixlq.cymusic.resources.ic_check_24
+import top.cyixlq.cymusic.resources.outline_repeat_24
+import top.cyixlq.cymusic.resources.retry
 import top.cyixlq.cymusic.ui.LocalToaster
 
 /**
@@ -81,9 +93,9 @@ fun DownloadTaskList(
                 pendingDelete = null
                 onDelete(target, deleteFile)
                 if (deleteFile) {
-                    toaster.showResource("download_deleted_from_device")
+                    toaster.showRes(Res.string.download_deleted_from_device)
                 } else {
-                    toaster.showResource("download_removed")
+                    toaster.showRes(Res.string.download_removed)
                 }
             },
         )
@@ -127,15 +139,15 @@ private fun DownloadTaskRow(
             trailing = {
                 when (task.status) {
                     DownloadStatus.DONE -> Icon(
-                        painter = uiIcon("ic_check_24"),
-                        contentDescription = uiString("download_done_mark"),
+                        painter = painterResource(Res.drawable.ic_check_24),
+                        contentDescription = stringResource(Res.string.download_done_mark),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
                     )
                     DownloadStatus.FAILED -> IconButton(onClick = onRetry, modifier = Modifier.size(36.dp)) {
                         Icon(
-                            painter = uiIcon("outline_repeat_24"),
-                            contentDescription = uiString("retry"),
+                            painter = painterResource(Res.drawable.outline_repeat_24),
+                            contentDescription = stringResource(Res.string.retry),
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -144,7 +156,7 @@ private fun DownloadTaskRow(
             },
             menuExtras = { dismiss ->
                 DropdownMenuItem(
-                    text = { Text(text = uiString("delete")) },
+                    text = { Text(text = stringResource(Res.string.delete)) },
                     onClick = {
                         dismiss()
                         onDelete()
@@ -166,11 +178,11 @@ private fun DownloadTaskRow(
     }
 }
 
-/** 状态文案（非 Composable，点击回调与行内展示共用）。 */
+/** 状态文案（Composable，点击回调与行内展示共用同一份求值结果）。 */
 @Composable
 private fun statusTextOf(task: DownloadTask): String = when (task.status) {
-    DownloadStatus.QUEUED -> uiString("download_status_queued")
-    DownloadStatus.RUNNING -> uiString("download_status_running", task.progress)
-    DownloadStatus.DONE -> uiString("download_status_done")
-    else -> task.error?.takeIf { it.isNotBlank() } ?: uiString("download_status_failed")
+    DownloadStatus.QUEUED -> stringResource(Res.string.download_status_queued)
+    DownloadStatus.RUNNING -> stringResource(Res.string.download_status_running, task.progress)
+    DownloadStatus.DONE -> stringResource(Res.string.download_status_done)
+    else -> task.error?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.download_status_failed)
 }

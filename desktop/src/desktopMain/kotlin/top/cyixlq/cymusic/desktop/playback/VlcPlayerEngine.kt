@@ -50,6 +50,15 @@ class VlcPlayerEngine(
     @Volatile
     private var pendingPlay = false
 
+    /**
+     * 连续跳过多少个空地址条目。
+     *
+     * 空地址（解析失败）不交给 libVLC，但要越过它继续往后放——否则「播放全部」里
+     * 有一首解析不出来，整个队列就停在那儿。封顶 [items] 长度，避免整队都是空地址
+     * （尤其 REPEAT_ALL / REPEAT_ONE 会原地绕圈）时无限互相推进。
+     */
+    private var blankSkips = 0
+
     @Synchronized
     fun ensureInitialized() {
         if (player != null) return
@@ -150,6 +159,7 @@ class VlcPlayerEngine(
             this.items.addAll(items)
             skipShuffleOrder()
             current = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+            blankSkips = 0
         }
         post { listener?.onQueueChanged() }
         playCurrent(playWhenReady)
@@ -163,7 +173,13 @@ class VlcPlayerEngine(
             items[index] = item
             wasCurrent = index == current
         }
-        if (wasCurrent) playCurrent(playWhenReady = true) else post { listener?.onQueueChanged() }
+        // 替换当前项（换源 / 降级音质）时不要因为新地址为空就自动前进：
+        // 失败应停在原地并保留解析侧的文案，而不是把用户甩到下一首。
+        if (wasCurrent) {
+            playCurrent(playWhenReady = true, autoAdvanceOnBlank = false)
+        } else {
+            post { listener?.onQueueChanged() }
+        }
     }
 
     override fun append(items: List<PlayerEngine.Item>) {
@@ -240,6 +256,9 @@ class VlcPlayerEngine(
         synchronized(this) {
             if (index !in items.indices) return
             current = index
+            // 用户显式点了一首：连续跳过计数重来，否则「整队空地址」的封顶会
+            // 记住上一轮的数，下一次点歌还没试就被判定放弃。
+            blankSkips = 0
         }
         playCurrent(playWhenReady = true)
     }
@@ -285,7 +304,15 @@ class VlcPlayerEngine(
 
     // ---- 内部 ----
 
-    private fun playCurrent(playWhenReady: Boolean) {
+    /**
+     * @param autoAdvanceOnBlank 空地址时是否自动越过这一项。
+     *
+     * 队列自然前进 / 用户点「下一首」时为 `true`：一首解析不出来不该把后面的歌一起赔进去。
+     * **替换当前项时应为 `false`**（见 [replaceItem]）：换源失败时若自动前进，
+     * 用户会莫名其妙跳到下一首，而且 `PlaybackCoordinator.switchSource` 随后还会再调
+     * 一次 [skipToIndex]，导致连跳两首。替换的场景应该停在原地、保留失败文案。
+     */
+    private fun playCurrent(playWhenReady: Boolean, autoAdvanceOnBlank: Boolean = true) {
         val item: PlayerEngine.Item?
         synchronized(this) { item = items.getOrNull(current) }
         val p = player ?: return
@@ -293,6 +320,49 @@ class VlcPlayerEngine(
             p.controls().stop()
             return
         }
+        if (item.uri.isBlank()) {
+            // 空地址 = 上游解析失败：`DesktopPlaybackHost.resolvePlayUri` 已经用
+            // `reportError` 写好了文案（歌名 + 超时/被拒原因）、并且**计过一次失败**。
+            // 这里绝不能再把它交给 libVLC：
+            //
+            // 实测随包分发的 VLC 3.0.24（headless / embedded 两种播放器一致，正是本类
+            // 的用法）：vlcj 的 `prepare("")` 走 `libvlc_media_new_path`（空串不匹配它
+            // 那条 `.+://.*` 的 location 判据），libVLC 把空路径当成**当前工作目录**，
+            // prepare 返回 true，然后"播放"这个目录：
+            // - 目录是空的（如临时目录）→ 静默走完 OPENING → PLAYING → finished，
+            //   `error` **一次都不发**；
+            // - 目录里有内容（如从项目根目录启动）→ 递归播目录里的东西：同一个探针
+            //   在 6 秒内报出 149 次 `finished`，对应的 gradle 测试跑 500 秒都没结束。
+            //
+            // 也就是说「解析失败 → 空地址 → 引擎报错」这条链**不可靠**，行为取决于
+            // 进程的工作目录。指望它替解析失败的歌兜底计数，轻则用户一条提示都看不到，
+            // 重则播放器去扫整个目录。所以空地址在引擎这一层直接挡掉：
+            // 不准备媒体、不发 `error`，失败提示完全由解析侧那一条承担。
+            p.media().reset()
+            stopInternal()
+            post { listener?.onTrackChanged(current) }
+            emitSnapshot()
+            // 但别让队列卡死在这里：「播放全部」里有一首解析不出来，不该把后面的歌
+            // 一起赔进去。这里异步越过这一项（与 `finished` 的处理同构），并用
+            // `blankSkips` 封顶——整队都是空地址时（REPEAT_ALL / REPEAT_ONE 会原地
+            // 绕圈）必须停下来。计数在后续成功的那一项上归零。
+            val skip = synchronized(this) {
+                blankSkips += 1
+                blankSkips < items.size
+            }
+            if (playWhenReady && skip && autoAdvanceOnBlank) {
+                post {
+                    if (!advanceInternal(autoPlay = true)) {
+                        pendingPlay = false
+                        emitSnapshot()
+                    }
+                }
+            } else {
+                pendingPlay = false
+            }
+            return
+        }
+        synchronized(this) { blankSkips = 0 }
         p.media().prepare(item.uri)
         // 队列内部换源也必须维护意图位，否则 playWhenReady() 与实际不符。
         pendingPlay = playWhenReady

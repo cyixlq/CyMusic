@@ -16,7 +16,8 @@
     默认 build/screenshots/desktop-ui.png（build/ 已在 .gitignore 中）。
 
 .PARAMETER TitleLike
-    窗口标题匹配模式（-like 通配）。默认 "Cy 音乐助手"。
+    窗口标题匹配模式（-like 通配）。默认 "Cy音乐助手"
+    （窗口标题取自共享资源 `Res.string.app_name`，与 Android 的 `app_name` 同值、无空格）。
 
     注意不要用太短的词（比如 "Cy"）：编辑器、浏览器、MOSS 自身的窗口
     标题里都可能带 "CyMusic" 字样，会被误匹配。脚本虽然会优先挑 JVM
@@ -48,7 +49,7 @@
 #>
 param(
     [string]$OutFile = "$PSScriptRoot/../build/screenshots/desktop-ui.png",
-    [string]$TitleLike = "Cy 音乐助手",
+    [string]$TitleLike = "Cy音乐助手",
     [int]$WaitSeconds = 0,
     [switch]$Restore = $true
 )

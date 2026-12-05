@@ -6,6 +6,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -48,6 +49,10 @@ class AboutScreenScreenshotTest {
         composeTestRule.onNodeWithText("关于与使用声明").assertIsDisplayed()
         composeTestRule.onNodeWithText("数据来源").assertIsDisplayed()
         composeTestRule.onNodeWithText("音频来源").assertIsDisplayed()
+        // 工具栏的唯一改动是 `showBackButton = !isDetailPane()`。这里没有
+        // `LocalListDetailSceneScope`（页面被单独渲染，不在 NavDisplay 的场景里），
+        // `isDetailPane()` 返回 false，返回箭头照常显示——也正是这张基线不该变化的原因。
+        composeTestRule.onNodeWithContentDescription("返回").assertIsDisplayed()
         // LazyColumn 只组合可见项，第三个分区需要滚动才能断言到。
         composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("版权声明"))
         composeTestRule.onNodeWithText("版权声明").assertExists()

@@ -37,7 +37,20 @@ import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.ui.LocalSettingsPlatform
 import top.cyixlq.cymusic.ui.NoopSettingsPlatform
 import top.cyixlq.cymusic.ui.appViewModel
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.desktop_lyric_blue
+import top.cyixlq.cymusic.resources.desktop_lyric_color
+import top.cyixlq.cymusic.resources.desktop_lyric_font_size
+import top.cyixlq.cymusic.resources.desktop_lyric_green
+import top.cyixlq.cymusic.resources.desktop_lyric_need_permission
+import top.cyixlq.cymusic.resources.desktop_lyric_position_x
+import top.cyixlq.cymusic.resources.desktop_lyric_position_y
+import top.cyixlq.cymusic.resources.desktop_lyric_red
+import top.cyixlq.cymusic.resources.desktop_lyric_width
+import top.cyixlq.cymusic.resources.setting_desktop_lyric
+import top.cyixlq.cymusic.resources.value_percent
+import top.cyixlq.cymusic.resources.value_sp
 
 /** 状态栏歌词二级设置：开关、宽度、字号、位置与颜色（RGB 自由配色）。 */
 @Composable
@@ -63,20 +76,23 @@ fun DesktopLyricSettingsScreen(
 
     PlayerScaffold(
         modifier = modifier,
-        showPlayer = false,
         toolbar = {
             AppToolBar(
-                title = uiString("setting_desktop_lyric"),
+                title = stringResource(Res.string.setting_desktop_lyric),
                 onBack = onBack,
+                // 双窗格下左侧列表常驻，返回箭头多余。
+                // 同上：状态栏歌词页只会从设置页进，是第三栏的子页，必须能返回。
+                showBackButton = true,
             )
         },
-    ) { _ ->
+    ) { contentPadding ->
         LazyColumn(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = 16.dp,
+                // 全局卡片现在对所有非播放页都可见，列表底部要让它。
+                bottom = 16.dp + contentPadding.calculateBottomPadding(),
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -89,7 +105,7 @@ fun DesktopLyricSettingsScreen(
                 ) {
                     Column {
                         SwitchRow(
-                            label = uiString("setting_desktop_lyric"),
+                            label = stringResource(Res.string.setting_desktop_lyric),
                             checked = state.desktopLyric,
                             onCheckedChange = { enabled ->
                                 when {
@@ -98,7 +114,7 @@ fun DesktopLyricSettingsScreen(
                                     else -> {
                                         // 未授权：引导到系统设置；拒绝后开关保持关闭（Q12）。
                                         platform?.openOverlayPermissionSettings()
-                                        toaster.showResource("desktop_lyric_need_permission")
+                                        toaster.showRes(Res.string.desktop_lyric_need_permission)
                                     }
                                 }
                             },
@@ -119,8 +135,8 @@ fun DesktopLyricSettingsScreen(
                             // 宽度、水平、垂直全部用百分比：横竖屏都以当前屏幕宽度为 100%，
                             // 转屏后按新尺寸自动换算，用户设置的数字不会再被后台改动。
                             SliderRow(
-                                label = uiString("desktop_lyric_width"),
-                                valueText = uiString("value_percent", style.widthPercent),
+                                label = stringResource(Res.string.desktop_lyric_width),
+                                valueText = stringResource(Res.string.value_percent, style.widthPercent),
                                 value = style.widthPercent.toFloat(),
                                 range = DesktopLyricStyle.MIN_WIDTH_PERCENT..DesktopLyricStyle.MAX_WIDTH_PERCENT,
                                 onValueChange = { value ->
@@ -130,8 +146,8 @@ fun DesktopLyricSettingsScreen(
                             )
                             HorizontalDivider()
                             SliderRow(
-                                label = uiString("desktop_lyric_font_size"),
-                                valueText = uiString("value_sp", style.fontSizeSp),
+                                label = stringResource(Res.string.desktop_lyric_font_size),
+                                valueText = stringResource(Res.string.value_sp, style.fontSizeSp),
                                 value = style.fontSizeSp.toFloat(),
                                 range = DesktopLyricStyle.MIN_FONT_SIZE_SP..DesktopLyricStyle.MAX_FONT_SIZE_SP,
                                 onValueChange = { value ->
@@ -141,8 +157,8 @@ fun DesktopLyricSettingsScreen(
                             )
                             HorizontalDivider()
                             SliderRow(
-                                label = uiString("desktop_lyric_position_x"),
-                                valueText = uiString("value_percent", style.xPercent),
+                                label = stringResource(Res.string.desktop_lyric_position_x),
+                                valueText = stringResource(Res.string.value_percent, style.xPercent),
                                 value = style.xPercent.toFloat(),
                                 range = DesktopLyricStyle.MIN_PERCENT..DesktopLyricStyle.MAX_PERCENT,
                                 onValueChange = { value ->
@@ -152,8 +168,8 @@ fun DesktopLyricSettingsScreen(
                             )
                             HorizontalDivider()
                             SliderRow(
-                                label = uiString("desktop_lyric_position_y"),
-                                valueText = uiString("value_percent", style.yPercent),
+                                label = stringResource(Res.string.desktop_lyric_position_y),
+                                valueText = stringResource(Res.string.value_percent, style.yPercent),
                                 value = style.yPercent.toFloat(),
                                 range = DesktopLyricStyle.MIN_PERCENT..DesktopLyricStyle.MAX_PERCENT,
                                 onValueChange = { value ->
@@ -193,7 +209,7 @@ private fun ColorCard(color: Int, onColorChange: (Int) -> Unit) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = uiString("desktop_lyric_color"),
+                    text = stringResource(Res.string.desktop_lyric_color),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
@@ -206,19 +222,19 @@ private fun ColorCard(color: Int, onColorChange: (Int) -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             ChannelSlider(
-                label = uiString("desktop_lyric_red"),
+                label = stringResource(Res.string.desktop_lyric_red),
                 value = red,
                 trackColor = Color.Red,
                 onValueChange = { onColorChange(argb(it, green, blue)) },
             )
             ChannelSlider(
-                label = uiString("desktop_lyric_green"),
+                label = stringResource(Res.string.desktop_lyric_green),
                 value = green,
                 trackColor = Color.Green,
                 onValueChange = { onColorChange(argb(red, it, blue)) },
             )
             ChannelSlider(
-                label = uiString("desktop_lyric_blue"),
+                label = stringResource(Res.string.desktop_lyric_blue),
                 value = blue,
                 trackColor = Color.Blue,
                 onValueChange = { onColorChange(argb(red, green, it)) },

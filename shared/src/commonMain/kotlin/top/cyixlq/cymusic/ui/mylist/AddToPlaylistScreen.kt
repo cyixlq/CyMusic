@@ -38,9 +38,20 @@ import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
 import top.cyixlq.cymusic.ui.appViewModel
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.LocalToaster
+import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.already_in_playlist
+import top.cyixlq.cymusic.resources.batch_add_to_playlist
+import top.cyixlq.cymusic.resources.cancel
+import top.cyixlq.cymusic.resources.ic_add_24
+import top.cyixlq.cymusic.resources.ic_check_24
+import top.cyixlq.cymusic.resources.ic_thumb_placeholder
+import top.cyixlq.cymusic.resources.new_playlist
+import top.cyixlq.cymusic.resources.no_playlist
+import top.cyixlq.cymusic.resources.playlist_song_count_short
 
 /**
  * 「添加到歌单」页的入参快照：要收藏的歌曲。
@@ -51,11 +62,20 @@ object AddToPlaylistSnapshot {
     var songs: List<Song> = emptyList()
 }
 
-/** 打开「添加到歌单」页（替代原先的底部弹框）。 */
+/**
+ * 打开「添加到歌单」页（替代原先的底部弹框）。
+ *
+ * 用 [LocalNavController.openAsChild] 而不是直接 `add`：这个入口来自**歌曲菜单**，
+ * 可能出现在任何一层。栈里只有首页时它退化成「直接压入」（与 openAsDetail 同结果）；
+ * 出现在第三栏的列表里时则保留那一页，取消/收藏完能回到原处。
+ *
+ * 从播放页进来时 `openAsChild` 会先把 `Player` 弹掉：播放页没有窗格元数据，
+ * 留在栈里会让场景计算拼出空窗格（spec §4.5）。
+ */
 fun openAddToPlaylist(songs: List<Song>) {
     if (songs.isEmpty()) return
     AddToPlaylistSnapshot.songs = songs
-    LocalNavController.get()?.add(Route.AddToPlaylist)
+    LocalNavController.openAsChild(Route.AddToPlaylist)
 }
 
 /**
@@ -83,7 +103,10 @@ fun AddToPlaylistScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            // 全局播放卡片叠在内容区底部：整列让出它的高度，
+            // 否则歌单列表最后几行会落在卡片下面。
+            .padding(bottom = LocalGlobalPlayerBar.current),
     ) {
         // 左「取消」右无按钮：用 Box 让标题在整行居中，不必靠等宽占位撑出来。
         Box(
@@ -94,12 +117,12 @@ fun AddToPlaylistScreen(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = uiString("batch_add_to_playlist"),
+                text = stringResource(Res.string.batch_add_to_playlist),
                 style = MaterialTheme.typography.titleMedium,
             )
             Box(modifier = Modifier.align(Alignment.CenterStart)) {
                 TextButton(onClick = onBack) {
-                    Text(text = uiString("cancel"))
+                    Text(text = stringResource(Res.string.cancel))
                 }
             }
         }
@@ -125,14 +148,14 @@ fun AddToPlaylistScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            painter = uiIcon("ic_add_24"),
+                            painter = painterResource(Res.drawable.ic_add_24),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(28.dp),
                         )
                     }
                     Text(
-                        text = uiString("new_playlist"),
+                        text = stringResource(Res.string.new_playlist),
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -141,7 +164,7 @@ fun AddToPlaylistScreen(
             if (playlists != null && rows.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        text = uiString("no_playlist"),
+                        text = stringResource(Res.string.no_playlist),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
@@ -155,14 +178,14 @@ fun AddToPlaylistScreen(
                     checked = playlist.id in membership,
                     onClick = {
                         if (playlist.id in membership) {
-                            toaster.showResource("already_in_playlist")
+                            toaster.showRes(Res.string.already_in_playlist)
                         } else {
                             viewModel.addTo(playlist.id) { added ->
                                 if (added > 0) {
-                                    toaster.showResource("batch_add_to_playlist")
+                                    toaster.showRes(Res.string.batch_add_to_playlist)
                                     onBack()
                                 } else {
-                                    toaster.showResource("already_in_playlist")
+                                    toaster.showRes(Res.string.already_in_playlist)
                                 }
                             }
                         }
@@ -174,7 +197,7 @@ fun AddToPlaylistScreen(
 
     if (showCreateDialog) {
         PlaylistNameDialog(
-            title = uiString("new_playlist"),
+            title = stringResource(Res.string.new_playlist),
             initialName = "",
             onDismiss = { showCreateDialog = false },
             onConfirm = { name ->
@@ -182,7 +205,7 @@ fun AddToPlaylistScreen(
                 // 建完顺手把歌放进去，用户不用回列表再点一次。
                 viewModel.createAndAdd(name) { added ->
                     if (added > 0) {
-                        toaster.showResource("batch_add_to_playlist")
+                        toaster.showRes(Res.string.batch_add_to_playlist)
                     }
                     onBack()
                 }
@@ -203,8 +226,8 @@ private fun AddToPlaylistRow(playlist: LocalPlaylist, checked: Boolean, onClick:
     ) {
         AsyncImage(
             model = playlist.cover,
-            placeholder = uiIcon("ic_thumb_placeholder"),
-            error = uiIcon("ic_thumb_placeholder"),
+            placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
+            error = painterResource(Res.drawable.ic_thumb_placeholder),
             contentDescription = null,
             modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)),
         )
@@ -216,15 +239,15 @@ private fun AddToPlaylistRow(playlist: LocalPlaylist, checked: Boolean, onClick:
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = uiString("playlist_song_count_short", playlist.songCount),
+                text = stringResource(Res.string.playlist_song_count_short, playlist.songCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (checked) {
             Icon(
-                painter = uiIcon("ic_check_24"),
-                contentDescription = uiString("already_in_playlist"),
+                painter = painterResource(Res.drawable.ic_check_24),
+                contentDescription = stringResource(Res.string.already_in_playlist),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )

@@ -38,6 +38,8 @@ coroutinesTest = "1.11.0"
 coroutinesCore = "1.11.0"
 gson = "2.15.0"
 orgJson = "20250107"
+# **必须锁 0.3.9**：0.4.0/0.5.0 由 Kotlin 2.4.x 编译，与项目 2.3.10 有元数据兼容风险。
+sonner = "0.3.9"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -86,6 +88,8 @@ org-json = { module = "org.json:json", version.ref = "orgJson" }
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutinesSwing" }
 vlcj = { module = "uk.co.caprica:vlcj", version.ref = "vlcj" }
 quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjsKt" }
+# Compose Sonner：KMP 轻提示。注意包名是 com.dokar.sonner，不是 dev.dokar3.sonner
+sonner = { module = "io.github.dokar3:sonner", version.ref = "sonner" }
 compose-multiplatform-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
 compose-multiplatform-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 compose-multiplatform-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "material3Multiplatform" }

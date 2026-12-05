@@ -30,14 +30,20 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.back
+import top.cyixlq.cymusic.resources.outline_arrow_back_24
+import top.cyixlq.cymusic.resources.song_search_empty
+import top.cyixlq.cymusic.resources.song_search_hint
+import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
 import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.SearchInput
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.ui.widget.matchSong
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
 
 /**
  * 歌曲筛选页的入参快照。
@@ -52,12 +58,18 @@ object SongFilterSnapshot {
     var title: String? = null
 }
 
-/** 打开歌曲筛选页。 */
+/**
+ * 打开歌曲筛选页。
+ *
+ * 走 [top.cyixlq.cymusic.navgation.openAsChild]：筛选页的入口全都在**第三栏**
+ * （歌单详情、榜单详情、本地/下载），保留当前页面才能让「返回」落回那个列表。
+ */
 fun openSongFilter(songs: List<Song>, title: String? = null) {
     SongFilterSnapshot.songs = songs
     SongFilterSnapshot.title = title
-    top.cyixlq.cymusic.navgation.LocalNavController.get()
-        ?.add(top.cyixlq.cymusic.navgation.Route.SongFilter)
+    top.cyixlq.cymusic.navgation.LocalNavController.openAsChild(
+        top.cyixlq.cymusic.navgation.Route.SongFilter,
+    )
 }
 
 /**
@@ -82,7 +94,10 @@ fun SongFilterScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            // 全局播放卡片叠在内容区底部：整列让出它的高度，
+            // 否则列表最后几行会落在卡片下面。
+            .padding(bottom = LocalGlobalPlayerBar.current),
     ) {
         Row(
             modifier = Modifier
@@ -91,17 +106,20 @@ fun SongFilterScreen(onBack: () -> Unit) {
                 .padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // 始终显示返回：筛选页只会从本地/下载页或歌单详情**再点进来**，
+            // 是第三栏的子页，不是第三栏的底页。宽屏藏掉返回会让桌面端无路可退
+            // （桌面没有系统返回键，Esc 只退全屏）。
             IconButton(onClick = onBack) {
                 Icon(
-                    painter = uiIcon("outline_arrow_back_24"),
-                    contentDescription = uiString("back"),
+                    painter = painterResource(Res.drawable.outline_arrow_back_24),
+                    contentDescription = stringResource(Res.string.back),
                 )
             }
             // 返回键就在左边，不再放「取消」——两个按钮做同一件事。
             SearchInput(
                 query = query,
                 onQueryChange = { query = it },
-                placeholder = uiString("song_search_hint"),
+                placeholder = stringResource(Res.string.song_search_hint),
                 onSearch = { keyboard?.hide() },
                 onClear = { query = "" },
                 focusRequester = focusRequester,
@@ -153,7 +171,7 @@ fun SongFilterList(
             SearchInput(
                 query = query,
                 onQueryChange = onQueryChange,
-                placeholder = uiString("song_search_hint"),
+                placeholder = stringResource(Res.string.song_search_hint),
                 onClear = { onQueryChange("") },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -162,7 +180,7 @@ fun SongFilterList(
         }
         if (songs.isEmpty()) {
             LocalStateMessage(
-                text = uiString("song_search_empty", query.trim()),
+                text = stringResource(Res.string.song_search_empty, query.trim()),
                 modifier = Modifier.fillMaxWidth().height(200.dp),
             )
         } else {

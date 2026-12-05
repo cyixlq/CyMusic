@@ -39,10 +39,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.LyricItem
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.ic_play_circle_fill
+import top.cyixlq.cymusic.resources.no_lyric
 import kotlin.time.Duration.Companion.milliseconds
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
 
 @Composable
 fun LyricComponent(
@@ -59,7 +62,7 @@ fun LyricComponent(
 ) {
     if (lyric.isEmpty()) {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
-            Text(text = uiString("no_lyric"), color = emptyTextColor)
+            Text(text = stringResource(Res.string.no_lyric), color = emptyTextColor)
         }
         return
     }
@@ -207,7 +210,7 @@ private fun BoxScope.CenterIndicatorView(
             modifier = Modifier.align(Alignment.CenterEnd).size(40.dp)
         ) {
             Icon(
-                painter = uiIcon("ic_play_circle_fill"),
+                painter = painterResource(Res.drawable.ic_play_circle_fill),
                 contentDescription = null,
                 tint = indicatorColor,
                 modifier = Modifier.fillMaxSize()

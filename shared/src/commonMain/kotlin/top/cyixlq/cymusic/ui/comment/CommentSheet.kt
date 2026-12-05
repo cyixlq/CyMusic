@@ -38,12 +38,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.Comment
 import top.cyixlq.cymusic.model.bean.CommentKind
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.comment_load_error
+import top.cyixlq.cymusic.resources.comments
+import top.cyixlq.cymusic.resources.comments_hot
+import top.cyixlq.cymusic.resources.comments_latest
+import top.cyixlq.cymusic.resources.ic_thumb_placeholder
+import top.cyixlq.cymusic.resources.no_comment
+import top.cyixlq.cymusic.resources.retry
 import top.cyixlq.cymusic.ui.appViewModel
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
 
 /** 页签顺序与 Pager 页序一致：热门在前、最新在后。 */
 private val COMMENT_KINDS = listOf(CommentKind.HOT, CommentKind.LATEST)
@@ -77,7 +85,7 @@ fun CommentSheet(
         modifier = modifier,
     ) {
         Text(
-            text = uiString("comments"),
+            text = stringResource(Res.string.comments),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
         )
@@ -97,8 +105,9 @@ fun CommentSheet(
                     onClick = { viewModel.selectKind(kind) },
                     text = {
                         Text(
-                            uiString(
-                                if (kind == CommentKind.HOT) "comments_hot" else "comments_latest",
+                            stringResource(
+                                if (kind == CommentKind.HOT) Res.string.comments_hot
+                                else Res.string.comments_latest,
                             ),
                         )
                     },
@@ -152,12 +161,12 @@ private fun CommentList(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = uiString("comment_load_error"),
+                    text = stringResource(Res.string.comment_load_error),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TextButton(onClick = onRetry) {
-                    Text(uiString("retry"))
+                    Text(stringResource(Res.string.retry))
                 }
             }
         }
@@ -167,7 +176,7 @@ private fun CommentList(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = uiString("no_comment"),
+                text = stringResource(Res.string.no_comment),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -200,8 +209,8 @@ private fun CommentRow(comment: Comment) {
     ) {
         AsyncImage(
             model = comment.avatarUrl,
-            placeholder = uiIcon("ic_thumb_placeholder"),
-            error = uiIcon("ic_thumb_placeholder"),
+            placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
+            error = painterResource(Res.drawable.ic_thumb_placeholder),
             contentDescription = null,
             modifier = Modifier.size(40.dp).clip(CircleShape),
         )

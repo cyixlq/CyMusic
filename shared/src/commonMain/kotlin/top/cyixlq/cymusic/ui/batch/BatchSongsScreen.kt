@@ -45,14 +45,40 @@ import top.cyixlq.cymusic.ui.batch.BatchSongSnapshot
 import top.cyixlq.cymusic.ui.widget.BatchSelectionState
 import top.cyixlq.cymusic.ui.widget.PlatformTag
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.LocalDownloadPlatform
 import top.cyixlq.cymusic.ui.LocalSongActionHost
 import top.cyixlq.cymusic.ui.LocalToaster
-import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.add_to_queue
+import top.cyixlq.cymusic.resources.added_to_play_list
+import top.cyixlq.cymusic.resources.baseline_check_circle_24
+import top.cyixlq.cymusic.resources.baseline_download_24
+import top.cyixlq.cymusic.resources.baseline_swap_horiz_24
+import top.cyixlq.cymusic.resources.batch_action_failed
+import top.cyixlq.cymusic.resources.batch_add_to_playlist
+import top.cyixlq.cymusic.resources.batch_close
+import top.cyixlq.cymusic.resources.batch_download
+import top.cyixlq.cymusic.resources.batch_page_title
+import top.cyixlq.cymusic.resources.batch_remove_from_playlist
+import top.cyixlq.cymusic.resources.batch_select_all
+import top.cyixlq.cymusic.resources.batch_select_none
+import top.cyixlq.cymusic.resources.batch_selected_count
+import top.cyixlq.cymusic.resources.batch_switch_no_playlist
+import top.cyixlq.cymusic.resources.batch_switch_none_selected
+import top.cyixlq.cymusic.resources.batch_switch_source
+import top.cyixlq.cymusic.resources.clear
+import top.cyixlq.cymusic.resources.download_started
+import top.cyixlq.cymusic.resources.home_no_songs
+import top.cyixlq.cymusic.resources.outline_circle_24
+import top.cyixlq.cymusic.resources.outline_playlist_add_24
+import top.cyixlq.cymusic.resources.outline_queue_music_24
 
 /** 多选页；[removeFromPlaylistId] 仅自建歌单传入，用于追加「从歌单移除」。 */
 @Composable
@@ -77,7 +103,7 @@ fun BatchSongsScreen(
             scope.launch {
                 runCatching { songActionHost.removeFromPlaylist(playlistId, selected) }
                     .onSuccess { onBack() }
-                    .onFailure { toaster.showResource("batch_action_failed") }
+                    .onFailure { toaster.showRes(Res.string.batch_action_failed) }
             }
         }
     }
@@ -85,7 +111,10 @@ fun BatchSongsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            // 全局播放卡片叠在内容区底部，正好落在本页的底部操作条上。
+            // 整列让出卡片高度，操作条才能留在可见区。
+            .padding(bottom = LocalGlobalPlayerBar.current),
     ) {
         BatchTopBar(
             selectedCount = batch.count,
@@ -96,7 +125,7 @@ fun BatchSongsScreen(
         )
         if (songs.isEmpty()) {
             LocalStateMessage(
-                text = uiString("home_no_songs"),
+                text = stringResource(Res.string.home_no_songs),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -127,22 +156,22 @@ fun BatchSongsScreen(
                     // 批量下载优先音质读自设置；SettingsStore 已在 shared，无需平台介入。
                     val quality = SettingsStore(PreferenceStringStore).batchQuality()
                     selected.forEach { downloadPlatform?.enqueue(it, quality) }
-                    toaster.showResource("download_started")
+                    toaster.showRes(Res.string.download_started)
                     onBack()
                 }
             },
             onAddToQueue = {
                 playbackUi.addSongs(batch.songs)
-                toaster.showResource("added_to_play_list")
+                toaster.showRes(Res.string.added_to_play_list)
                 onBack()
             },
             onSwitchSource = {
                 val playlistId = removeFromPlaylistId
                 if (playlistId == null) {
                     // 入口已经限定了只有本地歌单才显示这个按钮，这里只是兜底。
-                    toaster.showResource("batch_switch_no_playlist")
+                    toaster.showRes(Res.string.batch_switch_no_playlist)
                 } else if (batch.count == 0) {
-                    toaster.showResource("batch_switch_none_selected")
+                    toaster.showRes(Res.string.batch_switch_none_selected)
                 } else {
                     // 不再在这里直接跑完写库：跳转到批量换源页，先看建议再确认。
                     //
@@ -152,7 +181,7 @@ fun BatchSongsScreen(
                     BatchSwitchSnapshot.songs = batch.songs
                     val nav = LocalNavController.get()
                     if (nav == null || nav.isEmpty()) {
-                        toaster.showResource("batch_switch_no_playlist")
+                        toaster.showRes(Res.string.batch_switch_no_playlist)
                     } else {
                         // 原位替换：一次列表变更，不会先闪回到歌单再推入新页。
                         nav[nav.lastIndex] = Route.BatchSwitch(playlistId)
@@ -183,26 +212,26 @@ private fun BatchTopBar(
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             TextButton(onClick = onToggleAll, enabled = toggleEnabled) {
                 Text(
-                    text = uiString(
-                        if (allSelected) "batch_select_none" else "batch_select_all",
+                    text = stringResource(
+                        if (allSelected) Res.string.batch_select_none else Res.string.batch_select_all,
                     ),
                 )
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = uiString("batch_page_title"),
+                text = stringResource(Res.string.batch_page_title),
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = uiString("batch_selected_count", selectedCount),
+                text = stringResource(Res.string.batch_selected_count, selectedCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             TextButton(onClick = onClose) {
-                Text(text = uiString("batch_close"))
+                Text(text = stringResource(Res.string.batch_close))
             }
         }
     }
@@ -218,8 +247,8 @@ private fun BatchSongRow(song: Song, selected: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = uiIcon(
-                if (selected) "baseline_check_circle_24" else "outline_circle_24",
+            painter = painterResource(
+                if (selected) Res.drawable.baseline_check_circle_24 else Res.drawable.outline_circle_24,
             ),
             contentDescription = null,
             tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
@@ -280,38 +309,38 @@ private fun BatchBottomBar(
         ) {
             if (showAddToPlaylist) {
                 BatchAction(
-                    iconName = "outline_playlist_add_24",
-                    label = uiString("batch_add_to_playlist"),
+                    icon = Res.drawable.outline_playlist_add_24,
+                    label = stringResource(Res.string.batch_add_to_playlist),
                     enabled = enabled,
                     onClick = onAddToPlaylist,
                 )
             }
             if (showDownload) {
                 BatchAction(
-                    iconName = "baseline_download_24",
-                    label = uiString("batch_download"),
+                    icon = Res.drawable.baseline_download_24,
+                    label = stringResource(Res.string.batch_download),
                     enabled = enabled,
                     onClick = onDownload,
                 )
             }
             BatchAction(
-                iconName = "outline_queue_music_24",
-                label = uiString("add_to_queue"),
+                icon = Res.drawable.outline_queue_music_24,
+                label = stringResource(Res.string.add_to_queue),
                 enabled = enabled,
                 onClick = onAddToQueue,
             )
             if (showSwitchSource) {
                 BatchAction(
-                    iconName = "baseline_swap_horiz_24",
-                    label = uiString("batch_switch_source"),
+                    icon = Res.drawable.baseline_swap_horiz_24,
+                    label = stringResource(Res.string.batch_switch_source),
                     enabled = enabled,
                     onClick = onSwitchSource,
                 )
             }
             onRemoveFromPlaylist?.let { onRemove ->
                 BatchAction(
-                    iconName = "clear",
-                    label = uiString("batch_remove_from_playlist"),
+                    icon = Res.drawable.clear,
+                    label = stringResource(Res.string.batch_remove_from_playlist),
                     enabled = enabled,
                     onClick = onRemove,
                 )
@@ -322,7 +351,7 @@ private fun BatchBottomBar(
 
 @Composable
 private fun RowScope.BatchAction(
-    iconName: String,
+    icon: DrawableResource,
     label: String,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -342,7 +371,7 @@ private fun RowScope.BatchAction(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
-            painter = uiIcon(iconName),
+            painter = painterResource(icon),
             contentDescription = null,
             tint = tint,
             modifier = Modifier.size(24.dp),

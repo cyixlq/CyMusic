@@ -37,10 +37,27 @@ import top.cyixlq.cymusic.ui.widget.SongListActions
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.ui.widget.ToolbarCircleButton
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 import top.cyixlq.cymusic.ui.LocalToaster
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_more_vert_24
+import top.cyixlq.cymusic.resources.cancel
+import top.cyixlq.cymusic.resources.confirm
+import top.cyixlq.cymusic.resources.delete_playlist
+import top.cyixlq.cymusic.resources.delete_playlist_confirm
+import top.cyixlq.cymusic.resources.home_load_failed
+import top.cyixlq.cymusic.resources.home_no_songs
+import top.cyixlq.cymusic.resources.more_options
+import top.cyixlq.cymusic.resources.rename_playlist
+import top.cyixlq.cymusic.resources.sync_playlist
+import top.cyixlq.cymusic.resources.sync_playlist_confirm
+import top.cyixlq.cymusic.resources.sync_playlist_done
+import top.cyixlq.cymusic.resources.sync_playlist_failed
+import top.cyixlq.cymusic.resources.sync_playlist_up_to_date
+import top.cyixlq.cymusic.resources.syncing_playlist
+import top.cyixlq.cymusic.resources.tab_mine
 
 /** 工具栏开始淡出的滚动距离（dp），与在线歌单详情保持一致。 */
 private val TOOLBAR_FADE_START_DP = 220.dp
@@ -85,7 +102,7 @@ fun MyPlaylistDetailScreen(
         collapsedFraction = collapsedFraction,
         toolbar = { fraction ->
             AppToolBar(
-                title = name.orEmpty().ifBlank { uiString("tab_mine") },
+                title = name.orEmpty().ifBlank { stringResource(Res.string.tab_mine) },
                 collapsedFraction = fraction,
                 titleOnCollapseOnly = true,
                 onBack = onBack,
@@ -95,8 +112,8 @@ fun MyPlaylistDetailScreen(
                     Box {
                         ToolbarCircleButton(onClick = { showActions = true }) {
                             Icon(
-                                painter = uiIcon("baseline_more_vert_24"),
-                                contentDescription = uiString("more_options"),
+                                painter = painterResource(Res.drawable.baseline_more_vert_24),
+                                contentDescription = stringResource(Res.string.more_options),
                             )
                         }
                         DropdownMenu(
@@ -106,7 +123,7 @@ fun MyPlaylistDetailScreen(
                             // 导入歌单多一个「同步歌单」：只补在线有、本地没有的歌。
                             if (viewModel.isImported) {
                                 DropdownMenuItem(
-                                    text = { Text(text = uiString("sync_playlist")) },
+                                    text = { Text(text = stringResource(Res.string.sync_playlist)) },
                                     onClick = {
                                         showActions = false
                                         showSync = true
@@ -114,14 +131,14 @@ fun MyPlaylistDetailScreen(
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text(text = uiString("rename_playlist")) },
+                                text = { Text(text = stringResource(Res.string.rename_playlist)) },
                                 onClick = {
                                     showActions = false
                                     showRename = true
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text(text = uiString("delete_playlist")) },
+                                text = { Text(text = stringResource(Res.string.delete_playlist)) },
                                 onClick = {
                                     showActions = false
                                     showDelete = true
@@ -135,7 +152,7 @@ fun MyPlaylistDetailScreen(
     ) { contentPadding ->
         when {
             error != null -> LocalStateMessage(
-                text = uiString("home_load_failed"),
+                text = stringResource(Res.string.home_load_failed),
             )
             songs == null -> Box(
                 modifier = Modifier.fillMaxSize(),
@@ -149,7 +166,7 @@ fun MyPlaylistDetailScreen(
                 item(key = "header") {
                     CollapsingCoverHeader(
                         cover = cover,
-                        title = name.orEmpty().ifBlank { uiString("tab_mine") },
+                        title = name.orEmpty().ifBlank { stringResource(Res.string.tab_mine) },
                         collapsedFraction = collapsedFraction,
                         songCount = songs.orEmpty().size,
                     )
@@ -157,7 +174,7 @@ fun MyPlaylistDetailScreen(
                 if (songs.isNullOrEmpty()) {
                     item(key = "empty") {
                         LocalStateMessage(
-                            text = uiString("home_no_songs"),
+                            text = stringResource(Res.string.home_no_songs),
                             modifier = Modifier.fillMaxWidth().height(200.dp),
                         )
                     }
@@ -169,7 +186,15 @@ fun MyPlaylistDetailScreen(
                             onPlayAll = { playbackUi.playSongs(all) },
                             enabled = all.isNotEmpty(),
                             onSearch = { openSongFilter(all, name) },
-                            onBatch = { openBatchSongs(all, removeFromPlaylistId = playlistId) },
+                            // 自建歌单详情在第三栏：多选页入栈，返回落回这个歌单
+                            // （批量换源做完也要能退回来，不能把歌单弹掉）。
+                            onBatch = {
+                                openBatchSongs(
+                                    all,
+                                    removeFromPlaylistId = playlistId,
+                                    asChild = true,
+                                )
+                            },
                         )
                     }
                     itemsIndexed(all, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
@@ -189,8 +214,8 @@ fun MyPlaylistDetailScreen(
     if (showSync) {
         AlertDialog(
             onDismissRequest = { if (!syncing) showSync = false },
-            title = { Text(text = uiString("sync_playlist")) },
-            text = { Text(text = uiString("sync_playlist_confirm")) },
+            title = { Text(text = stringResource(Res.string.sync_playlist)) },
+            text = { Text(text = stringResource(Res.string.sync_playlist_confirm)) },
             confirmButton = {
                 TextButton(
                     enabled = !syncing,
@@ -198,19 +223,23 @@ fun MyPlaylistDetailScreen(
                         viewModel.sync { added ->
                             showSync = false
                             when {
-                                added < 0 -> toaster.showResource("sync_playlist_failed")
-                                added == 0 -> toaster.showResource("sync_playlist_up_to_date")
-                                else -> toaster.showResource("sync_playlist_done", added)
+                                added < 0 -> toaster.showRes(Res.string.sync_playlist_failed)
+                                added == 0 -> toaster.showRes(Res.string.sync_playlist_up_to_date)
+                                else -> toaster.showRes(Res.string.sync_playlist_done, added)
                             }
                         }
                     },
                 ) {
-                    Text(text = uiString(if (syncing) "syncing_playlist" else "confirm"))
+                    Text(
+                        text = stringResource(
+                            if (syncing) Res.string.syncing_playlist else Res.string.confirm,
+                        ),
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showSync = false }, enabled = !syncing) {
-                    Text(text = uiString("cancel"))
+                    Text(text = stringResource(Res.string.cancel))
                 }
             },
         )
@@ -218,7 +247,7 @@ fun MyPlaylistDetailScreen(
 
     if (showRename) {
         PlaylistNameDialog(
-            title = uiString("rename_playlist"),
+            title = stringResource(Res.string.rename_playlist),
             initialName = name.orEmpty(),
             onDismiss = { showRename = false },
             onConfirm = { newName ->
@@ -231,10 +260,11 @@ fun MyPlaylistDetailScreen(
     if (showDelete) {
         AlertDialog(
             onDismissRequest = { showDelete = false },
-            title = { Text(text = uiString("delete_playlist")) },
+            title = { Text(text = stringResource(Res.string.delete_playlist)) },
             text = {
                 Text(
-                    text = uiString("delete_playlist_confirm",
+                    text = stringResource(
+                        Res.string.delete_playlist_confirm,
                         name.orEmpty(),
                         songs?.size ?: 0,
                     ),
@@ -245,12 +275,12 @@ fun MyPlaylistDetailScreen(
                     showDelete = false
                     viewModel.delete(onBack)
                 }) {
-                    Text(text = uiString("confirm"))
+                    Text(text = stringResource(Res.string.confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDelete = false }) {
-                    Text(text = uiString("cancel"))
+                    Text(text = stringResource(Res.string.cancel))
                 }
             },
         )

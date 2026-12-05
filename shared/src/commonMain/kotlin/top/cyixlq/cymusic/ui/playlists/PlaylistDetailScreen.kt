@@ -35,7 +35,11 @@ import top.cyixlq.cymusic.ui.widget.FloatingToolbarPlayerScaffold
 import top.cyixlq.cymusic.ui.widget.SongListActions
 import top.cyixlq.cymusic.ui.widget.SongListItem
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.home_load_failed
+import top.cyixlq.cymusic.resources.home_no_songs
+import top.cyixlq.cymusic.resources.tab_playlists
 
 /** 工具栏开始淡出的滚动距离（dp）。超过后能保证 ToolBar 不遮挡列表内容。 */
 private val TOOLBAR_FADE_START_DP = 220.dp
@@ -87,7 +91,7 @@ fun PlaylistDetailScreen(
         collapsedFraction = collapsedFraction,
         toolbar = { fraction ->
             AppToolBar(
-                title = state.summary?.name ?: uiString("tab_playlists"),
+                title = state.summary?.name ?: stringResource(Res.string.tab_playlists),
                 subtitle = state.summary?.author,
                 collapsedFraction = fraction,
                 // 折叠标题栏：展开时由封面大图承担标题，收起后才显示工具栏标题。
@@ -106,7 +110,7 @@ fun PlaylistDetailScreen(
             ) { CircularProgressIndicator() }
 
             state.error != null && state.songs.isEmpty() ->
-                LocalStateMessage(text = uiString("home_load_failed"))
+                LocalStateMessage(text = stringResource(Res.string.home_load_failed))
 
             else -> LazyColumn(
                 state = listState,
@@ -126,7 +130,7 @@ fun PlaylistDetailScreen(
                 if (state.songs.isEmpty()) {
                     item(key = "empty") {
                         LocalStateMessage(
-                            text = uiString("home_no_songs"),
+                            text = stringResource(Res.string.home_no_songs),
                             modifier = Modifier.fillMaxWidth().height(200.dp),
                         )
                     }
@@ -137,7 +141,8 @@ fun PlaylistDetailScreen(
                         SongListActions(
                             onPlayAll = { playbackUi.playSongs(state.songs) },
                             enabled = state.songs.isNotEmpty(),
-                            onBatch = { openBatchSongs(state.songs) },
+                            // 歌单详情在第三栏：多选页入栈，返回落回这个歌单。
+                            onBatch = { openBatchSongs(state.songs, asChild = true) },
                         )
                     }
                     itemsIndexed(state.songs, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->

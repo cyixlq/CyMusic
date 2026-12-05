@@ -19,6 +19,12 @@ import top.cyixlq.cymusic.data.LocalAppDependencies
  *
  * 测试传入了自己的 ViewModel 实例时，默认值根本不求值，因此这里不会读到未提供的
  * CompositionLocal。
+ *
+ * **只有一个形参**：曾经还有一个 `(AppDependencies, UiServices)` 的重载，把
+ * `Toaster` 与 `PlaybackUi` 直接塞进 ViewModel。第二批删掉了它——ViewModel 不再弹提示
+ * （改为暴露 `UiMessage` 流，由 UI 层交给 Sonner），需要播放能力的 ViewModel
+ * （如 `SwitchSourceViewModel`）由调用点在组合里读 `LocalPlaybackUi` 显式传入。
+ * 提示不该出现在 ViewModel 的构造参数里，这条是第二批的核心决定。
  */
 @Composable
 inline fun <reified VM : ViewModel> appViewModel(
@@ -27,21 +33,4 @@ inline fun <reified VM : ViewModel> appViewModel(
 ): VM {
     val dependencies = LocalAppDependencies.current
     return viewModel(key = key) { factory(dependencies) }
-}
-
-/**
- * 需要往界面发提示的 ViewModel 用这个重载：多给一个 [UiServices]。
- *
- * ViewModel 不能读 `@Composable` 的 `uiString`，所以拿到的是 [Toaster] 的
- * `showResource(key)` 入口，由平台侧把 key 解析成本地化文案。
- */
-@Composable
-inline fun <reified VM : ViewModel> appViewModel(
-    key: String? = null,
-    crossinline factory: (AppDependencies, UiServices) -> VM,
-): VM {
-    val dependencies = LocalAppDependencies.current
-    val toaster = LocalToaster.current
-    val playback = LocalPlaybackUi.current
-    return viewModel(key = key) { factory(dependencies, UiServices(toaster, playback)) }
 }

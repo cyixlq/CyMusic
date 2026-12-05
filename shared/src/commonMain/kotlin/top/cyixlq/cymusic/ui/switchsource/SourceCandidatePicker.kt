@@ -22,13 +22,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.data.repository.SourceGroup
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.ic_check_24
+import top.cyixlq.cymusic.resources.switch_source_current
+import top.cyixlq.cymusic.resources.switch_source_target
+import top.cyixlq.cymusic.ui.res.platformLabelOf
 import top.cyixlq.cymusic.ui.widget.PlatformTag
 import top.cyixlq.cymusic.ui.util.formatMusicTime
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
 
 /**
  * 换源候选的完整选择器：平台页签 → 该平台候选列表 → 底部「原曲 → 选中项」对照。
@@ -63,7 +68,7 @@ fun SourceCandidatePicker(
                     Tab(
                         selected = platform == selectedPlatform,
                         onClick = { onSelectPlatform(platform) },
-                        text = { Text(text = uiString(platformLabelKey(platform))) },
+                        text = { Text(text = stringResource(platformLabelOf(platform))) },
                     )
                 }
             }
@@ -126,7 +131,7 @@ private fun SourceCandidateRow(
         )
         if (picked) {
             Icon(
-                painter = uiIcon("ic_check_24"),
+                painter = painterResource(Res.drawable.ic_check_24),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
@@ -152,7 +157,7 @@ private fun SourceComparison(origin: Song, picked: Song?) {
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = uiString("switch_source_current"),
+                text = stringResource(Res.string.switch_source_current),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -181,7 +186,7 @@ private fun SourceComparison(origin: Song, picked: Song?) {
         Text(text = "→", style = MaterialTheme.typography.titleMedium)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = uiString("switch_source_target"),
+                text = stringResource(Res.string.switch_source_target),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -212,15 +217,4 @@ private fun SourceComparison(origin: Song, picked: Song?) {
             }
         }
     }
-}
-
-/** 平台名，用于页签；与设置页共用同一批字符串（项目里用了别名）。 */
-@Composable
-fun platformLabelKey(platform: Platform): String = when (platform) {
-    Platform.LOCAL -> "local_music"
-    Platform.KW -> "platform_kw"
-    Platform.KG -> "platform_kg"
-    Platform.TX -> "platform_tx"
-    Platform.WY -> "platform_wy"
-    Platform.MG -> "platform_mg"
 }

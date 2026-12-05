@@ -1,6 +1,5 @@
 package top.cyixlq.cymusic.desktop
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -8,12 +7,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,7 +20,6 @@ import top.cyixlq.cymusic.data.LocalAppDependencies
 import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackHost
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import top.cyixlq.cymusic.desktop.ui.DesktopPlayerBar
 import top.cyixlq.cymusic.desktop.ui.DesktopSettingsPlatform
 import top.cyixlq.cymusic.desktop.ui.DesktopSongActionHost
 import top.cyixlq.cymusic.desktop.ui.DesktopLyricWindow
@@ -35,14 +31,11 @@ import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackUi
 import top.cyixlq.cymusic.desktop.source.DesktopSourcePlatform
 import top.cyixlq.cymusic.navgation.AppNav
 import top.cyixlq.cymusic.navgation.NoOpAppNavPlatformHooks
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.app_name
 import top.cyixlq.cymusic.ui.AppCapabilities
 import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.ComposeResourcesIconTable
-import top.cyixlq.cymusic.ui.res.ComposeResourcesStringTable
-import top.cyixlq.cymusic.ui.res.LocalIconTable
-import top.cyixlq.cymusic.ui.res.LocalStringTable
-import top.cyixlq.cymusic.ui.res.UiStringsProvider
 import top.cyixlq.cymusic.utils.CLog
 
 fun main() {
@@ -65,7 +58,9 @@ fun main() {
                 appScope.cancel()
                 exitApplication()
             },
-            title = "Cy 音乐助手",
+            // 与界面内的显示名同源（`:shared` 的 `Res.string.app_name`），不在这里另写一份字面量。
+            // `application { }` 的 lambda 是 @Composable 作用域，可以直接取资源。
+            title = stringResource(Res.string.app_name),
             // 尺寸/位置/最大化由偏好记忆，重启后回到上次的样子。
             state = windowState,
             // F11 切全屏、Esc 退出。用 preview 阶段：不管焦点在哪个子组件上都响应。
@@ -142,14 +137,13 @@ private fun installDesktopWiring() {
     CLog.sink = DesktopLogSink
     CLog.isEnabled = true
     top.cyixlq.cymusic.data.repository.PreferenceStringStore.install(DesktopPreferencesStore())
-    UiStringsProvider.install(ComposeResourcesStringTable, ComposeResourcesIconTable)
 }
 
 /**
- * 桌面壳层：主题、资源表、依赖与能力开关注入好之后，交给共享 `AppNav`。
+ * 桌面壳层：主题、依赖与能力开关注入好之后，交给共享 `AppNav`。
  *
  * 与 Android 的 `AndroidApp` 一一对应——同一个 `AppNav`，两端各自提供自己那份注入。
- * 桌面端目前没有 Toast、下载、本地音乐等能力，对应的 `CompositionLocal` 保持默认
+ * 桌面端目前没有下载、本地音乐等能力，对应的 `CompositionLocal` 保持默认
  * 空实现即可，界面不会崩（那些入口在桌面上本来就不出现）。
  */
 @Composable
@@ -161,34 +155,21 @@ private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies)
     // 而且阶段 7 接 AppNav 时漏掉了这一步，导致界面颜色全变。
     DesktopTheme {
         CompositionLocalProvider(
-            LocalStringTable provides ComposeResourcesStringTable,
-            LocalIconTable provides ComposeResourcesIconTable,
             LocalAppDependencies provides dependencies,
             LocalPlaybackUi provides playbackUi,
             LocalCapabilities provides AppCapabilities(
                 downloadsEnabled = true,
                 versionName = "2.0.0",
-                // 桌面端由本壳层渲染唯一的全局播放条，页面内不再各自渲染迷你卡片。
-                hostProvidesPlayerBar = true,
             ),
         ) {
             Surface(modifier = Modifier.fillMaxSize()) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        AppNav(hooks = NoOpAppNavPlatformHooks)
-                    }
-                    // 全局唯一的播放条：带完整控件（上一首/播放/下一首/歌单/顺序/进度），
-                    // 常驻窗口底部，不会随页面切换增减。
-                    DesktopPlayerBar(
-                        host = host,
-                        onOpenPlayer = {
-                            // LocalNavController 里存的就是 AppNav 建的那条回退栈，
-                            // 在 :shared 里直接可用；这里只按下播放页路由。
-                            top.cyixlq.cymusic.navgation.LocalNavController.get()
-                                ?.add(top.cyixlq.cymusic.navgation.Route.Player)
-                        },
-                    )
-                }
+                // 播放条不再是桌面壳层的一部分：它已上移为 `AppNav` 里的全局卡片，
+                // 因此这里只剩 `AppNav` 本身（卡片、导航区、三栏、提示都在里面）。
+                //
+                // **播放失败提示也搬进去了**：`PlaybackErrorToasts` 由 `AppNav` 自己
+                // 在 Sonner provider 之内观察。曾经它挂在这里（provider 之外），
+                // 读到的会是 `NoopToaster`，播放失败反馈会完全静默。
+                AppNav(hooks = NoOpAppNavPlatformHooks)
             }
         }
     }

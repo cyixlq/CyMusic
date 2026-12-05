@@ -55,10 +55,17 @@
 |---|---|---|
 | 日志 | `CLog.Sink` 注入 | `shared/utils/CLog.kt` |
 | 偏好存储 | `PreferenceStringStore.install()` | `shared/data/repository/` |
-| UI 文案/图标 | `UiStringsProvider` + `CompositionLocal` | `shared/ui/res/UiStrings.kt` |
+| ~~UI 文案/图标~~ | ~~`UiStringsProvider` + `CompositionLocal`~~ —— **已移除（阶段 9 批次 1）**，改为 Compose Resources 直读：`stringResource(Res.string.x)` / `painterResource(Res.drawable.x)`；按枚举选资源用返回资源对象的穷尽 `when` | ~~`shared/ui/res/UiStrings.kt`~~ → `shared/src/commonMain/composeResources/` + `shared/ui/res/ResourceLabels.kt` |
 | 主题动态取色 | `expect/actual platformColorScheme` | `shared/ui/theme/` |
 | 播放内核 | `PlayerEngine` 接口 | `shared/playback/PlayerEngine.kt` |
 | 插件运行时 | `SourcePlatform` 接口 | `shared/source/SourcePlatform.kt` |
+
+> **为什么 UI 文案/图标这一行不再是「切口」**：`UiStringsProvider` 那一层是 CMP 早期
+> Compose Resources 在 AGP 9 KMP 下不进 AAR assets 时的绕道。阶段 9 批次 1 的探针证明
+> 打开 `androidResources.enable` 后 `:shared` 的 `.cvr` 能正常打进 APK 并被 Robolectric 读到，
+> 于是 `StringTable` / `IconTable` / `UiStringsProvider` / `LocalStringTable` / `LocalIconTable`
+> 整层删除，两端改为同一个 `Res`。详见
+> `docs/superpowers/specs/2026-12-04-phase9-refinement-design.md` §5.1。
 
 ### 2.4 已知缺口
 

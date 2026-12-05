@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,13 +43,34 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import top.cyixlq.cymusic.data.repository.LocalPlaylist
+import top.cyixlq.cymusic.ui.LocalToaster
 import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 import top.cyixlq.cymusic.ui.widget.PlatformTag
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.widget.LocalStateMessage
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.about_version
+import top.cyixlq.cymusic.resources.app_name
+import top.cyixlq.cymusic.resources.baseline_more_vert_24
+import top.cyixlq.cymusic.resources.cancel
+import top.cyixlq.cymusic.resources.confirm
+import top.cyixlq.cymusic.resources.home_load_failed
+import top.cyixlq.cymusic.resources.ic_app_logo
+import top.cyixlq.cymusic.resources.ic_settings_24
+import top.cyixlq.cymusic.resources.ic_thumb_placeholder
+import top.cyixlq.cymusic.resources.import_playlist
+import top.cyixlq.cymusic.resources.local_music
+import top.cyixlq.cymusic.resources.my_playlists_actions
+import top.cyixlq.cymusic.resources.my_playlists_title
+import top.cyixlq.cymusic.resources.new_playlist
+import top.cyixlq.cymusic.resources.no_playlist
+import top.cyixlq.cymusic.resources.outline_queue_music_24
+import top.cyixlq.cymusic.resources.playlist_name_hint
+import top.cyixlq.cymusic.resources.playlist_song_count
+import top.cyixlq.cymusic.resources.settings
 
 @Composable
 fun MinePage(
@@ -58,16 +80,31 @@ fun MinePage(
     modifier: Modifier = Modifier,
     /** 底部栏（迷你播放器 + 导航栏）实测高度；列表要预留这么多，否则最后一项被盖住。 */
     bottomContentPadding: androidx.compose.ui.unit.Dp = PLAYER_CARD_RESERVED_HEIGHT,
-    viewModel: MineViewModel = appViewModel { deps, ui ->
-        MineViewModel(library = deps.library, importer = deps.playlistImporter, toaster = ui.toaster)
+    viewModel: MineViewModel = appViewModel { deps ->
+        MineViewModel(library = deps.library, importer = deps.playlistImporter)
     },
 ) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val importing by viewModel.importing.collectAsStateWithLifecycle()
+    val messages by viewModel.messages.collectAsStateWithLifecycle()
+    val toaster = LocalToaster.current
     var showCreateDialog by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+
+    // 提示由页面交给壳层的 Sonner，展示完把消息移出列表。
+    // `showRes` 自己负责解析（`getString` 是挂起函数，在提示宿主的进程级作用域里跑），
+    // 因此这里不需要 `LaunchedEffect` 去等解析结果——交给它就算展示完成。
+    //
+    // 按列表逐条消费：`messages` 是快照，两个 `LaunchedEffect` 并发时不会重复消费同一条
+    // （`consumeMessage` 过滤的是 id，重复调用无副作用）。
+    LaunchedEffect(messages) {
+        messages.forEach { message ->
+            toaster.showRes(message.res, *message.args.toTypedArray())
+            viewModel.consumeMessage(message.id)
+        }
+    }
 
     // 页面内不再重复「我的」标题：工具栏已有（需求 3）。
     // 结构：应用信息卡 → 操作行（新建歌单在左、设置在右）→ 我的歌单列表。
@@ -91,22 +128,22 @@ fun MinePage(
             ) {
                 FilledTonalButton(onClick = onOpenLocalMusic) {
                     Icon(
-                        painter = uiIcon("outline_queue_music_24"),
+                        painter = painterResource(Res.drawable.outline_queue_music_24),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(text = uiString("local_music"))
+                    Text(text = stringResource(Res.string.local_music))
                 }
                 Spacer(Modifier.weight(1f))
                 FilledTonalButton(onClick = onOpenSettings) {
                     Icon(
-                        painter = uiIcon("ic_settings_24"),
+                        painter = painterResource(Res.drawable.ic_settings_24),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(text = uiString("settings"))
+                    Text(text = stringResource(Res.string.settings))
                 }
             }
         }
@@ -119,7 +156,7 @@ fun MinePage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = uiString("my_playlists_title"),
+                    text = stringResource(Res.string.my_playlists_title),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
@@ -127,8 +164,8 @@ fun MinePage(
                 Box {
                     IconButton(onClick = { showActions = true }) {
                         Icon(
-                            painter = uiIcon("baseline_more_vert_24"),
-                            contentDescription = uiString("my_playlists_actions"),
+                            painter = painterResource(Res.drawable.baseline_more_vert_24),
+                            contentDescription = stringResource(Res.string.my_playlists_actions),
                         )
                     }
                     DropdownMenu(
@@ -136,14 +173,14 @@ fun MinePage(
                         onDismissRequest = { showActions = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text(text = uiString("new_playlist")) },
+                            text = { Text(text = stringResource(Res.string.new_playlist)) },
                             onClick = {
                                 showActions = false
                                 showCreateDialog = true
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text(text = uiString("import_playlist")) },
+                            text = { Text(text = stringResource(Res.string.import_playlist)) },
                             onClick = {
                                 showActions = false
                                 showImportDialog = true
@@ -157,13 +194,13 @@ fun MinePage(
         when {
             error != null -> item {
                 LocalStateMessage(
-                    text = uiString("home_load_failed"),
+                    text = stringResource(Res.string.home_load_failed),
                     modifier = Modifier.fillMaxWidth().height(180.dp),
                 )
             }
             playlists.isNullOrEmpty() -> item {
                 LocalStateMessage(
-                    text = uiString("no_playlist"),
+                    text = stringResource(Res.string.no_playlist),
                     modifier = Modifier.fillMaxWidth().height(180.dp),
                 )
             }
@@ -189,7 +226,7 @@ fun MinePage(
 
     if (showCreateDialog) {
         PlaylistNameDialog(
-            title = uiString("new_playlist"),
+            title = stringResource(Res.string.new_playlist),
             initialName = "",
             onDismiss = { showCreateDialog = false },
             onConfirm = { name ->
@@ -213,17 +250,17 @@ private fun AppInfoCard() {
         androidx.compose.foundation.Image(
             // 图标用 drawable 下的位图：mipmap/ic_launcher_round 是 adaptive-icon XML，
             // painterResource 只支持 VectorDrawable 与位图，直接引用会抛 IllegalArgumentException。
-            painter = uiIcon("ic_app_logo"),
+            painter = painterResource(Res.drawable.ic_app_logo),
             contentDescription = null,
             modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = uiString("app_name"),
+                text = stringResource(Res.string.app_name),
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(
-                text = uiString("about_version", LocalCapabilities.current.versionName),
+                text = stringResource(Res.string.about_version, LocalCapabilities.current.versionName),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -250,8 +287,8 @@ private fun MinePlaylistRow(playlist: LocalPlaylist, onClick: () -> Unit) {
         ) {
             AsyncImage(
                 model = playlist.cover,
-                placeholder = uiIcon("ic_thumb_placeholder"),
-                error = uiIcon("ic_thumb_placeholder"),
+                placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
+                error = painterResource(Res.drawable.ic_thumb_placeholder),
                 contentDescription = null,
                 modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)),
             )
@@ -271,7 +308,7 @@ private fun MinePlaylistRow(playlist: LocalPlaylist, onClick: () -> Unit) {
                         PlatformTag(platform = platform)
                     }
                     Text(
-                        text = uiString("playlist_song_count", playlist.songCount),
+                        text = stringResource(Res.string.playlist_song_count, playlist.songCount),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -298,17 +335,17 @@ internal fun PlaylistNameDialog(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                label = { Text(text = uiString("playlist_name_hint")) },
+                label = { Text(text = stringResource(Res.string.playlist_name_hint)) },
             )
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(name.trim()) }, enabled = canConfirm) {
-                Text(text = uiString("confirm"))
+                Text(text = stringResource(Res.string.confirm))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = uiString("cancel"))
+                Text(text = stringResource(Res.string.cancel))
             }
         },
     )

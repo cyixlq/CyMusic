@@ -19,7 +19,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.about_audio
+import top.cyixlq.cymusic.resources.about_audio_title
+import top.cyixlq.cymusic.resources.about_copyright
+import top.cyixlq.cymusic.resources.about_copyright_title
+import top.cyixlq.cymusic.resources.about_data_source
+import top.cyixlq.cymusic.resources.about_data_source_title
+import top.cyixlq.cymusic.resources.about_title
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
 
@@ -36,22 +44,47 @@ fun AboutScreen(
 ) {
     PlayerScaffold(
         modifier = modifier,
-        // 关于页同样不展示迷你播放器。
-        showPlayer = false,
         toolbar = {
             AppToolBar(
-                title = uiString("about_title"),
+                title = stringResource(Res.string.about_title),
                 onBack = onBack,
+                // 双窗格下左侧列表常驻，返回箭头多余。
+                // 页面被单独渲染（截图基线、导航不可达的宿主）时读不到场景作用域，
+                // **始终显示返回**：关于页只会从设置页再点进来，是第三栏的**子页**，
+                // 不是第三栏的底页。用 `!isDetailPane()` 会在宽屏下把返回藏掉——
+                // 而桌面没有系统返回键（Esc 只退全屏），用户就回不到设置页了。
+                showBackButton = true,
             )
         },
-    ) { _ ->
+    ) { contentPadding ->
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                // 全局卡片现在对所有非播放页都可见，列表底部要让它。
+                bottom = 16.dp + contentPadding.calculateBottomPadding(),
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { AboutSection(uiString("about_data_source_title"), uiString("about_data_source")) }
-            item { AboutSection(uiString("about_audio_title"), uiString("about_audio")) }
-            item { AboutSection(uiString("about_copyright_title"), uiString("about_copyright")) }
+            item {
+                AboutSection(
+                    stringResource(Res.string.about_data_source_title),
+                    stringResource(Res.string.about_data_source),
+                )
+            }
+            item {
+                AboutSection(
+                    stringResource(Res.string.about_audio_title),
+                    stringResource(Res.string.about_audio),
+                )
+            }
+            item {
+                AboutSection(
+                    stringResource(Res.string.about_copyright_title),
+                    stringResource(Res.string.about_copyright),
+                )
+            }
         }
     }
 }

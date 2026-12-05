@@ -27,8 +27,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import coil3.compose.AsyncImage
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.ic_thumb_placeholder
+import top.cyixlq.cymusic.resources.playlist_song_count
 
 /**
  * 歌单 / 榜单详情的折叠封面头部（Material 3 折叠标题栏的封面形式）。
@@ -61,8 +64,8 @@ fun CollapsingCoverHeader(
         Box(modifier = Modifier.fillMaxWidth().height(headerHeight)) {
             AsyncImage(
                 model = cover,
-                placeholder = uiIcon("ic_thumb_placeholder"),
-                error = uiIcon("ic_thumb_placeholder"),
+                placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
+                error = painterResource(Res.drawable.ic_thumb_placeholder),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -107,7 +110,7 @@ fun CollapsingCoverHeader(
                     }
                     songCount?.let {
                         Text(
-                            text = uiString("playlist_song_count", it),
+                            text = stringResource(Res.string.playlist_song_count, it),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.85f),
                         )

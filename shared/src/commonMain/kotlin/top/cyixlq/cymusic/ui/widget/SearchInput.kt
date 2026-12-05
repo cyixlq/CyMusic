@@ -28,8 +28,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.clear
+import top.cyixlq.cymusic.resources.search
 
 /** 搜索框的固定高度。Material3 的输入框下限是 56dp，顶栏里显得太厚，这里自己画。 */
 val SEARCH_INPUT_HEIGHT: Dp = 40.dp
@@ -61,7 +64,7 @@ fun SearchInput(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = uiIcon("search"),
+            painter = painterResource(Res.drawable.search),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
@@ -111,8 +114,8 @@ fun SearchInput(
         if (query.isNotEmpty() && onClear != null) {
             IconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
                 Icon(
-                    painter = uiIcon("clear"),
-                    contentDescription = uiString("clear"),
+                    painter = painterResource(Res.drawable.clear),
+                    contentDescription = stringResource(Res.string.clear),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )

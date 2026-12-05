@@ -55,12 +55,23 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
-import top.cyixlq.cymusic.model.bean.PlaylistSort
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
 import top.cyixlq.cymusic.ui.appViewModel
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_arrow_drop_down_24
+import top.cyixlq.cymusic.resources.baseline_arrow_drop_up_24
+import top.cyixlq.cymusic.resources.home_load_failed
+import top.cyixlq.cymusic.resources.home_no_songs
+import top.cyixlq.cymusic.resources.ic_thumb_placeholder
+import top.cyixlq.cymusic.resources.playlist_tag_collapse
+import top.cyixlq.cymusic.resources.playlist_tag_empty
+import top.cyixlq.cymusic.resources.playlist_tag_expand
+import top.cyixlq.cymusic.resources.playlist_tag_load_failed
+import top.cyixlq.cymusic.resources.playlist_tags_tab
+import top.cyixlq.cymusic.ui.res.playlistSortLabelOf
 import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 
@@ -143,8 +154,8 @@ fun PlaylistsPage(
                 // （空列表时网格会显示加载中，所以这两种要给明确文案）。
                 val tagsProblem = when {
                     tab !is PlaylistTab.Tags -> null
-                    state.tagsError != null -> uiString("playlist_tag_load_failed")
-                    state.tagsLoaded && state.tags.isEmpty() -> uiString("playlist_tag_empty")
+                    state.tagsError != null -> stringResource(Res.string.playlist_tag_load_failed)
+                    state.tagsLoaded && state.tags.isEmpty() -> stringResource(Res.string.playlist_tag_empty)
                     else -> null
                 }
                 SortGrid(
@@ -234,9 +245,9 @@ private fun PlaylistTabRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = when (tab) {
-                                is PlaylistTab.Sort -> uiString(sortLabel(tab.sort))
+                                is PlaylistTab.Sort -> stringResource(playlistSortLabelOf(tab.sort))
                                 PlaylistTab.Tags -> selectedTag?.name
-                                    ?: uiString("playlist_tags_tab")
+                                    ?: stringResource(Res.string.playlist_tags_tab)
                             },
                             style = MaterialTheme.typography.titleSmall,
                             color = color,
@@ -245,13 +256,13 @@ private fun PlaylistTabRow(
                         )
                         if (tab is PlaylistTab.Tags) {
                             Icon(
-                                painter = uiIcon(
-                                    if (tagsExpanded) "baseline_arrow_drop_up_24"
-                                    else "baseline_arrow_drop_down_24",
+                                painter = painterResource(
+                                    if (tagsExpanded) Res.drawable.baseline_arrow_drop_up_24
+                                    else Res.drawable.baseline_arrow_drop_down_24,
                                 ),
-                                contentDescription = uiString(
-                                    if (tagsExpanded) "playlist_tag_collapse"
-                                    else "playlist_tag_expand",
+                                contentDescription = stringResource(
+                                    if (tagsExpanded) Res.string.playlist_tag_collapse
+                                    else Res.string.playlist_tag_expand,
                                 ),
                                 tint = color,
                                 modifier = Modifier.size(18.dp),
@@ -311,14 +322,14 @@ private fun PlaylistTagSheet(
                 ) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
 
                 failed -> Text(
-                    text = uiString("playlist_tag_load_failed"),
+                    text = stringResource(Res.string.playlist_tag_load_failed),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 16.dp),
                 )
 
                 loaded && tags.isEmpty() -> Text(
-                    text = uiString("playlist_tag_empty"),
+                    text = stringResource(Res.string.playlist_tag_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 16.dp),
@@ -402,7 +413,7 @@ private fun SortGrid(
         // 没有可点区域就变成一句空话。
         sortState.error != null && sortState.items.isEmpty() ->
             LocalStateMessage(
-                text = uiString("home_load_failed"),
+                text = stringResource(Res.string.home_load_failed),
                 modifier = Modifier.fillMaxSize().clickable(onClick = onRetry),
             )
         sortState.items.isEmpty() && emptyHint != null ->
@@ -411,7 +422,7 @@ private fun SortGrid(
                 modifier = Modifier.fillMaxSize().clickable(onClick = onRetry),
             )
         sortState.items.isEmpty() && sortState.loaded ->
-            LocalStateMessage(text = uiString("home_no_songs"))
+            LocalStateMessage(text = stringResource(Res.string.home_no_songs))
         sortState.items.isEmpty() -> CenterProgress()
         else -> {
             // 自适应列数：手机竖屏 3 列（既有设计基线），平板与桌面窗口变宽后自动增列。
@@ -466,13 +477,6 @@ private fun SortGrid(
     }
 }
 
-/** 排序页签的显示名（D1：各平台可用排序不同）。 */
-internal fun sortLabel(sort: PlaylistSort): String = when (sort) {
-    PlaylistSort.NEW -> "sort_latest"
-    PlaylistSort.HOT -> "sort_hot"
-    PlaylistSort.RECOMMEND -> "sort_recommend"
-}
-
 /**
  * 歌单卡片（按 UI 规格：三列、方图、两行标题即可）。
  *
@@ -488,8 +492,8 @@ private fun PlaylistCard(playlist: PlaylistSummary, onClick: () -> Unit) {
     ) {
         AsyncImage(
             model = playlist.cover,
-            placeholder = uiIcon("ic_thumb_placeholder"),
-            error = uiIcon("ic_thumb_placeholder"),
+            placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
+            error = painterResource(Res.drawable.ic_thumb_placeholder),
             contentDescription = null,
             modifier = Modifier
                 .fillMaxWidth()

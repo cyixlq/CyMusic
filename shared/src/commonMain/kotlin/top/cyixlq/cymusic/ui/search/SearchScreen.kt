@@ -20,7 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,11 +35,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
+import top.cyixlq.cymusic.navgation.isDetailPane
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.back
+import top.cyixlq.cymusic.resources.no_search_suggestions_yet
+import top.cyixlq.cymusic.resources.outline_arrow_back_24
+import top.cyixlq.cymusic.resources.pls_enter_song_name_to_search
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
 import top.cyixlq.cymusic.ui.widget.MiniPlayerScaffold
 import top.cyixlq.cymusic.ui.widget.SearchInput
 
@@ -72,7 +77,6 @@ fun SearchScreen() {
     val hasSearched by searchViewModel.hasSearched.collectAsStateWithLifecycle()
     val suggestions by searchViewModel.suggestions.collectAsStateWithLifecycle()
     val hotWords by searchViewModel.hotWords.collectAsStateWithLifecycle()
-    val nav = LocalNavController.get()
 
     // 进入搜索页就拉一次热搜（与平台无关，只请求一次）。
     LaunchedEffect(Unit) { searchViewModel.ensureHotWords() }
@@ -94,7 +98,6 @@ fun SearchScreen() {
 
     MiniPlayerScaffold(
         modifier = Modifier.fillMaxSize(),
-        playerNavigationBarInsets = true,
         topBar = {
             // 不用 TopAppBar + SearchBarDefaults.InputField：输入框下限 56dp，
             // 顶栏会被撑到 70dp 以上，顶栏里显得很厚。这里自绘 40dp 的搜索框。
@@ -105,16 +108,20 @@ fun SearchScreen() {
                     .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { LocalNavController.get()?.removeLastOrNull() }) {
-                    Icon(
-                        painter = uiIcon("outline_arrow_back_24"),
-                        contentDescription = uiString("back"),
-                    )
+                // 双窗格下左侧列表常驻，返回箭头多余——用户点另一项就换了内容。
+                // 窄屏单栏时仍要它：那一栏就是整屏。
+                if (!isDetailPane()) {
+                    IconButton(onClick = { LocalNavController.get()?.removeLastOrNull() }) {
+                        Icon(
+                            painter = painterResource(Res.drawable.outline_arrow_back_24),
+                            contentDescription = stringResource(Res.string.back),
+                        )
+                    }
                 }
                 SearchInput(
                     query = searchQuery,
                     onQueryChange = { searchViewModel.onQueryChanged(it) },
-                    placeholder = uiString("pls_enter_song_name_to_search"),
+                    placeholder = stringResource(Res.string.pls_enter_song_name_to_search),
                     onSearch = {
                         keyboardController?.hide()
                         searchViewModel.searchSong(searchQuery)
@@ -162,7 +169,7 @@ fun SearchScreen() {
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = uiString("no_search_suggestions_yet"),
+                            text = stringResource(Res.string.no_search_suggestions_yet),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -220,7 +227,8 @@ fun SearchScreen() {
                         hasError = error != null,
                         onRefresh = { searchViewModel.searchSong() },
                         contentPadding = PaddingValues(bottom = bottomPadding),
-                        onOpenBatch = { openBatchSongs(searchResult) },
+                        // 搜索结果在第三栏：多选页入栈，返回保留搜索页与查询词。
+                        onOpenBatch = { openBatchSongs(searchResult, asChild = true) },
                         hasMore = songsNextPage != null,
                         loadingMore = loadingMoreSongs,
                         onLoadMore = { searchViewModel.loadMoreSongs() },
@@ -232,7 +240,12 @@ fun SearchScreen() {
                         playlists = playlistResult,
                         hasError = playlistError != null,
                         onOpenPlaylist = { summary ->
-                            nav?.add(Route.PlaylistDetail(summary.platform.id, summary.id))
+                            // 搜索页在**第三栏**里：这里点出的歌单必须入栈，不能替换。
+                            // 若用 openAsDetail，搜索页会连同查询词与整页结果一起被弹掉，
+                            // 用户返回时落回首页、得重新搜一遍（spec §4.5）。
+                            LocalNavController.openAsChild(
+                                Route.PlaylistDetail(summary.platform.id, summary.id),
+                            )
                         },
                         contentPadding = PaddingValues(bottom = bottomPadding),
                         hasMore = playlistNextPage != null,

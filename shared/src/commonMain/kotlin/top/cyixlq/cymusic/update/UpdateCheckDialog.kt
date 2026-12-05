@@ -5,7 +5,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.cancel
+import top.cyixlq.cymusic.resources.update_check_failed_message
+import top.cyixlq.cymusic.resources.update_check_failed_title
+import top.cyixlq.cymusic.resources.update_found_title
+import top.cyixlq.cymusic.resources.update_join_group
+import top.cyixlq.cymusic.resources.update_no
+import top.cyixlq.cymusic.resources.update_yes
 
 /**
  * 检查更新弹框。
@@ -31,20 +39,20 @@ fun UpdateCheckDialog(
                 onDismissRequest = { if (!result.must) onDismiss() },
                 title = {
                     Text(
-                        uiString("update_found_title", result.version),
+                        stringResource(Res.string.update_found_title, result.version),
                     )
                 },
                 text = { Text(result.desc) },
                 confirmButton = {
                     TextButton(onClick = { onUpdate(result.url) }) {
-                        Text(uiString("update_join_group"))
+                        Text(stringResource(Res.string.update_join_group))
                     }
                 },
                 // must=true 时不显示取消按钮。
                 dismissButton = {
                     if (!result.must) {
                         TextButton(onClick = onDismiss) {
-                            Text(uiString("cancel"))
+                            Text(stringResource(Res.string.cancel))
                         }
                     }
                 },
@@ -54,16 +62,16 @@ fun UpdateCheckDialog(
         UpdateCheckResult.CheckFailed -> {
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text(uiString("update_check_failed_title")) },
-                text = { Text(uiString("update_check_failed_message")) },
+                title = { Text(stringResource(Res.string.update_check_failed_title)) },
+                text = { Text(stringResource(Res.string.update_check_failed_message)) },
                 confirmButton = {
                     TextButton(onClick = { onUpdate(FALLBACK_GROUP_URL) }) {
-                        Text(uiString("update_yes"))
+                        Text(stringResource(Res.string.update_yes))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = onDismiss) {
-                        Text(uiString("update_no"))
+                        Text(stringResource(Res.string.update_no))
                     }
                 },
             )

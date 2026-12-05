@@ -13,8 +13,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.ic_play_circle_fill
+import top.cyixlq.cymusic.resources.play_all_songs
 
 /** 「播放全部」入口：点击范围只包住图标与文字，各列表页统一使用。 */
 @Composable
@@ -26,14 +29,14 @@ fun PlayAllAction(onClick: () -> Unit, enabled: Boolean = true) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = uiIcon("ic_play_circle_fill"),
+            painter = painterResource(Res.drawable.ic_play_circle_fill),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(28.dp),
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
-            text = uiString("play_all_songs"),
+            text = stringResource(Res.string.play_all_songs),
             style = MaterialTheme.typography.titleMedium,
         )
     }

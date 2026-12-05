@@ -12,27 +12,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ui.res.uiIcon
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 
 /**
  * 空态 / 错误态提示：可选图标 + 一行说明，居中显示。
  *
- * 图标用共享的 key 而不是 Android 的 `R.drawable` 整数，才能进 commonMain。
+ * 图标直接收 Compose Resources 的 [DrawableResource]，两端共用同一份资源描述。
  */
 @Composable
 fun LocalStateMessage(
     text: String,
     modifier: Modifier = Modifier.fillMaxSize(),
-    iconName: String? = null,
+    icon: DrawableResource? = null,
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (iconName != null) {
+            if (icon != null) {
                 Icon(
-                    painter = uiIcon(iconName),
+                    painter = painterResource(icon),
                     contentDescription = null,
                     modifier = Modifier.size(64.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -3,9 +3,6 @@ package top.cyixlq.cymusic.desktop.playback
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -87,16 +84,6 @@ class DesktopPlaybackHost(
         playUri = ::resolvePlayUri,
     )
 
-    private val _startupError = MutableStateFlow<String?>(null)
-
-    /**
-     * 启动期错误（libVLC 加载失败等），给播放栏显示。
-     *
-     * 单独一条流而不是塞进 `coordinator.state.errorMessage`：那条会被每一次播放回调覆盖，
-     * 而「VLC 根本没起来」这件事在整个会话里都成立，不能被后续事件冲掉。
-     */
-    val startupError: StateFlow<String?> = _startupError.asStateFlow()
-
     /**
      * 串行化「解析 + 入队」。
      *
@@ -115,7 +102,12 @@ class DesktopPlaybackHost(
             runCatching { (engine as? VlcPlayerEngine)?.ensureInitialized() }
                 .onFailure {
                     CLog.e(TAG, "libVLC init failed", it)
-                    _startupError.value = it.message ?: "libVLC 加载失败，桌面播放不可用"
+                    // 走**同一条**失败通道（`reportError` 会推进 `errorSeq`）而不是自己
+                    // 再维护一条 `startupError` 流：
+                    // - 提示层只需要观察一个判据，「启动错一次 + 单曲失败若干」都走它；
+                    // - 少一条流就少一份「谁先谁后、要不要去重」的规则。
+                    // 文案自带「桌面播放不可用」，整场会话都成立的含义写在这里。
+                    coordinator.reportError(it.message ?: "libVLC 加载失败，桌面播放不可用")
                 }
         }
         // 音源引擎同步启动：它要跑完 preload + 插件初始化，越早开始，第一下点歌越快。
@@ -237,8 +229,14 @@ class DesktopPlaybackHost(
      * 歌曲 → 真实播放地址。由 [PlaybackCoordinator] 在构造队列条目时同步调用。
      *
      * 本地文件走不到这里（编排层在 `buildItem` 里优先用 `localUri`）。
-     * 失败返回空串：引擎拿到空地址会停下并记日志，具体原因由这里写进
-     * `state.errorMessage`——只让引擎说「播放失败」的话，用户看不出是地址解析还是解码出了问题。
+     *
+     * **失败返回空串，并且由这里 `reportError` 计数**——两件事必须一起发生：
+     * 用户可见的失败只有这一次，文案也只有这里能给（曲名 + 解析原因）。
+     * 换成「只写文案不计数、让引擎报错去计」是不行的：实测随包分发的 VLC 3.0.24
+     * 对空地址**不会**发 `error`（它把空路径当成当前工作目录，播一个空目录，
+     * 走完 finished 就停），那条链上没有任何人会计数，提示会彻底消失。
+     * 所以 `VlcPlayerEngine` 反过来加了守卫：空地址不交给 libVLC，见
+     * `VlcPlayerEngine.playCurrent`。
      */
     private fun resolvePlayUri(song: Song, quality: Quality): String {
         val result = runCatching {

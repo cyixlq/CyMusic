@@ -1,4 +1,11 @@
 <resources>
+    <!--
+        注意：`app_name` 在 `:app/src/main/res/values/strings.xml` 里还有一份同名条目，
+        供 `AndroidManifest` 的 `android:label` 使用（Compose Resources 读不到 `R.string`）。
+        这一份是界面内的显示名（`MinePage`），改的时候两边要一起改。
+        其余 Android 系统通道文案（通知权限提示、`play_error*`）只存在于 `:app`，
+        不要在这里重新加回来 —— 加了也没有 `Res.string` 读者，只会变成改了不生效的漂移源。
+    -->
     <string name="app_name">Cy音乐助手</string>
     <string name="song_cover">歌曲封面</string>
     <string name="search">搜索</string>
@@ -20,19 +27,6 @@
     <string name="unknow_song_artists">未知艺术家</string>
     <string name="search_error">搜索异常啦~~~</string>
     <string name="no_result">没有搜索结果~~~</string>
-    <string name="play_error">播放失败</string>
-    <!-- 降级到最低音质仍失败：带歌曲名，说明所有音质都没有有效地址。 -->
-    <string name="play_error_quality">《%1$s》所有音质播放失败</string>
-    <string name="play_error_quality_skip">《%1$s》所有音质播放失败，即将播放下一首</string>
-    <!-- 本地文件已被删除（用户手动清理或删除下载任务时勾选了连带删除） -->
-    <string name="play_error_file_removed">《%1$s》文件已被删除</string>
-    <string name="play_error_file_removed_skip">《%1$s》文件已被删除，即将播放下一首</string>
-    <string name="tip">提示</string>
-    <string name="need_notification_permission">需要通知权限用来在通知栏展示音乐控制条</string>
-    <string name="reject_notification_permission_forever">您已永久拒绝了通知权限，需要通知权限用来在通知栏展示音乐控制条</string>
-    <string name="request_permission">申请权限</string>
-    <string name="go_setting_notification">跳转设置通知权限</string>
-    <string name="go_setting_notification_error">跳转到通知权限设置界面失败，请手动前往</string>
     <string name="download">下载</string>
     <string name="no_lyric">暂无歌词</string>
     <string name="previous">上一曲</string>
@@ -69,6 +63,7 @@
     <string name="tab_boards">榜单</string>
     <string name="tab_mine">我的</string>
     <string name="pls_select_playlist">从左侧选择一个歌单</string>
+    <string name="detail_placeholder_title">从左侧选择一个歌单或榜单</string>
     <string name="new_playlist">新建歌单</string>
     <string name="my_playlists_actions">歌单操作</string>
     <string name="import_playlist">导入歌单</string>
@@ -137,7 +132,7 @@
     <string name="desktop_lyric_color">颜色</string>
     <string name="desktop_lyric_appearance">桌面歌词外观</string>
     <string name="value_sp">%1$d sp</string>
-    <string name="value_percent">%1$d%%</string>
+    <string name="value_percent">%1$d%</string>
     <string name="color_white">白色</string>
     <string name="color_black">黑色</string>
     <string name="color_yellow">黄色</string>
@@ -188,7 +183,7 @@
     <string name="song_search_empty">没有匹配「%1$s」的歌曲</string>
     <string name="download_empty">还没有下载任务</string>
     <string name="download_status_queued">排队中</string>
-    <string name="download_status_running">下载中 %1$d%%</string>
+    <string name="download_status_running">下载中 %1$d%</string>
     <string name="download_status_done">已完成</string>
     <string name="download_status_failed">下载失败</string>
     <string name="download_status_timeout">下载超时，请重试</string>

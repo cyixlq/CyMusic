@@ -33,10 +33,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
-import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.ic_thumb_placeholder
+import top.cyixlq.cymusic.resources.no_result
+import top.cyixlq.cymusic.resources.playlist_song_count_short
+import top.cyixlq.cymusic.resources.search_error
+import top.cyixlq.cymusic.resources.search_tab_playlist
+import top.cyixlq.cymusic.resources.search_tab_song
 import top.cyixlq.cymusic.ui.playlists.formatPlayCount
-import top.cyixlq.cymusic.ui.res.uiString
 
 /** 搜索页签：单曲 / 歌单。 */
 @Composable
@@ -48,10 +55,10 @@ fun SearchTabRow(selected: SearchTab, onSelect: (SearchTab) -> Unit) {
                 onClick = { onSelect(tab) },
                 text = {
                     Text(
-                        text = uiString(
+                        text = stringResource(
                             when (tab) {
-                                SearchTab.SONG -> "search_tab_song"
-                                SearchTab.PLAYLIST -> "search_tab_playlist"
+                                SearchTab.SONG -> Res.string.search_tab_song
+                                SearchTab.PLAYLIST -> Res.string.search_tab_playlist
                             },
                         ),
                     )
@@ -101,7 +108,7 @@ fun SearchPlaylistResults(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = uiString(if (hasError) "search_error" else "no_result"),
+                text = stringResource(if (hasError) Res.string.search_error else Res.string.no_result),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -145,8 +152,8 @@ private fun SearchPlaylistRow(playlist: PlaylistSummary, onClick: () -> Unit) {
     ) {
         AsyncImage(
             model = playlist.cover,
-            placeholder = uiIcon("ic_thumb_placeholder"),
-            error = uiIcon("ic_thumb_placeholder"),
+            placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
+            error = painterResource(Res.drawable.ic_thumb_placeholder),
             contentDescription = null,
             modifier = Modifier
                 .size(60.dp)
@@ -168,7 +175,7 @@ private fun SearchPlaylistRow(playlist: PlaylistSummary, onClick: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = uiString("playlist_song_count_short", playlist.songCount),
+                    text = stringResource(Res.string.playlist_song_count_short, playlist.songCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

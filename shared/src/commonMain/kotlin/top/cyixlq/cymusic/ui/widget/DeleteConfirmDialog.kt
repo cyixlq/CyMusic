@@ -18,8 +18,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.cancel
+import top.cyixlq.cymusic.resources.delete
+import top.cyixlq.cymusic.resources.delete_confirm_message
+import top.cyixlq.cymusic.resources.delete_confirm_with_file
 
 /**
  * 删除确认框（本地歌曲与下载任务共用）。
@@ -31,8 +35,8 @@ import top.cyixlq.cymusic.ui.res.uiString
  */
 @Composable
 fun DeleteConfirmDialog(
-    title: String = uiString("delete"),
-    message: String = uiString("delete_confirm_message"),
+    title: String = stringResource(Res.string.delete),
+    message: String = stringResource(Res.string.delete_confirm_message),
     canDeleteFile: Boolean = true,
     onDismiss: () -> Unit,
     onConfirm: (deleteFile: Boolean) -> Unit,
@@ -56,7 +60,7 @@ fun DeleteConfirmDialog(
                     ) {
                         Checkbox(checked = deleteFile, onCheckedChange = { deleteFile = it })
                         Text(
-                            text = uiString("delete_confirm_with_file"),
+                            text = stringResource(Res.string.delete_confirm_with_file),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -65,12 +69,12 @@ fun DeleteConfirmDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(deleteFile) }) {
-                Text(text = uiString("delete"))
+                Text(text = stringResource(Res.string.delete))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = uiString("cancel"))
+                Text(text = stringResource(Res.string.cancel))
             }
         },
     )

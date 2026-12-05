@@ -28,6 +28,11 @@ kotlin {
             version = release(37) { minorApiLevel = 2 }
         }
         minSdk = 26
+        // Compose Resources 要在 Android 目标可用，必须显式开启；
+        // 默认关闭时生成的 Res 只在 commonMainResourceAccessors，Android 目标解析不到。
+        androidResources {
+            enable = true
+        }
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
         }
@@ -85,6 +90,10 @@ kotlin {
             // 跨平台取色：kmpalette 是 androidx.palette 的 KMP 移植，
             // 核心 API 接收 Compose 的 ImageBitmap，两端都能用。
             implementation(libs.kmpalette.core)
+
+            // 轻提示：compose-sonner 是 KMP 库，Android 与桌面共用同一份 Toaster。
+            // 版本锁在 0.3.9（0.4.0+ 由 Kotlin 2.4.x 编译，与项目 2.3.10 有元数据兼容风险）。
+            implementation(libs.sonner)
 
             // Room 的 KMP 版：实体、DAO、数据库定义都在 commonMain，
             // 各端只负责提供 SQLite 驱动（Android 用系统自带的，桌面用 bundled）。

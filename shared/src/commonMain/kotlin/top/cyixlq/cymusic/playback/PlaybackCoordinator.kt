@@ -74,6 +74,16 @@ class PlaybackCoordinator(
      * （拖慢整套用例）要么断言不了「窗口内不写盘」。注入后测试可以把时间拨过去。
      */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
+    /**
+     * 引擎的 `onError` 回调是否代表「最终失败」。
+     *
+     * 决定 [PlaybackState.errorSeq] 在引擎回调里是否自增，也就决定了「要不要提示」：
+     * - **桌面传 true**：VLC 的 `error` 回调没有降级链路，它自己就是终点；
+     * - **Android 传 false**：Media3 的错误先在平台入口里按音质逐级降级，
+     *   中途的失败**可能被救回来**。把它也计入代数，用户会看到「其实播出来了」
+     *   却闪一条失败提示。Android 的最终失败由平台入口调 [reportError] 表达。
+     */
+    private val engineErrorsAreFinal: Boolean = true,
 ) {
 
     /** 已解析到的歌词，按 `平台:ID` 缓存；命中后不再请求。 */
@@ -123,6 +133,14 @@ class PlaybackCoordinator(
     /** 上一次回调里的播放状态；null 表示还没收到过回调。用于识别「播放/暂停」的转折点。 */
     private var lastIsPlaying: Boolean? = null
 
+    /**
+     * 当前这条曲目的引擎失败是否已经计过数。
+     *
+     * libVLC 对同一个坏媒体可能连发多次 `error`（解析一次、解码一次），
+     * 它们是**同一次**失败。切歌与 `reportError` 时归零。
+     */
+    private var engineErrorCountedForCurrentTrack = false
+
     private val _state = MutableStateFlow(PlaybackState())
 
     /** 播放页读的完整状态。 */
@@ -159,6 +177,8 @@ class PlaybackCoordinator(
             refreshCurrentLrc()
             syncQueueState()
             notifyTrackChanged()
+            // 换了一首 = 新的一次播放尝试，引擎的失败去重标记归零。
+            engineErrorCountedForCurrentTrack = false
             // 切歌是关键节点：用户此时关掉应用，重启后该恢复的就是这一首。原实现在
             // `EVENT_MEDIA_ITEM_TRANSITION` 上立即落盘，不等防抖。
             persistSnapshot(commitImmediately = true)
@@ -174,7 +194,28 @@ class PlaybackCoordinator(
         override fun onError(message: String, errorCode: Int) {
             // 只记文案，不改播放状态：出错后降级/跳下一首是平台入口的决策
             // （要读 Media3 的错误码与异常链），编排层不替它做主。
-            _state.update { it.copy(errorMessage = message) }
+            //
+            // errorSeq 是否推进取决于 [engineErrorsAreFinal]：桌面（VLC 无降级）每次都是
+            // 最终失败、必须计数，否则「连续两首坏流」只会提示一次；Android 的失败可能
+            // 被降级重试救回来，由平台入口在真正放弃时调 [reportError] 计数。
+            //
+            // **同一次播放尝试只计一次**：libVLC 对一个坏媒体可能连发多次 `error`
+            // （解析失败、解码失败各报一次）。它们属于同一次失败，用户只该看到一条提示。
+            // 旧的 `PlaybackErrorDedupe` 恰好靠文案把这种情况吸收了；换成计数器后
+            // 必须显式表达，否则一次失败会弹两三条。标记在切歌时归零。
+            //
+            // **空地址的引擎错误是「解析失败」的重复上报**：桌面端的 `playUri` 解析不出
+            // 地址时，平台入口已经用 [reportError] 记过文案、计过一次失败（那条链上只有
+            // 它能给出「歌名 + 原因」的诊断信息）。引擎若对同一个空地址再报一次
+            // 「VLC 播放失败」，那是同一件事的第二条提示，而且文案更差。
+            // 所以这里直接丢弃，保留解析侧那条。
+            if (engine.currentItem()?.uri?.isBlank() == true) {
+                CLog.i(TAG, "engine error ignored: current item has no uri (already reported by resolve)")
+                return
+            }
+            val count = engineErrorsAreFinal && !engineErrorCountedForCurrentTrack
+            if (count) engineErrorCountedForCurrentTrack = true
+            recordError(message, countAsFailure = count)
         }
     }
 
@@ -476,11 +517,33 @@ class PlaybackCoordinator(
     /**
      * 记录一条播放错误信息供 UI 展示。
      *
-     * 只改 [PlaybackState.errorMessage]，不碰播放状态：错误文案本身就带着「已跳下一首 /
-     * 已暂停」的含义，编排层不该替调用方决定后续动作。
+     * 只改 [PlaybackState.errorMessage] 并推进 [PlaybackState.errorSeq]，
+     * 不碰播放状态：错误文案本身就带着「已跳下一首 / 已暂停」的含义，
+     * 编排层不该替调用方决定后续动作。
+     *
+     * **这是一次「用户可见的失败」**：每次调用都会让 `errorSeq` 变，所以提示层
+     * 每次都能观察到——哪怕文案与上一首完全相同（VLC 对所有失败都发同一句）。
      */
     fun reportError(message: String) {
-        _state.update { it.copy(errorMessage = message) }
+        // 平台入口确认了一次失败：它可能是在同一首曲目上又放弃了一次（重试用尽），
+        // 因此把引擎失败标记归零，让该曲目之后的引擎错误仍有资格计数。
+        engineErrorCountedForCurrentTrack = false
+        recordError(message, countAsFailure = true)
+    }
+
+    /**
+     * 写入错误文案；[countAsFailure] 决定这次失败是否推进代数。
+     *
+     * 分两种：平台入口确认放弃的最终失败（[reportError]）一定计数；
+     * 引擎回调则要看 [engineErrorsAreFinal]——Android 的中间失败不该弹提示。
+     */
+    private fun recordError(message: String, countAsFailure: Boolean) {
+        _state.update {
+            it.copy(
+                errorMessage = message,
+                errorSeq = if (countAsFailure) it.errorSeq + 1 else it.errorSeq,
+            )
+        }
     }
 
     /**
@@ -519,7 +582,8 @@ class PlaybackCoordinator(
         val isCurrent = index == currentIndex
         val position = if (isCurrent) engine.snapshot().positionMs.coerceAtLeast(0L) else 0L
         val wasPlaying = engine.snapshot().isPlaying || engine.playWhenReady()
-        engine.replaceItem(index, buildItem(target, quality))
+        val replacement = buildItem(target, quality)
+        engine.replaceItem(index, replacement)
         if (!isCurrent) {
             // 非当前曲目：只换条目，不能动播放位置。
             CLog.i(TAG, "source switched (queued): ${origin.platform.id}:${origin.id} -> ${target.platform.id}:${target.id}")
@@ -529,9 +593,21 @@ class PlaybackCoordinator(
             return true
         }
         // 换源后从原来的位置接着放；播放意图也要恢复，否则暂停换源会变成自动播放（反之亦然）。
-        engine.skipToIndex(index)
-        engine.seekTo(position)
-        if (wasPlaying) engine.play() else engine.pause()
+        //
+        // **替换后的地址为空时不能 `skipToIndex`**：目标源同样解析失败时，
+        // `skipToIndex` 会再走一次「空地址」分支并（按默认参数）自动前进一首，
+        // 用户就会在换源失败后被莫名其妙地甩到下一首。此时原地停住，
+        // 保留 `replaceItem` 已经写好的失败文案即可。
+        if (replacement.uri.isNotBlank()) {
+            engine.skipToIndex(index)
+            engine.seekTo(position)
+            if (wasPlaying) engine.play() else engine.pause()
+        } else {
+            // 空地址：连 play/pause 也不发。引擎里那一项从来没有被 prepare 过，
+            // 对它调 play() 只会把「要播放」的意图挂在一条放不出来的条目上，
+            // 用户看到的是卡在原曲目、没有任何反应。停在原地、保留失败文案即可。
+            CLog.w(TAG, "source switched to an unresolvable url; staying put")
+        }
 
         // 换源后歌词也要跟着换：旧歌词属于旧平台，继续显示会与音频对不上。
         ensureLyricLoaded(target)
@@ -989,7 +1065,19 @@ data class PlaybackState(
     val duration: Long = 0L,
     val playbackState: PlayerEngine.PlaybackStatus = PlayerEngine.PlaybackStatus.IDLE,
     val playMode: Int = PlayMode.SEQUENTIAL_ORDER,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /**
+     * 播放失败代数：**每发生一次用户可见的失败就 +1**。
+     *
+     * 存在的理由：提示层要「一首歌失败弹一次」。只盯 [errorMessage] 做不到——
+     * 它是 `StateFlow` 的值，同一条文案重复写入不会发射（两次相同失败只看得见第一次），
+     * 而按文案去重又会把「连续两首坏流」压成一条（VLC 对所有失败都发同一句
+     * `VLC 播放失败`）。计数器与文案无关，每次都变，因此每次失败都能被观察到。
+     *
+     * **只有 [PlaybackCoordinator.reportError] 与平台不接管的引擎错误才推进它**，
+     * 一个「已经被平台降级重试救回来」的失败不计数（见 `engineErrorsAreFinal`）。
+     */
+    val errorSeq: Long = 0L,
 )
 
 /** 队列页读的状态。字段名/类型从 `PlaybackRepository` 原样搬来。 */

@@ -15,8 +15,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.batch_mode
+import top.cyixlq.cymusic.resources.outline_checklist_24
+import top.cyixlq.cymusic.resources.search
 
 /**
  * 歌曲列表头部：左边「播放全部」，右边「搜索」与「多选」。
@@ -61,8 +65,8 @@ fun SongListActions(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    painter = uiIcon("search"),
-                    contentDescription = uiString("search"),
+                    painter = painterResource(Res.drawable.search),
+                    contentDescription = stringResource(Res.string.search),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
                 )
@@ -78,13 +82,13 @@ fun SongListActions(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
-                    painter = uiIcon("outline_checklist_24"),
+                    painter = painterResource(Res.drawable.outline_checklist_24),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
-                    text = uiString("batch_mode"),
+                    text = stringResource(Res.string.batch_mode),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

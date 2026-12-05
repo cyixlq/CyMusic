@@ -13,7 +13,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import top.cyixlq.cymusic.WithTestUiStrings
 import top.cyixlq.cymusic.data.repository.PlaylistTagStore
 import top.cyixlq.cymusic.data.repository.StringStore
 import top.cyixlq.cymusic.model.bean.PageResult
@@ -34,12 +33,17 @@ import top.cyixlq.cymusic.ui.playlists.PlaylistsViewModel
  * 这张矩阵图是为了守住阶段 6.5 的自适应行为：
  * - Phone 360：底部导航栏 + 3 列歌单
  * - Foldable 673：**仍是单窗格**（Medium 不分栏），但导航切成侧栏
- * - Tablet 1280 / Desktop 1440：双窗格，右侧是「从左侧选择一个歌单」占位
+ * - Tablet 1280 / Desktop 1440：与手机同宽的单页内容（**不是**双窗格，见下）
  *
  * **注意**：这里只渲染 `PlaylistsPage`（不渲染 `HomeScreen`）——
  * `NavigationSuiteScaffold` 的形态选择与 `ListDetailSceneStrategy` 的窗格切分
  * 都由导航层完成，属于 `AppNav` 的职责，不在单页截图里体现。
- * 导航区与窗格的自适应由 `AppNavFormFactorScreenshotTest` 覆盖。
+ *
+ * **三栏布局没有任何截图基线**：这个文件里的四张图只证明 `PlaylistsPage` 在四种
+ * 画布宽度下都正常渲染，**证明不了**导航 rail、第三栏、占位哨兵的任何行为。
+ * 宽窗观感只能靠 `:desktop:run` 人工走查。
+ * （此前这里写着「由 `AppNavFormFactorScreenshotTest` 覆盖」——那个文件从未存在，
+ * 这个错误注释误导了阶段 9 批次 2 的多个任务，故改为明确声明无覆盖。）
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -60,23 +64,21 @@ class HomeScreenFormFactorScreenshotTest {
         }
         composeTestRule.setContent {
             MaterialTheme {
-                WithTestUiStrings {
-                    Surface(modifier = Modifier.fillMaxSize()) {
-                        PlaylistsPage(
-                            onOpenPlaylist = {},
-                            viewModel = PlaylistsViewModel(
-                                fixedPlatform = Platform.KW,
-                                playlistsProvider = { _, _, _, _ ->
-                                    PageResult(mockPlaylists(), null)
-                                },
-                                tagsProvider = { _, _ ->
-                                    listOf(PlaylistTag("366-10000", "运动", "场景"))
-                                },
-                                sortsProvider = { listOf(PlaylistSort.NEW, PlaylistSort.HOT) },
-                                tagStore = PlaylistTagStore(memory),
-                            ),
-                        )
-                    }
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    PlaylistsPage(
+                        onOpenPlaylist = {},
+                        viewModel = PlaylistsViewModel(
+                            fixedPlatform = Platform.KW,
+                            playlistsProvider = { _, _, _, _ ->
+                                PageResult(mockPlaylists(), null)
+                            },
+                            tagsProvider = { _, _ ->
+                                listOf(PlaylistTag("366-10000", "运动", "场景"))
+                            },
+                            sortsProvider = { listOf(PlaylistSort.NEW, PlaylistSort.HOT) },
+                            tagStore = PlaylistTagStore(memory),
+                        ),
+                    )
                 }
             }
         }

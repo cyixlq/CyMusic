@@ -26,8 +26,11 @@ import com.kmpalette.extensions.painter.rememberPainterPaletteState
 import com.kmpalette.PaletteResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.ic_thumb_placeholder
+import top.cyixlq.cymusic.resources.song_cover
 
 /**
  * 从封面图提取的配色。
@@ -96,9 +99,9 @@ fun AlbumArt(
         model = request,
         // 与迁移前的实现保持一致：本地无图或加载失败时显示同一张占位图。
         // 截图基线依赖这一点（albumArt_default_placeholder 用例传 pic = null）。
-        placeholder = uiIcon("ic_thumb_placeholder"),
-        error = uiIcon("ic_thumb_placeholder"),
-        fallback = uiIcon("ic_thumb_placeholder"),
+        placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
+        error = painterResource(Res.drawable.ic_thumb_placeholder),
+        fallback = painterResource(Res.drawable.ic_thumb_placeholder),
     )
     val paletteState = rememberPainterPaletteState()
 
@@ -151,7 +154,7 @@ fun AlbumArt(
 
     Image(
         painter = painter,
-        contentDescription = uiString("song_cover"),
+        contentDescription = stringResource(Res.string.song_cover),
         contentScale = ContentScale.Crop,
         modifier = modifier.size(size).clip(RoundedCornerShape(10.dp)),
     )

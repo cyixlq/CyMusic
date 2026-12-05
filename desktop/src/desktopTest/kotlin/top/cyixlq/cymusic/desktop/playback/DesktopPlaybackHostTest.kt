@@ -233,7 +233,11 @@ class DesktopPlaybackHostTest {
         }
     }
 
-    /** 3. 解析失败：不把空地址静默塞进队列，而是把原因写进 `state.errorMessage`。 */
+    /**
+ * 3. 解析失败：把原因写进 `state.errorMessage` 并把空地址传给引擎。
+ *    引擎对空地址**不再自己报错**（见 `VlcPlayerEngine.playCurrent`：空串会被
+ *    libVLC 当成当前工作目录去播放），失败文案完全由解析侧这一条承担。
+ */
     @Test
     fun resolveFailureSurfacesError() = runBlocking {
         val engine = RecordingEngine()
@@ -254,7 +258,7 @@ class DesktopPlaybackHostTest {
             assert(message.contains("block ip")) { "应保留解析器给出的原因，实际：$message" }
             if (engine.setQueueUris.isNotEmpty()) {
                 assert(engine.setQueueUris.single() == listOf("")) {
-                    "解析失败时引擎应拿到空地址（由它自己报错），实际 ${engine.setQueueUris.single()}"
+                    "解析失败时引擎应拿到空地址（引擎会跳过它、不交给 libVLC），实际 ${engine.setQueueUris.single()}"
                 }
             }
         } finally {

@@ -16,7 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import top.cyixlq.cymusic.ui.res.uiString
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.search_hot
 
 /** 折叠状态下最多展示几条热搜。 */
 private const val VISIBLE_HOT_WORD_COUNT = 10
@@ -42,7 +44,7 @@ fun HotSearchPanel(
             .padding(horizontal = 16.dp),
     ) {
         Text(
-            text = uiString("search_hot"),
+            text = stringResource(Res.string.search_hot),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 20.dp, bottom = 12.dp),
         )

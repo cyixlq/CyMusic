@@ -76,4 +76,25 @@ sealed class Route: NavKey {
     @Serializable
     data object DesktopLyricSettings : Route()
 
+    /**
+     * 第三栏的空态哨兵。
+     *
+     * 宽屏下它常驻在首页之上，让第三栏有一个**真实的 NavEntry** 而不是靠
+     * `ListDetailSceneStrategy.listPane(detailPlaceholder = …)` 的兜底。
+     * 窄屏时由壳层移除（否则它会作为普通整页渲染成一片空白）。
+     *
+     * **为什么仍然要这个哨兵**：实测（adaptive 1.3.0，1280dp，栈只有 `[Home]`）
+     * 兜底 `detailPlaceholder` 确实会渲染——策略在宽屏下给 Primary 也分了分区，
+     * `paneCount == 2`，所以 `calculateScene` 不返回 null。也就是说计划里
+     * 「宽屏必须靠哨兵否则占位不显示」的推断在当前版本上**不成立**。
+     * 哨兵保留的理由有三条：
+     * 1. 兜底不保证跨版本稳定，`paneCount` 的算法属于实现细节；
+     * 2. 第三栏的返回语义需要一条留在栈里的条目，见 `maintainDetailSentinel`；
+     * 3. Task 3 的 `openAsDetail` 约定「清空到 Home」，需要哨兵这个概念存在。
+     *
+     * 代价：宽屏下按一次后退会先弹掉哨兵（界面无可见变化，兜底立刻补位）。
+     */
+    @Serializable
+    data object DetailPlaceholder : Route()
+
 }

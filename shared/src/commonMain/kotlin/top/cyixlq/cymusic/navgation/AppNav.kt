@@ -13,39 +13,62 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
+import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
-import androidx.compose.material3.adaptive.navigation3.SupportingPaneSceneStrategy
-import androidx.compose.material3.adaptive.navigation3.rememberSupportingPaneSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
-import androidx.savedstate.serialization.SavedStateConfiguration
-import kotlinx.serialization.modules.SerializersModule
-import kotlinx.serialization.modules.polymorphic
-import kotlinx.serialization.modules.subclass
-import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import androidx.savedstate.serialization.SavedStateConfiguration
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.polymorphic
+import kotlinx.serialization.modules.subclass
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_person_24
+import top.cyixlq.cymusic.resources.outline_local_fire_department_24
+import top.cyixlq.cymusic.resources.outline_playlist_play_24
+import top.cyixlq.cymusic.resources.search
+import top.cyixlq.cymusic.resources.tab_boards
+import top.cyixlq.cymusic.resources.tab_mine
+import top.cyixlq.cymusic.resources.tab_playlists
 import top.cyixlq.cymusic.ui.batch.BatchSongsScreen
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.batch.BatchSwitchScreen
 import top.cyixlq.cymusic.ui.boards.BoardDetailScreen
 import top.cyixlq.cymusic.ui.home.HomeScreen
@@ -53,9 +76,18 @@ import top.cyixlq.cymusic.ui.home.HomeTab
 import top.cyixlq.cymusic.ui.mylist.MyPlaylistDetailScreen
 import top.cyixlq.cymusic.ui.player.PlayerScreen
 import top.cyixlq.cymusic.ui.playlists.PlaylistDetailScreen
+import top.cyixlq.cymusic.ui.res.homeTabTitleOf
 import top.cyixlq.cymusic.ui.search.SearchScreen
 import top.cyixlq.cymusic.ui.settings.AboutScreen
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.PlaybackErrorToasts
+import top.cyixlq.cymusic.ui.SonnerToasterProvider
+import top.cyixlq.cymusic.ui.SonnerToasterSurface
 import top.cyixlq.cymusic.ui.settings.SettingsScreen
+import top.cyixlq.cymusic.ui.widget.DetailPlaceholder
+import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
+import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
+import top.cyixlq.cymusic.ui.widget.PlayerCard
 import top.cyixlq.cymusic.update.UpdateCheckDialog
 import top.cyixlq.cymusic.update.UpdateCheckResult
 
@@ -64,7 +96,10 @@ import top.cyixlq.cymusic.update.UpdateCheckResult
  *
  * **不负责**主题注入、依赖注入与平台能力注入——那些由各端入口在调用前铺好。
  * 这样同一个 `AppNav` 在 Android 与桌面都能用，而两端的注入内容本来就不同
- * （Android 有 Toast、渠道开关、液态玻璃，桌面暂时没有）。
+ * （Android 有渠道开关、液态玻璃，桌面暂时没有）。
+ *
+ * **提示也不在这里**：`SonnerToasterProvider` / `SonnerToasterSurface` 由本文件
+ * 自己铺（见 [AppNav] 函数体），两端共用同一套，各端入口不再注入 `Toaster`。
  */
 /**
  * 路由的序列化配置。
@@ -92,6 +127,7 @@ private val routeSavedStateConfiguration: SavedStateConfiguration =
                 subclass(Route.BatchSwitch::class, Route.BatchSwitch.serializer())
                 subclass(Route.About::class, Route.About.serializer())
                 subclass(Route.DesktopLyricSettings::class, Route.DesktopLyricSettings.serializer())
+                subclass(Route.DetailPlaceholder::class, Route.DetailPlaceholder.serializer())
             }
         }
     }
@@ -99,37 +135,56 @@ private val routeSavedStateConfiguration: SavedStateConfiguration =
 @OptIn(ExperimentalMaterial3AdaptiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AppNav(hooks: AppNavPlatformHooks) {
+    // 提示宿主必须包住整个 `AppNav`：`LocalToaster` 要是 `NavDisplay` 的**祖先**，
+    // 页面里的 `LocalToaster.current` 才读得到 Sonner 实现。放在本函数外面
+    // （例如各端入口里）会让页面拿不到、提示全部静默。
+    SonnerToasterProvider {
+        // 播放失败的观察点必须在这里，**不能**留在各端入口：`LocalToaster` 由上面的
+        // provider 提供，观察方一旦跑到 provider 外面（桌面入口曾经就是这么写的），
+        // 读到的就是 `NoopToaster`，提示静默丢弃——而这是删掉桌面播放条之后
+        // 唯一剩下的失败反馈通道。
+        PlaybackErrorToasts()
+        AppNavContent(hooks)
+    }
+}
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun AppNavContent(hooks: AppNavPlatformHooks) {
     val backStack = rememberNavBackStack(routeSavedStateConfiguration, Route.Home())
     LocalNavController.set(backStack)
 
-    // 主内容 + 辅助窗格，而不是列表-详情。
+    // 列表-详情三栏。首页是 List 窗格，其它页面是 Detail 窗格。
     //
-    // 关键差别：`ListDetailSceneStrategy` 在宽屏下**总是**占用详情窗格，
-    // 没选中歌单时右侧也要留一块 placeholder 空白；而 `SupportingPaneSceneStrategy`
-    // 只在真的压入了一个辅助条目（歌单/榜单详情）时才分栏，否则主内容独占整宽。
-    // 这正是桌面端期望的行为：
-    // - 没选歌单 → 主内容（列表）占满；
-    // - 选了歌单/榜单 → 右侧出现详情，主内容自动收窄；
-    // - 切到「我的」页签 → 没有辅助条目，重新占满。
-    val listDetailStrategy = rememberSupportingPaneSceneStrategy<NavKey>()
+    // `PopUntilContentChange` 不能换成默认值 `PopUntilScaffoldValueChange`：
+    // 后者按「窗格值是否变化」判断返回落点，而 [Home, Search] 与 [Home, Search, X]
+    // 的窗格值相同（都是 Primary+Secondary 展开），于是一次返回会连弹两个条目，
+    // 把搜索页连同查询词一起丢掉。
+    //
+    // 也不能开 `shouldHandleSinglePaneLayout`：那会让 Material3 scaffold 接管窄屏单栏，
+    // 返回栈语义与当前实现完全不同。窄屏必须继续走 NavDisplay 的单页回退。
+    val listDetailStrategy = rememberListDetailSceneStrategy<NavKey>(
+        backNavigationBehavior = BackNavigationBehavior.PopUntilContentChange,
+    )
 
     // 导航区**必须**包住整个 NavDisplay，而不是放进 HomeScreen：
-    // 宽屏下 HomeScreen 只是主窗格的内容，把导航栏放进去会让侧栏
-    // 只占窗格高度，辅助窗格没有导航入口。
+    // 宽屏下 HomeScreen 只是列表窗格的内容，把导航栏放进去会让侧栏
+    // 只占窗格高度，详情窗格没有导航入口。
     //
-    // 可见性判断不能只看栈顶。`SupportingPaneSceneStrategy` 下，点歌单会在
-    // 栈顶压入 `PlaylistDetail`，但**首页仍作为主窗格显示着**——此时导航区
-    // 若隐藏，用户就被困在详情页里出不去了。所以判据是「栈里还有没有首页」，
-    // 而不是「栈顶是不是首页」。
+    // 可见性判断不能只看栈顶。点歌单会在栈顶压入 `PlaylistDetail`，
+    // 但**首页仍作为列表窗格显示着**——此时导航区若隐藏，用户就被困在
+    // 详情页里出不去了。所以判据是「栈里还有没有首页」，而不是「栈顶是不是首页」。
     //
-    // 二级页是否全屏由各自的路由语义决定：设置、关于这类独占页面会把首页留在
-    // 栈底但整页覆盖，需要隐藏导航区。用一个白名单表达这个区别。
-    val backStackKey = backStack.lastOrNull()
-    val hasHomeInStack = backStack.any { it is Route.Home }
-    // 显示条件：栈里有首页，且栈顶不是「独占整页」的二级页。
-    // 歌单/榜单详情属于窗格内容（栈顶是它，但首页仍在旁边），导航区要留着。
+    // 唯一的例外是播放页：它是**唯一**没有窗格元数据的整页路由
+    // （`NavDisplay.transitionSpec` 竖滑，不是 `detailPane()`），盖住整个窗口，
+    // 因此导航区与顶栏一起隐藏。其余页面（含设置/关于/本地音乐/搜索）都是
+    // `detailPane()`：窄屏下它们占满一栏看起来像整页，宽屏下则与首页并排——
+    // 两种形态都该留着导航区。
+    //
+    // **不要**再按路由白名单判断「是否整页」：Task 2 把所有二级页改成 detailPane 后，
+    // 白名单会让宽屏下的搜索/设置页旁边留一个没有顶栏、没有导航区的裸列表。
     val showNavigation =
-        hasHomeInStack && (backStackKey as? Route)?.isFullScreen() == false
+        backStack.any { it is Route.Home } && backStack.lastOrNull() !is Route.Player
     val navState = rememberNavigationSuiteScaffoldState()
     LaunchedEffect(showNavigation) {
         if (showNavigation) navState.show() else navState.hide()
@@ -165,165 +220,310 @@ fun AppNav(hooks: AppNavPlatformHooks) {
             onUpdate = { url -> hooks.openUpdateUrl(url) },
         )
     }
-    NavigationSuiteScaffold(
-        modifier = Modifier.fillMaxSize(),
-        state = navState,
-        navigationItems = {
-            HomeTabItem(
-                selected = currentTab == HomeTab.PLAYLISTS,
-                onClick = { onTabChange(HomeTab.PLAYLISTS) },
-                icon = "outline_playlist_play_24",
-                labelKey = "tab_playlists",
-            )
-            HomeTabItem(
-                selected = currentTab == HomeTab.BOARDS,
-                onClick = { onTabChange(HomeTab.BOARDS) },
-                icon = "outline_local_fire_department_24",
-                labelKey = "tab_boards",
-            )
-            HomeTabItem(
-                selected = currentTab == HomeTab.MINE,
-                onClick = { onTabChange(HomeTab.MINE) },
-                icon = "baseline_person_24",
-                labelKey = "tab_mine",
-            )
-        },
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // 顶栏放在 NavDisplay **外面**：宽屏双窗格时它要横跨「列表 + 详情」，
-            // 放进 HomeScreen 会让详情窗格顶部留一条空白带。
-            if (showNavigation) {
-                HomeTopBar(
-                    tab = currentTab,
-                    onSearch = { backStack.add(Route.Search) },
-                )
-            }
-            NavDisplay<NavKey>(
+    // 宽度判定用最外层的 `BoxWithConstraints`：它测的是**窗口**宽度。
+    // 里面 `NavigationSuiteScaffold` 的内容区已经扣掉了 rail / 底部栏，
+    // 在那里测会把「窗口 673dp（Medium，导航变侧栏）」误判成 compact。
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val compact = maxWidth < 600.dp
+        NavigationSuiteScaffold(
             modifier = Modifier.fillMaxSize(),
-            entryDecorators = listOf(
-                // Add the default decorators for managing scenes and saving state
-                rememberSaveableStateHolderNavEntryDecorator(),
-                // Then add the view model store decorator
-                rememberViewModelStoreNavEntryDecorator()
-            ),
-            sceneStrategies = listOf(listDetailStrategy),
-            backStack = backStack,
-            onBack = { backStack.removeLastOrNull() },
-            transitionSpec = {
-                slideInHorizontally{ it } togetherWith scaleOut(targetScale = 0.92f)
+            state = navState,
+            navigationItems = {
+                HomeTabItem(
+                    selected = currentTab == HomeTab.PLAYLISTS,
+                    onClick = { onTabChange(HomeTab.PLAYLISTS) },
+                    icon = Res.drawable.outline_playlist_play_24,
+                    label = Res.string.tab_playlists,
+                )
+                HomeTabItem(
+                    selected = currentTab == HomeTab.BOARDS,
+                    onClick = { onTabChange(HomeTab.BOARDS) },
+                    icon = Res.drawable.outline_local_fire_department_24,
+                    label = Res.string.tab_boards,
+                )
+                HomeTabItem(
+                    selected = currentTab == HomeTab.MINE,
+                    onClick = { onTabChange(HomeTab.MINE) },
+                    icon = Res.drawable.baseline_person_24,
+                    label = Res.string.tab_mine,
+                )
             },
-            popTransitionSpec = {
-                scaleIn(initialScale = 0.92f) togetherWith slideOutHorizontally { it }
-            },
-            predictivePopTransitionSpec = {
-                // 可预测性返回动画和退出动画保持一致
-                scaleIn(initialScale = 0.92f) togetherWith slideOutHorizontally { it }
-            },
-            entryProvider = { key ->
-                when(key) {
-                    is Route.Home -> NavEntry(
-                        key = key,
-                        // 主内容窗格。没有辅助条目（详情）时独占整宽。
-                        metadata = SupportingPaneSceneStrategy.mainPane(),
+        ) {
+            // 「宽屏」的判据**直接复用策略自己的 directive**，而不是另写一个断点：
+            // `rememberListDetailSceneStrategy` 默认就取
+            // `calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())`，
+            // 而它是否分两栏完全由 `maxHorizontalPartitions` 决定。
+            // 两者用同一个函数，就不可能对不上（未来断点调整也自动跟随）。
+            //
+            // 不能用 `BoxWithConstraints` 的 `maxWidth` 代替——那测的是
+            // `NavigationSuiteScaffold` 的**内容区**宽度，Expanded 下已扣掉 96dp 导航栏
+            // （实测窗口 1280dp → 内容 1184dp，窗口 900dp → 内容 804dp）。
+            // 用内容宽度会把 840–935dp 这段窗口误判成「窄屏」，哨兵该在的时候不在。
+            val isWide =
+                calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+                    .maxHorizontalPartitions >= 2
+
+            // 宽屏要保证首页之上至少有一个 detail 条目，窄屏则不能留哨兵。
+            // 转屏 / 改窗口宽度时 `isWide` 变化触发本 effect。
+            LaunchedEffect(isWide) {
+                maintainDetailSentinel(backStack, isWide)
+            }
+
+            // 卡片是否可见，与页面是否需要为它让出底部空间是**同一个条件**——
+            // 抽成一处，避免「卡片显示了但列表没预留」或反之。
+            val playbackState by LocalPlaybackUi.current.state.collectAsStateWithLifecycle()
+            val showPlayerCard =
+                playbackState.currentPlayInfo != null && backStack.lastOrNull() !is Route.Player
+            val playerBarHeight = if (showPlayerCard) PLAYER_CARD_RESERVED_HEIGHT else 0.dp
+
+            // 内容层要能被全局播放卡片的玻璃折射，所以 backdrop 必须包住 NavDisplay。
+            // 这是把卡片从各页面提上来的核心收益：页面里的 backdrop 只能折射自己那一屏。
+            val backgroundColor = MaterialTheme.colorScheme.background
+            val backdrop = rememberLayerBackdrop {
+                drawRect(backgroundColor)
+                drawContent()
+            }
+
+            CompositionLocalProvider(LocalGlobalPlayerBar provides playerBarHeight) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(backdrop),
                     ) {
-                        HomeScreen(tab = key.tab, onTabChange = onTabChange)
-                    }
-                    is Route.Search -> NavEntry(key) {
-                        SearchScreen()
-                    }
-                    is Route.PlaylistDetail -> NavEntry(
-                        key = key,
-                        metadata = SupportingPaneSceneStrategy.supportingPane(),
-                    ) {
-                        PlaylistDetailScreen(
-                            platform = key.platform,
-                            playlistId = key.playlistId,
-                            onBack = { backStack.removeLastOrNull() },
-                        )
-                    }
-                    is Route.MyPlaylistDetail -> NavEntry(
-                        key = key,
-                        metadata = SupportingPaneSceneStrategy.supportingPane(),
-                    ) {
-                        MyPlaylistDetailScreen(
-                            playlistId = key.playlistId,
-                            onBack = { backStack.removeLastOrNull() },
-                        )
-                    }
-                    is Route.Settings -> NavEntry(key) {
-                        SettingsScreen(
-                            onBack = { backStack.removeLastOrNull() },
-                            onOpenAbout = { backStack.add(Route.About) },
-                            onOpenDesktopLyric = { backStack.add(Route.DesktopLyricSettings) },
-                        )
-                    }
-                    is Route.DesktopLyricSettings -> NavEntry(key) {
-                        top.cyixlq.cymusic.ui.settings.DesktopLyricSettingsScreen(
-                            onBack = { backStack.removeLastOrNull() },
-                        )
-                    }
-                    is Route.BoardDetail -> NavEntry(
-                        key = key,
-                        metadata = SupportingPaneSceneStrategy.supportingPane(),
-                    ) {
-                        BoardDetailScreen(
-                            platform = key.platform,
-                            boardId = key.boardId,
-                            boardName = key.boardName,
-                            boardCover = key.boardCover,
-                            boardUpdateNote = key.boardUpdateNote,
-                            onBack = { backStack.removeLastOrNull() },
-                        )
-                    }
-                    is Route.LocalMusic -> NavEntry(key) {
-                        top.cyixlq.cymusic.ui.localmusic.LocalMusicScreen(
-                            onBack = { backStack.removeLastOrNull() },
-                        )
-                    }
-                    is Route.About -> NavEntry(key) {
-                        AboutScreen(onBack = { backStack.removeLastOrNull() })
-                    }
-                    is Route.SongFilter -> NavEntry(key) {
-                        top.cyixlq.cymusic.ui.songfilter.SongFilterScreen(
-                            onBack = { backStack.removeLastOrNull() },
-                        )
-                    }
-                    is Route.AddToPlaylist -> NavEntry(key) {
-                        top.cyixlq.cymusic.ui.mylist.AddToPlaylistScreen(
-                            onBack = { backStack.removeLastOrNull() },
-                        )
-                    }
-                    is Route.BatchSongs -> NavEntry(key) {
-                        BatchSongsScreen(
-                            removeFromPlaylistId = key.removeFromPlaylistId,
-                            onBack = { backStack.removeLastOrNull() },
-                        )
-                    }
-                    is Route.BatchSwitch -> NavEntry(key) {
-                        BatchSwitchScreen(
-                            playlistId = key.playlistId,
-                            songs = top.cyixlq.cymusic.ui.batch.BatchSwitchSnapshot.songs,
-                            onBack = { backStack.removeLastOrNull() },
-                        )
-                    }
-                    is Route.Player -> NavEntry(
-                        key = key,
-                        metadata = NavDisplay.transitionSpec {
-                            slideInVertically { it } togetherWith scaleOut(targetScale = 0.92f)
-                        } + NavDisplay.popTransitionSpec {
-                            scaleIn(initialScale = 0.92f) togetherWith slideOutVertically { it }
-                        } + NavDisplay.predictivePopTransitionSpec {
-                            scaleIn(initialScale = 0.92f) togetherWith slideOutVertically { it }
+                        // 顶栏放在 NavDisplay **外面**：宽屏双窗格时它要横跨「列表 + 详情」，
+                        // 放进 HomeScreen 会让详情窗格顶部留一条空白带。
+                        if (showNavigation) {
+                            HomeTopBar(
+                                tab = currentTab,
+                                // 顶栏是**内容页**的 chrome（标题取自首页页签），所以搜索是「内容页点出」
+                                // → 替换第三栏。用 openAsDetail 还顺带解决重复点：栈里已有搜索页时
+                                // 再点一次不会堆出 `[Home, Search, Search]`。
+                                onSearch = { backStack.openAsDetail(Route.Search) },
+                            )
                         }
-                    ) {
-                        PlayerScreen()
+                        NavDisplay<NavKey>(
+                            modifier = Modifier.fillMaxSize(),
+                            entryDecorators = listOf(
+                                // Add the default decorators for managing scenes and saving state
+                                rememberSaveableStateHolderNavEntryDecorator(),
+                                // Then add the view model store decorator
+                                rememberViewModelStoreNavEntryDecorator()
+                            ),
+                            sceneStrategies = listOf(listDetailStrategy),
+                            backStack = backStack,
+                            onBack = { backStack.removeLastOrNull() },
+                            transitionSpec = {
+                                slideInHorizontally{ it } togetherWith scaleOut(targetScale = 0.92f)
+                            },
+                            popTransitionSpec = {
+                                scaleIn(initialScale = 0.92f) togetherWith slideOutHorizontally { it }
+                            },
+                            predictivePopTransitionSpec = {
+                                // 可预测性返回动画和退出动画保持一致
+                                scaleIn(initialScale = 0.92f) togetherWith slideOutHorizontally { it }
+                            },
+                            entryProvider = { key ->
+                                when(key) {
+                                    is Route.Home -> NavEntry(
+                                        key = key,
+                                        // 列表窗格。`detailPlaceholder` 是**兜底**：宽屏下若栈里
+                                        // 一时没有 detail 条目（例如返回把哨兵弹掉了），
+                                        // 第三栏仍然渲染占位而不是塌陷。
+                                        metadata = ListDetailSceneStrategy.listPane(
+                                            detailPlaceholder = { DetailPlaceholder() },
+                                        ),
+                                    ) {
+                                        HomeScreen(tab = key.tab, onTabChange = onTabChange)
+                                    }
+                                    // 哨兵本身也是 detail 窗格：它就是要“占住”第三栏。
+                                    is Route.DetailPlaceholder -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        DetailPlaceholder()
+                                    }
+                                    is Route.Search -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        SearchScreen()
+                                    }
+                                    is Route.PlaylistDetail -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        PlaylistDetailScreen(
+                                            platform = key.platform,
+                                            playlistId = key.playlistId,
+                                            onBack = { backStack.removeLastOrNull() },
+                                        )
+                                    }
+                                    is Route.MyPlaylistDetail -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        MyPlaylistDetailScreen(
+                                            playlistId = key.playlistId,
+                                            onBack = { backStack.removeLastOrNull() },
+                                        )
+                                    }
+                                    is Route.Settings -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        SettingsScreen(
+                                            onBack = { backStack.removeLastOrNull() },
+                                            // 设置页在第三栏：它点出的两个子页都要入栈，
+                                            // 返回才能落回设置页而不是直接回到首页。
+                                            onOpenAbout = { backStack.openAsChild(Route.About) },
+                                            onOpenDesktopLyric = { backStack.openAsChild(Route.DesktopLyricSettings) },
+                                        )
+                                    }
+                                    is Route.DesktopLyricSettings -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        top.cyixlq.cymusic.ui.settings.DesktopLyricSettingsScreen(
+                                            onBack = { backStack.removeLastOrNull() },
+                                        )
+                                    }
+                                    is Route.BoardDetail -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        BoardDetailScreen(
+                                            platform = key.platform,
+                                            boardId = key.boardId,
+                                            boardName = key.boardName,
+                                            boardCover = key.boardCover,
+                                            boardUpdateNote = key.boardUpdateNote,
+                                            onBack = { backStack.removeLastOrNull() },
+                                        )
+                                    }
+                                    is Route.LocalMusic -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        top.cyixlq.cymusic.ui.localmusic.LocalMusicScreen(
+                                            onBack = { backStack.removeLastOrNull() },
+                                        )
+                                    }
+                                    is Route.About -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        AboutScreen(onBack = { backStack.removeLastOrNull() })
+                                    }
+                                    is Route.SongFilter -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        top.cyixlq.cymusic.ui.songfilter.SongFilterScreen(
+                                            onBack = { backStack.removeLastOrNull() },
+                                        )
+                                    }
+                                    is Route.AddToPlaylist -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        top.cyixlq.cymusic.ui.mylist.AddToPlaylistScreen(
+                                            onBack = { backStack.removeLastOrNull() },
+                                        )
+                                    }
+                                    is Route.BatchSongs -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        BatchSongsScreen(
+                                            removeFromPlaylistId = key.removeFromPlaylistId,
+                                            onBack = { backStack.removeLastOrNull() },
+                                        )
+                                    }
+                                    is Route.BatchSwitch -> NavEntry(
+                                        key = key,
+                                        metadata = ListDetailSceneStrategy.detailPane(),
+                                    ) {
+                                        BatchSwitchScreen(
+                                            playlistId = key.playlistId,
+                                            songs = top.cyixlq.cymusic.ui.batch.BatchSwitchSnapshot.songs,
+                                            onBack = { backStack.removeLastOrNull() },
+                                        )
+                                    }
+                                    is Route.Player -> NavEntry(
+                                        key = key,
+                                        metadata = NavDisplay.transitionSpec {
+                                            slideInVertically { it } togetherWith scaleOut(targetScale = 0.92f)
+                                        } + NavDisplay.popTransitionSpec {
+                                            scaleIn(initialScale = 0.92f) togetherWith slideOutVertically { it }
+                                        } + NavDisplay.predictivePopTransitionSpec {
+                                            scaleIn(initialScale = 0.92f) togetherWith slideOutVertically { it }
+                                        }
+                                    ) {
+                                        PlayerScreen()
+                                    }
+                                    else -> NavEntry(key) { Text("Unknown route") }
+                                }
+                            }
+                        )
                     }
-                    else -> NavEntry(key) { Text("Unknown route") }
+
+                    // 全局唯一的迷你播放卡片：叠在内容之上，能折射列表内容。
+                    // 放在 `NavigationSuiteScaffold` 的**内容区**里，所以不会盖住
+                    // 左侧导航 rail / 底部导航栏——壳层已经把内容区收缩到了它们之外。
+                    // 播放页整页覆盖时不显示（它自己有完整控件）。
+                    if (showPlayerCard) {
+                        PlayerCard(
+                            backdrop = backdrop,
+                            compact = compact,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(),
+                        )
+                    }
+
+                    // 提示面与卡片同层（`NavigationSuiteScaffold` 收缩后的内容区里），
+                    // 因此不会盖住左侧 rail / 底部导航栏。排在卡片**之后**，
+                    // 提示浮在卡片上方：卡片常驻而提示瞬时，瞬时元素压住常驻元素更合适。
+                    // 底部让出卡片高度，提示才不会被卡片压住。
+                    SonnerToasterSurface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(bottom = playerBarHeight),
+                    )
                 }
             }
-            )
         }
     }
+}
+
+/**
+ * 维护第三栏的「哨兵不变量」。
+ *
+ * 不变量只有一条：**宽屏时首页之上至少有一个 detail 条目，窄屏时一个都没有。**
+ * 这个函数只增删 [Route.DetailPlaceholder] 本身，绝不触碰其它条目。
+ *
+ * 宽屏 → 没选中任何详情时补一个哨兵，让第三栏有真实条目可渲染。
+ * 窄屏 → 移除**全部**哨兵。不能只弹栈顶那一个：宽屏下先补了哨兵、再从首页压入
+ * 设置页，栈会变成 `[Home, 哨兵, Settings]`；此时缩窄窗口，哨兵被埋在中间，
+ * 用户从设置页返回就会落到哨兵上——窄屏下它是一整页空白。
+ *
+ * 调用点用 `LaunchedEffect(isWide)` 驱动，因此只在窗口跨过分栏断点
+ * （当前是 840dp 的 Expanded 下界）时执行，不是每次重组都跑。
+ */
+internal fun maintainDetailSentinel(backStack: NavBackStack<NavKey>, isWide: Boolean) {
+    if (!isWide) {
+        // 从后往前删，避免边遍历边改索引。
+        for (index in backStack.lastIndex downTo 0) {
+            if (backStack[index] is Route.DetailPlaceholder) backStack.removeAt(index)
+        }
+        return
+    }
+    val hasDetailEntry =
+        backStack.any { it !is Route.Home && it !is Route.DetailPlaceholder }
+    val hasSentinel = backStack.any { it is Route.DetailPlaceholder }
+    if (!hasDetailEntry && !hasSentinel) backStack.add(Route.DetailPlaceholder)
 }
 
 /**
@@ -339,48 +539,19 @@ private fun HomeTopBar(tab: Int, onSearch: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         title = {
             Text(
-                text = uiString(HomeTab.titleKey(tab)),
+                text = stringResource(homeTabTitleOf(tab)),
                 style = MaterialTheme.typography.titleLarge,
             )
         },
         actions = {
             androidx.compose.material3.IconButton(onClick = onSearch) {
-                Icon(painter = uiIcon("search"), contentDescription = uiString("search"))
+                Icon(
+                    painter = painterResource(Res.drawable.search),
+                    contentDescription = stringResource(Res.string.search),
+                )
             }
         },
     )
-}
-
-/**
- * 该路由是否是「独占整页」——会把首页盖住，因此要隐藏导航区。
- *
- * 判断依据是**页面是否是窗格内容**，而不是它是否在栈顶：
- * - 歌单/榜单详情 → 窗格内容，首页仍在旁边显示 → 保留导航区
- * - 设置/关于/播放页/搜索等 → 整页覆盖 → 隐藏导航区
- *
- * 穷尽 `when`：新增 `Route` 子类若不在这里归类，编译会失败，逼你显式表态，
- * 避免又出现「加了新页面却忘了决定导航区该不该显示」这类问题。
- */
-private fun Route.isFullScreen(): Boolean = when (this) {
-    // 窗格内容：与首页并排或作为其详情，首页仍在显示。
-    is Route.Home,
-    is Route.PlaylistDetail,
-    is Route.MyPlaylistDetail,
-    is Route.BoardDetail,
-    -> false
-
-    // 整页覆盖：首页被完全盖住，隐藏导航区（页面自带返回）。
-    is Route.Player,
-    is Route.Search,
-    is Route.Settings,
-    is Route.LocalMusic,
-    is Route.SongFilter,
-    is Route.AddToPlaylist,
-    is Route.BatchSongs,
-    is Route.BatchSwitch,
-    is Route.About,
-    is Route.DesktopLyricSettings,
-    -> true
 }
 
 /** 导航区的一个页签。抽出来避免三段几乎相同的 `NavigationSuiteItem` 重复。 */
@@ -388,14 +559,14 @@ private fun Route.isFullScreen(): Boolean = when (this) {
 private fun HomeTabItem(
     selected: Boolean,
     onClick: () -> Unit,
-    icon: String,
-    labelKey: String,
+    icon: DrawableResource,
+    label: StringResource,
 ) {
     NavigationSuiteItem(
         selected = selected,
         onClick = onClick,
-        icon = { Icon(uiIcon(icon), contentDescription = null) },
-        label = { Text(uiString(labelKey)) },
+        icon = { Icon(painterResource(icon), contentDescription = null) },
+        label = { Text(stringResource(label)) },
     )
 }
 

@@ -11,12 +11,15 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.compose.resources.getString
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import top.cyixlq.cymusic.R
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.local_scan
 
 /**
  * 本地/下载页的工具栏。
@@ -82,8 +85,9 @@ class LocalMusicToolbarTest {
 
     @Test
     fun scanStringMatchesResource() {
-        // 文案来自资源文件，避免测试与实现各写一份中文。
-        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        assertEquals("扫描歌曲", context.getString(R.string.local_scan))
+        // 文案来自 Compose Resources（`:app` 的 strings.xml 已不再有界面文案）。
+        // 这条断言守住「资源里确实是这四个字」——改了文案就得同步改测试里的期望值。
+        val text = runBlocking { getString(Res.string.local_scan) }
+        assertEquals("扫描歌曲", text)
     }
 }

@@ -67,16 +67,31 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.LyricItem
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
-import top.cyixlq.cymusic.ui.widget.LyricComponent
-import top.cyixlq.cymusic.ui.widget.PlayListSheet
-import top.cyixlq.cymusic.ui.widget.PlayModeToggleButton
-import top.cyixlq.cymusic.utils.LrcParser
-import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.res.uiString
-import top.cyixlq.cymusic.ui.res.uiIcon
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.back
+import top.cyixlq.cymusic.resources.baseline_add_circle_outline_24
+import top.cyixlq.cymusic.resources.baseline_download_24
+import top.cyixlq.cymusic.resources.batch_add_to_playlist
+import top.cyixlq.cymusic.resources.comments
+import top.cyixlq.cymusic.resources.download
+import top.cyixlq.cymusic.resources.ic_comment_24
+import top.cyixlq.cymusic.resources.ic_pause_circle_fill
+import top.cyixlq.cymusic.resources.ic_play_circle_fill
+import top.cyixlq.cymusic.resources.next
+import top.cyixlq.cymusic.resources.outline_arrow_back_24
+import top.cyixlq.cymusic.resources.outline_queue_music_24
+import top.cyixlq.cymusic.resources.pause
+import top.cyixlq.cymusic.resources.play
+import top.cyixlq.cymusic.resources.play_list
+import top.cyixlq.cymusic.resources.previous
+import top.cyixlq.cymusic.resources.unknow_song_artists
+import top.cyixlq.cymusic.resources.unknow_song_name
 import top.cyixlq.cymusic.ui.AlbumArt
 import top.cyixlq.cymusic.ui.ArtworkPalette
 import top.cyixlq.cymusic.ui.LocalCapabilities
@@ -85,9 +100,11 @@ import top.cyixlq.cymusic.ui.LocalPlayerPlatform
 import top.cyixlq.cymusic.ui.LocalSongActionHost
 import top.cyixlq.cymusic.ui.contrastingColor
 import top.cyixlq.cymusic.ui.darkenForWhiteContent
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
 import top.cyixlq.cymusic.ui.util.formatMusicTime
+import top.cyixlq.cymusic.ui.widget.LyricComponent
+import top.cyixlq.cymusic.ui.widget.PlayListSheet
+import top.cyixlq.cymusic.ui.widget.PlayModeToggleButton
+import top.cyixlq.cymusic.utils.LrcParser
 
 private val COMPACT_BREAKPOINT = 600.dp
 
@@ -269,12 +286,12 @@ fun PlayerScreen() {
                         title = {
                             Column {
                                 Text(
-                                    text = songName ?: uiString("unknow_song_name"),
+                                    text = songName ?: stringResource(Res.string.unknow_song_name),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = artist ?: uiString("unknow_song_artists"),
+                                    text = artist ?: stringResource(Res.string.unknow_song_artists),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     fontSize = 14.sp
@@ -284,8 +301,8 @@ fun PlayerScreen() {
                         navigationIcon = {
                             IconButton(onClick = { LocalNavController.get()?.removeLastOrNull() }) {
                                 Icon(
-                                    painter = uiIcon("outline_arrow_back_24"),
-                                    contentDescription = uiString("back")
+                                    painter = painterResource(Res.drawable.outline_arrow_back_24),
+                                    contentDescription = stringResource(Res.string.back)
                                 )
                             }
                         },
@@ -293,8 +310,8 @@ fun PlayerScreen() {
                             if (LocalCapabilities.current.downloadsEnabled) {
                                 IconButton(onClick = { if (currentSong != null) showDownloadSheet = true }) {
                                     Icon(
-                                        painter = uiIcon("baseline_download_24"),
-                                        contentDescription = uiString("download")
+                                        painter = painterResource(Res.drawable.baseline_download_24),
+                                        contentDescription = stringResource(Res.string.download)
                                     )
                                 }
                             }
@@ -320,8 +337,8 @@ fun PlayerScreen() {
                                     }
                                 ) {
                                     Icon(
-                                        painter = uiIcon("baseline_add_circle_outline_24"),
-                                        contentDescription = uiString("batch_add_to_playlist"),
+                                        painter = painterResource(Res.drawable.baseline_add_circle_outline_24),
+                                        contentDescription = stringResource(Res.string.batch_add_to_playlist),
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -331,8 +348,8 @@ fun PlayerScreen() {
                                     onClick = { if (currentSong != null) showCommentSheet = true }
                                 ) {
                                     Icon(
-                                        painter = uiIcon("ic_comment_24"),
-                                        contentDescription = uiString("comments"),
+                                        painter = painterResource(Res.drawable.ic_comment_24),
+                                        contentDescription = stringResource(Res.string.comments),
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -375,8 +392,8 @@ fun PlayerScreen() {
                                     onClick = { playbackUi.skipToPrevious() }
                                 ) {
                                     Icon(
-                                        painter = uiIcon("previous"),
-                                        contentDescription = uiString("previous"),
+                                        painter = painterResource(Res.drawable.previous),
+                                        contentDescription = stringResource(Res.string.previous),
                                         modifier = Modifier.size(35.dp)
                                     )
                                 }
@@ -385,8 +402,13 @@ fun PlayerScreen() {
                                     onClick = { playbackUi.togglePlayState() }
                                 ) {
                                     Icon(
-                                        painter = uiIcon(if (isPlaying) "ic_pause_circle_fill" else "ic_play_circle_fill"),
-                                        contentDescription = uiString(if (isPlaying) "pause" else "play"),
+                                        painter = painterResource(
+                                            if (isPlaying) Res.drawable.ic_pause_circle_fill
+                                            else Res.drawable.ic_play_circle_fill
+                                        ),
+                                        contentDescription = stringResource(
+                                            if (isPlaying) Res.string.pause else Res.string.play
+                                        ),
                                         modifier = Modifier.size(50.dp)
                                     )
                                 }
@@ -395,8 +417,8 @@ fun PlayerScreen() {
                                     onClick = { playbackUi.skipToNext() }
                                 ) {
                                     Icon(
-                                        painter = uiIcon("next"),
-                                        contentDescription = uiString("next"),
+                                        painter = painterResource(Res.drawable.next),
+                                        contentDescription = stringResource(Res.string.next),
                                         modifier = Modifier.size(35.dp)
                                     )
                                 }
@@ -405,8 +427,8 @@ fun PlayerScreen() {
                                     onClick = { isShowBottomSheet = true }
                                 ) {
                                     Icon(
-                                        painter = uiIcon("outline_queue_music_24"),
-                                        contentDescription = uiString("play_list"),
+                                        painter = painterResource(Res.drawable.outline_queue_music_24),
+                                        contentDescription = stringResource(Res.string.play_list),
                                         modifier = Modifier.size(35.dp)
                                     )
                                 }
@@ -494,32 +516,37 @@ fun ExpandedPlaybackControls(
         }
         IconButton(modifier = Modifier.size(42.dp), onClick = onPrev) {
             Icon(
-                painter = uiIcon("previous"),
-                contentDescription = uiString("previous"),
+                painter = painterResource(Res.drawable.previous),
+                contentDescription = stringResource(Res.string.previous),
                 tint = Color.White,
                 modifier = Modifier.size(30.dp)
             )
         }
         IconButton(modifier = Modifier.size(54.dp), onClick = onTogglePlay) {
             Icon(
-                painter = uiIcon(if (isPlaying) "ic_pause_circle_fill" else "ic_play_circle_fill"),
-                contentDescription = uiString(if (isPlaying) "pause" else "play"),
+                painter = painterResource(
+                    if (isPlaying) Res.drawable.ic_pause_circle_fill
+                    else Res.drawable.ic_play_circle_fill
+                ),
+                contentDescription = stringResource(
+                    if (isPlaying) Res.string.pause else Res.string.play
+                ),
                 tint = Color.White,
                 modifier = Modifier.size(48.dp)
             )
         }
         IconButton(modifier = Modifier.size(42.dp), onClick = onNext) {
             Icon(
-                painter = uiIcon("next"),
-                contentDescription = uiString("next"),
+                painter = painterResource(Res.drawable.next),
+                contentDescription = stringResource(Res.string.next),
                 tint = Color.White,
                 modifier = Modifier.size(30.dp)
             )
         }
         IconButton(modifier = Modifier.size(42.dp), onClick = onShowPlaylist) {
             Icon(
-                painter = uiIcon("outline_queue_music_24"),
-                contentDescription = uiString("play_list"),
+                painter = painterResource(Res.drawable.outline_queue_music_24),
+                contentDescription = stringResource(Res.string.play_list),
                 tint = Color.White,
                 modifier = Modifier.size(30.dp)
             )
@@ -543,27 +570,27 @@ private fun TransparentTopBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             CircleIconButton(
-                iconRes = "outline_arrow_back_24",
-                contentDesc = uiString("back"),
+                icon = Res.drawable.outline_arrow_back_24,
+                contentDesc = stringResource(Res.string.back),
                 onClick = onBack
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // 添加到歌单与评论：横屏下也要能操作（与竖屏底部的两个按钮对应）。
                 CircleIconButton(
-                    iconRes = "baseline_add_circle_outline_24",
-                    contentDesc = uiString("batch_add_to_playlist"),
+                    icon = Res.drawable.baseline_add_circle_outline_24,
+                    contentDesc = stringResource(Res.string.batch_add_to_playlist),
                     onClick = onAddToPlaylist,
                 )
                 CircleIconButton(
-                    iconRes = "ic_comment_24",
-                    contentDesc = uiString("comments"),
+                    icon = Res.drawable.ic_comment_24,
+                    contentDesc = stringResource(Res.string.comments),
                     onClick = onComment,
                 )
                 // 下载入口跟随渠道：Std 不展示，Pro 才展示。
                 if (showDownload ?: LocalCapabilities.current.downloadsEnabled) {
                     CircleIconButton(
-                        iconRes = "baseline_download_24",
-                        contentDesc = uiString("download"),
+                        icon = Res.drawable.baseline_download_24,
+                        contentDesc = stringResource(Res.string.download),
                         onClick = onDownload
                     )
                 }
@@ -574,7 +601,7 @@ private fun TransparentTopBar(
 
 @Composable
 private fun CircleIconButton(
-    iconRes: String,
+    icon: DrawableResource,
     contentDesc: String,
     onClick: () -> Unit
 ) {
@@ -586,7 +613,7 @@ private fun CircleIconButton(
             .background(Color.Black.copy(alpha = 0.3f))
     ) {
         Icon(
-            painter = uiIcon(iconRes),
+            painter = painterResource(icon),
             contentDescription = contentDesc,
             tint = Color.White,
             modifier = Modifier.size(18.dp)
@@ -649,8 +676,8 @@ fun FloatingControlCard(
                     onClick = onPrev
                 ) {
                     Icon(
-                        painter = uiIcon("previous"),
-                        contentDescription = uiString("previous"),
+                        painter = painterResource(Res.drawable.previous),
+                        contentDescription = stringResource(Res.string.previous),
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -659,8 +686,13 @@ fun FloatingControlCard(
                     onClick = onTogglePlay
                 ) {
                     Icon(
-                        painter = uiIcon(if (isPlaying) "ic_pause_circle_fill" else "ic_play_circle_fill"),
-                        contentDescription = uiString(if (isPlaying) "pause" else "play"),
+                        painter = painterResource(
+                            if (isPlaying) Res.drawable.ic_pause_circle_fill
+                            else Res.drawable.ic_play_circle_fill
+                        ),
+                        contentDescription = stringResource(
+                            if (isPlaying) Res.string.pause else Res.string.play
+                        ),
                         modifier = Modifier.size(50.dp)
                     )
                 }
@@ -669,8 +701,8 @@ fun FloatingControlCard(
                     onClick = onNext
                 ) {
                     Icon(
-                        painter = uiIcon("next"),
-                        contentDescription = uiString("next"),
+                        painter = painterResource(Res.drawable.next),
+                        contentDescription = stringResource(Res.string.next),
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -679,8 +711,8 @@ fun FloatingControlCard(
                     onClick = onShowPlaylist
                 ) {
                     Icon(
-                        painter = uiIcon("outline_queue_music_24"),
-                        contentDescription = uiString("play_list"),
+                        painter = painterResource(Res.drawable.outline_queue_music_24),
+                        contentDescription = stringResource(Res.string.play_list),
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -750,7 +782,7 @@ private fun ExpandedContent(
             verticalArrangement = Arrangement.Top
         ) {
             Text(
-                text = "${songName ?: uiString("unknow_song_name")} — ${artist ?: uiString("unknow_song_artists")}",
+                text = "${songName ?: stringResource(Res.string.unknow_song_name)} — ${artist ?: stringResource(Res.string.unknow_song_artists)}",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = Color.White,

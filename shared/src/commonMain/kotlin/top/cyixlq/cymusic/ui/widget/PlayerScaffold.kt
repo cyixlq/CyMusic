@@ -2,7 +2,6 @@ package top.cyixlq.cymusic.ui.widget
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -10,88 +9,71 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import top.cyixlq.cymusic.ui.LocalCapabilities
-import top.cyixlq.cymusic.ui.LocalPlaybackUi
-
-/** 迷你播放器占位高度：卡片自身高 64dp + 上下 6dp 外边距。 */
-val PLAYER_CARD_RESERVED_HEIGHT: Dp = 84.dp
 
 /**
- * 带底部迷你播放器的二级页面骨架（需求：每个页面都要有迷你播放器）。
+ * 迷你播放器占位高度：卡片内容 64dp + 行内上下内边距 8dp×2 + 卡片外边距 6dp×2 = 92dp。
  *
- * 关键点是**列表要延伸到迷你播放器下方**，否则液态玻璃拿不到可折射的内容、
- * 看不到效果。做法与首页一致：内容区铺满整个 Scaffold，迷你播放器叠在底部，
- * 列表用 [contentBottomPadding] 预留出播放器高度，保证最后一项能滚到播放器上方。
+ * 紧凑与展开两种形态都只有一行控件，高度相同。
+ */
+val PLAYER_CARD_RESERVED_HEIGHT: Dp = 92.dp
+
+/**
+ * 全局播放卡片当前占用的高度；没有歌在播、或在播放页时为 0dp。
+ *
+ * 页面用它给自己列表的底部预留空间，避免最后一项被卡片盖住。
+ * 由 `AppNav` 壳层提供——页面不再自己知道卡片是否存在，也不再自己渲染它。
+ */
+val LocalGlobalPlayerBar = staticCompositionLocalOf { 0.dp }
+
+/**
+ * 二级页面的骨架：工具栏 + 内容。
+ *
+ * 迷你播放卡片已上移到 `AppNav` 壳层，这里**不再渲染卡片**，只负责：
+ * 1. 让内容铺到窗口底部（卡片叠在它上面，玻璃才有东西可折射）；
+ * 2. 按 [LocalGlobalPlayerBar] 给列表底部预留可滚动空间。
+ *
+ * 卡片上移后 backdrop 也归壳层了：页面自己的 backdrop 只能折射自己那一屏，
+ * 壳层的能折射整个内容区。
  */
 @Composable
 fun PlayerScaffold(
     toolbar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    /** 列表底部需要额外预留的高度，通常等于迷你播放器高度。 */
-    contentBottomPadding: Dp = PLAYER_CARD_RESERVED_HEIGHT,
-    /** 设置页及其子页面不展示迷你播放器（需求：设置界面不需要播放器卡片）。 */
-    showPlayer: Boolean = true,
+    /** 列表底部需要额外预留的高度；默认取全局卡片当前占高。 */
+    contentBottomPadding: Dp = LocalGlobalPlayerBar.current,
     content: @Composable (contentPadding: PaddingValues) -> Unit,
 ) {
-    val playbackState by LocalPlaybackUi.current.state.collectAsStateWithLifecycle()
-    // 宿主自带全局播放条时（桌面端）这里不为迷你卡片预留底部空间。
-    val hostBar = LocalCapabilities.current.hostProvidesPlayerBar
-    val hasPlayer = showPlayer && !hostBar && playbackState.currentPlayInfo != null
-    // 迷你播放器会额外占用导航栏高度，列表底部要一并让出。
-    // 宿主自带全局播放条时（桌面）没有系统导航栏，别为它让出空间。
-    val navigationBarPadding = if (LocalCapabilities.current.hostProvidesPlayerBar) {
-        0.dp
-    } else {
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    }
-    val backgroundColor = MaterialTheme.colorScheme.background
-    val backdrop = rememberLayerBackdrop {
-        drawRect(backgroundColor)
-        drawContent()
-    }
+    // 导航栏不透明，画到它下面只是重复绘制。内容止于导航栏顶部，
+    // 但仍盖到全局卡片下方，供玻璃折射。
+    val navigationBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = toolbar,
-        bottomBar = {
-            // 宿主自带全局播放条时（桌面端）不再渲染迷你卡片，否则会重复。
-            if (showPlayer && !LocalCapabilities.current.hostProvidesPlayerBar) {
-                Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
-                    PlayerCard(backdrop = backdrop)
-                }
-            }
-        },
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(backdrop)
                 .padding(
                     top = innerPadding.calculateTopPadding(),
                     start = innerPadding.calculateLeftPadding(LayoutDirection.Ltr),
                     end = innerPadding.calculateRightPadding(LayoutDirection.Ltr),
-                    // 导航栏不透明，画到它下面只是重复绘制。内容区收在导航栏顶部：
-                    // 仍盖到迷你播放器下方供玻璃折射，但不再多叠一层看不见的绘制。
                     bottom = navigationBarPadding,
                 ),
         ) {
             content(
                 PaddingValues(
-                    // 播放器高度只在下半部分预留：内容仍绘制到播放器下方，可被玻璃折射。
-                    bottom = if (hasPlayer) contentBottomPadding else 0.dp,
+                    // 卡片高度只在下半部分预留：内容仍绘制到卡片下方，可被玻璃折射。
+                    bottom = contentBottomPadding,
                 ),
             )
         }
@@ -110,51 +92,21 @@ fun FloatingToolbarPlayerScaffold(
     toolbar: @Composable (collapsedFraction: Float) -> Unit,
     collapsedFraction: Float,
     modifier: Modifier = Modifier,
-    contentBottomPadding: Dp = PLAYER_CARD_RESERVED_HEIGHT,
-    showPlayer: Boolean = true,
+    contentBottomPadding: Dp = LocalGlobalPlayerBar.current,
     content: @Composable (contentPadding: PaddingValues) -> Unit,
 ) {
-    val playbackState by LocalPlaybackUi.current.state.collectAsStateWithLifecycle()
-    // 宿主自带全局播放条时（桌面端）这里不为迷你卡片预留底部空间。
-    val hostBar = LocalCapabilities.current.hostProvidesPlayerBar
-    val hasPlayer = showPlayer && !hostBar && playbackState.currentPlayInfo != null
-    // 迷你播放器自带导航栏内边距，列表底部也必须让出同样的高度，
-    // 否则最后一项会被播放器压住一截。
-    // 宿主自带全局播放条时（桌面）没有系统导航栏，别为它让出空间。
-    val navigationBarPadding = if (LocalCapabilities.current.hostProvidesPlayerBar) {
-        0.dp
-    } else {
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    }
-    val backgroundColor = MaterialTheme.colorScheme.background
-    val backdrop = rememberLayerBackdrop {
-        drawRect(backgroundColor)
-        drawContent()
-    }
+    // 与 [PlayerScaffold] 同理：内容止于导航栏顶部，避免在不可见区域重复绘制。
+    val navigationBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        bottomBar = {
-            // 宿主自带全局播放条时（桌面端）不再渲染迷你卡片，否则会重复。
-            if (showPlayer && !LocalCapabilities.current.hostProvidesPlayerBar) {
-                Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
-                    PlayerCard(backdrop = backdrop)
-                }
-            }
-        },
-    ) { _ ->
+    Scaffold(modifier = modifier.fillMaxSize()) { _ ->
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(backdrop)
-                    // 同上：内容止于导航栏顶部，避免在不可见区域重复绘制。
                     .padding(bottom = navigationBarPadding),
             ) {
                 content(
-                    PaddingValues(
-                        bottom = if (hasPlayer) contentBottomPadding else 0.dp,
-                    ),
+                    PaddingValues(bottom = contentBottomPadding),
                 )
             }
             // 工具栏背景：随滚动逐渐显现，展开时透明（露出封面大图）。

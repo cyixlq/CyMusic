@@ -18,10 +18,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
-import top.cyixlq.cymusic.ui.res.uiIcon
-import top.cyixlq.cymusic.ui.res.uiString
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.ic_thumb_placeholder
+import top.cyixlq.cymusic.resources.song_cover
 
 @Composable
 fun SongCard(
@@ -40,9 +43,9 @@ fun SongCard(
         ) {
             AsyncImage(
                 model = song.cover,
-                placeholder = uiIcon("ic_thumb_placeholder"),
-                error = uiIcon("ic_thumb_placeholder"),
-                contentDescription = uiString("song_cover"),
+                placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
+                error = painterResource(Res.drawable.ic_thumb_placeholder),
+                contentDescription = stringResource(Res.string.song_cover),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(50.dp).clip(CircleShape).align(Alignment.CenterVertically)
             )

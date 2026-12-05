@@ -286,6 +286,8 @@ class PlaybackCoordinatorTest {
         scope: TestScope,
         snapshots: PlaybackSnapshotStore = PlaybackSnapshotStore(MemoryStringStore()),
         clock: () -> Long = { 0L },
+        /** 歌曲 → 播放地址。返回空串表示「解析失败」，用于覆盖空地址分支。 */
+        playUri: (Song, Quality) -> String = ::defaultPlayUri,
     ) = PlaybackCoordinator(
         engine = engine,
         localLyricReader = reader,
@@ -294,6 +296,7 @@ class PlaybackCoordinatorTest {
         ioDispatcher = StandardTestDispatcher(scope.testScheduler),
         qualityProvider = { Quality.K320 },
         clock = clock,
+        playUri = playUri,
     )
 
     @Test
@@ -681,6 +684,37 @@ class PlaybackCoordinatorTest {
             "当前曲目换源：换条目 → 回到原位置 → 恢复播放",
         )
         assertEquals("tx:1:320k", engine.currentItem()?.key)
+    }
+
+    /**
+     * 8d. 换源目标同样解析失败（空地址）：原地停住，不 `skipToIndex`。
+     *
+     * 若这里照常 `skipToIndex`，引擎的空地址分支会按默认参数自动前进一首，
+     * 用户就在换源失败后被甩到下一首。正确行为是保留 `replaceItem` 写好的失败文案、
+     * 把当前项停在这一条上。
+     */
+    @Test
+    fun switchSourceWithBlankReplacementStaysOnTheSameItem() = runTest {
+        val engine = CoordinatorFakeEngine()
+        val origin = coordinatorSong(id = "1")
+        // 换源目标解析为空地址；其余歌曲正常。
+        val coordinator = coordinator(
+            engine,
+            scope = this,
+            playUri = { song, _ -> if (song.platform == Platform.TX) "" else "https://example.test/${song.id}" },
+        )
+        coordinator.playSongs(listOf(origin, coordinatorSong(id = "2")))
+        engine.calls.clear()
+
+        coordinator.switchSource(origin = origin, target = coordinatorSong(platform = Platform.TX, id = "1"))
+
+        assertEquals(
+            listOf("replaceItem(0)"),
+            engine.calls,
+            "目标地址为空时只换条目：不 skipToIndex、不 seek、不改播放意图",
+        )
+        assertEquals(0, engine.currentIndex(), "必须停在原条目上，不能被甩到下一首")
+        assertEquals(2, engine.itemCount(), "后续歌曲仍在队列里")
     }
 
     /** 8c. 换源前处于暂停态：换完必须保持暂停，不能自动播。 */
