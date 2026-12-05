@@ -173,7 +173,13 @@ class VlcPlayerEngine(
             items[index] = item
             wasCurrent = index == current
         }
-        if (wasCurrent) playCurrent(playWhenReady = true) else post { listener?.onQueueChanged() }
+        // 替换当前项（换源 / 降级音质）时不要因为新地址为空就自动前进：
+        // 失败应停在原地并保留解析侧的文案，而不是把用户甩到下一首。
+        if (wasCurrent) {
+            playCurrent(playWhenReady = true, autoAdvanceOnBlank = false)
+        } else {
+            post { listener?.onQueueChanged() }
+        }
     }
 
     override fun append(items: List<PlayerEngine.Item>) {
@@ -298,7 +304,15 @@ class VlcPlayerEngine(
 
     // ---- 内部 ----
 
-    private fun playCurrent(playWhenReady: Boolean) {
+    /**
+     * @param autoAdvanceOnBlank 空地址时是否自动越过这一项。
+     *
+     * 队列自然前进 / 用户点「下一首」时为 `true`：一首解析不出来不该把后面的歌一起赔进去。
+     * **替换当前项时应为 `false`**（见 [replaceItem]）：换源失败时若自动前进，
+     * 用户会莫名其妙跳到下一首，而且 `PlaybackCoordinator.switchSource` 随后还会再调
+     * 一次 [skipToIndex]，导致连跳两首。替换的场景应该停在原地、保留失败文案。
+     */
+    private fun playCurrent(playWhenReady: Boolean, autoAdvanceOnBlank: Boolean = true) {
         val item: PlayerEngine.Item?
         synchronized(this) { item = items.getOrNull(current) }
         val p = player ?: return
@@ -336,7 +350,7 @@ class VlcPlayerEngine(
                 blankSkips += 1
                 blankSkips < items.size
             }
-            if (playWhenReady && skip) {
+            if (playWhenReady && skip && autoAdvanceOnBlank) {
                 post {
                     if (!advanceInternal(autoPlay = true)) {
                         pendingPlay = false
