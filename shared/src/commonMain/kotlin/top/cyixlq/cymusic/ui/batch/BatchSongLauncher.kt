@@ -39,11 +39,20 @@ enum class BatchEntry {
  * 「添加到歌单」「加入播放队列」，不再出现下载（文件已在设备上）。
  * 显隐必须由入口决定而不是由勾选状态推导——未勾选时选中集合为空，
  * 用 `none { it.isLocalFile }` 判断会得到 true，导致按钮忽隐忽现。
+ *
+ * [asChild] 表示**入口在哪一层**（spec §4.5）：
+ * - `false`（默认）：从内容页的操作行进多选 → 多选页**替换第三栏**。
+ * - `true`：从第三栏的详情页进多选 → 多选页在第三栏内**入栈**，返回能回到那个详情。
+ *
+ * 没有单一正确答案，所以不给它挑默认值蒙混：默认 `false` 只对应「内容页」这一侧，
+ * 第三栏里的每个调用点都必须显式传 `true`。传错的表现是返回到错误的层级
+ * （要么第三栏详情被弹掉，要么多选页退出后落到一个已无意义的中间页）。
  */
 fun openBatchSongs(
     songs: List<Song>,
     removeFromPlaylistId: Long? = null,
     localLibrary: Boolean = false,
+    asChild: Boolean = false,
 ) {
     BatchSongSnapshot.songs = songs
     BatchSongSnapshot.localLibrary = localLibrary
@@ -52,5 +61,6 @@ fun openBatchSongs(
         removeFromPlaylistId != null -> BatchEntry.LocalPlaylist
         else -> BatchEntry.Online
     }
-    LocalNavController.get()?.add(Route.BatchSongs(removeFromPlaylistId))
+    val route = Route.BatchSongs(removeFromPlaylistId)
+    if (asChild) LocalNavController.openAsChild(route) else LocalNavController.openAsDetail(route)
 }

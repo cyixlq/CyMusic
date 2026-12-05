@@ -186,7 +186,15 @@ fun MyPlaylistDetailScreen(
                             onPlayAll = { playbackUi.playSongs(all) },
                             enabled = all.isNotEmpty(),
                             onSearch = { openSongFilter(all, name) },
-                            onBatch = { openBatchSongs(all, removeFromPlaylistId = playlistId) },
+                            // 自建歌单详情在第三栏：多选页入栈，返回落回这个歌单
+                            // （批量换源做完也要能退回来，不能把歌单弹掉）。
+                            onBatch = {
+                                openBatchSongs(
+                                    all,
+                                    removeFromPlaylistId = playlistId,
+                                    asChild = true,
+                                )
+                            },
                         )
                     }
                     itemsIndexed(all, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->

@@ -77,7 +77,6 @@ fun SearchScreen() {
     val hasSearched by searchViewModel.hasSearched.collectAsStateWithLifecycle()
     val suggestions by searchViewModel.suggestions.collectAsStateWithLifecycle()
     val hotWords by searchViewModel.hotWords.collectAsStateWithLifecycle()
-    val nav = LocalNavController.get()
 
     // 进入搜索页就拉一次热搜（与平台无关，只请求一次）。
     LaunchedEffect(Unit) { searchViewModel.ensureHotWords() }
@@ -225,7 +224,8 @@ fun SearchScreen() {
                         hasError = error != null,
                         onRefresh = { searchViewModel.searchSong() },
                         contentPadding = PaddingValues(bottom = bottomPadding),
-                        onOpenBatch = { openBatchSongs(searchResult) },
+                        // 搜索结果在第三栏：多选页入栈，返回保留搜索页与查询词。
+                        onOpenBatch = { openBatchSongs(searchResult, asChild = true) },
                         hasMore = songsNextPage != null,
                         loadingMore = loadingMoreSongs,
                         onLoadMore = { searchViewModel.loadMoreSongs() },
@@ -237,7 +237,12 @@ fun SearchScreen() {
                         playlists = playlistResult,
                         hasError = playlistError != null,
                         onOpenPlaylist = { summary ->
-                            nav?.add(Route.PlaylistDetail(summary.platform.id, summary.id))
+                            // 搜索页在**第三栏**里：这里点出的歌单必须入栈，不能替换。
+                            // 若用 openAsDetail，搜索页会连同查询词与整页结果一起被弹掉，
+                            // 用户返回时落回首页、得重新搜一遍（spec §4.5）。
+                            LocalNavController.openAsChild(
+                                Route.PlaylistDetail(summary.platform.id, summary.id),
+                            )
                         },
                         contentPadding = PaddingValues(bottom = bottomPadding),
                         hasMore = playlistNextPage != null,

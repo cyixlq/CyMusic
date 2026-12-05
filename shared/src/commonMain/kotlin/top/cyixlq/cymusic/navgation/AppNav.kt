@@ -140,14 +140,16 @@ fun AppNav(hooks: AppNavPlatformHooks) {
     // 但**首页仍作为列表窗格显示着**——此时导航区若隐藏，用户就被困在
     // 详情页里出不去了。所以判据是「栈里还有没有首页」，而不是「栈顶是不是首页」。
     //
-    // 二级页是否全屏由各自的路由语义决定：设置、关于这类独占页面会把首页留在
-    // 栈底但整页覆盖，需要隐藏导航区。用一个白名单表达这个区别。
-    val backStackKey = backStack.lastOrNull()
-    val hasHomeInStack = backStack.any { it is Route.Home }
-    // 显示条件：栈里有首页，且栈顶不是「独占整页」的二级页。
-    // 歌单/榜单详情属于窗格内容（栈顶是它，但首页仍在旁边），导航区要留着。
+    // 唯一的例外是播放页：它是**唯一**没有窗格元数据的整页路由
+    // （`NavDisplay.transitionSpec` 竖滑，不是 `detailPane()`），盖住整个窗口，
+    // 因此导航区与顶栏一起隐藏。其余页面（含设置/关于/本地音乐/搜索）都是
+    // `detailPane()`：窄屏下它们占满一栏看起来像整页，宽屏下则与首页并排——
+    // 两种形态都该留着导航区。
+    //
+    // **不要**再按路由白名单判断「是否整页」：Task 2 把所有二级页改成 detailPane 后，
+    // 白名单会让宽屏下的搜索/设置页旁边留一个没有顶栏、没有导航区的裸列表。
     val showNavigation =
-        hasHomeInStack && (backStackKey as? Route)?.isFullScreen() == false
+        backStack.any { it is Route.Home } && backStack.lastOrNull() !is Route.Player
     val navState = rememberNavigationSuiteScaffoldState()
     LaunchedEffect(showNavigation) {
         if (showNavigation) navState.show() else navState.hide()
@@ -233,7 +235,10 @@ fun AppNav(hooks: AppNavPlatformHooks) {
             if (showNavigation) {
                 HomeTopBar(
                     tab = currentTab,
-                    onSearch = { backStack.add(Route.Search) },
+                    // 顶栏是**内容页**的 chrome（标题取自首页页签），所以搜索是「内容页点出」
+                    // → 替换第三栏。用 openAsDetail 还顺带解决重复点：栈里已有搜索页时
+                    // 再点一次不会堆出 `[Home, Search, Search]`。
+                    onSearch = { backStack.openAsDetail(Route.Search) },
                 )
             }
             NavDisplay<NavKey>(
@@ -308,8 +313,10 @@ fun AppNav(hooks: AppNavPlatformHooks) {
                         ) {
                             SettingsScreen(
                                 onBack = { backStack.removeLastOrNull() },
-                                onOpenAbout = { backStack.add(Route.About) },
-                                onOpenDesktopLyric = { backStack.add(Route.DesktopLyricSettings) },
+                                // 设置页在第三栏：它点出的两个子页都要入栈，
+                                // 返回才能落回设置页而不是直接回到首页。
+                                onOpenAbout = { backStack.openAsChild(Route.About) },
+                                onOpenDesktopLyric = { backStack.openAsChild(Route.DesktopLyricSettings) },
                             )
                         }
                         is Route.DesktopLyricSettings -> NavEntry(
@@ -456,41 +463,6 @@ private fun HomeTopBar(tab: Int, onSearch: () -> Unit) {
             }
         },
     )
-}
-
-/**
- * 该路由是否是「独占整页」——会把首页盖住，因此要隐藏导航区。
- *
- * 判断依据是**页面是否是窗格内容**，而不是它是否在栈顶：
- * - 歌单/榜单详情 → 窗格内容，首页仍在旁边显示 → 保留导航区
- * - 设置/关于/播放页/搜索等 → 整页覆盖 → 隐藏导航区
- *
- * 穷尽 `when`：新增 `Route` 子类若不在这里归类，编译会失败，逼你显式表态，
- * 避免又出现「加了新页面却忘了决定导航区该不该显示」这类问题。
- */
-private fun Route.isFullScreen(): Boolean = when (this) {
-    // 窗格内容：与首页并排或作为其详情，首页仍在显示。
-    // 哨兵**会**成为栈顶（宽屏下它就是栈里最后一条），所以它必须归类为
-    // 「不是整页覆盖」，否则宽屏首页的导航区会消失——那正是最需要它的地方。
-    is Route.Home,
-    is Route.DetailPlaceholder,
-    is Route.PlaylistDetail,
-    is Route.MyPlaylistDetail,
-    is Route.BoardDetail,
-    -> false
-
-    // 整页覆盖：首页被完全盖住，隐藏导航区（页面自带返回）。
-    is Route.Player,
-    is Route.Search,
-    is Route.Settings,
-    is Route.LocalMusic,
-    is Route.SongFilter,
-    is Route.AddToPlaylist,
-    is Route.BatchSongs,
-    is Route.BatchSwitch,
-    is Route.About,
-    is Route.DesktopLyricSettings,
-    -> true
 }
 
 /** 导航区的一个页签。抽出来避免三段几乎相同的 `NavigationSuiteItem` 重复。 */

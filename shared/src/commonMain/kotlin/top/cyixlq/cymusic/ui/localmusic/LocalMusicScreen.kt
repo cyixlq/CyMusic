@@ -381,7 +381,8 @@ fun LocalSongsTab(
                     onPlayAll = { playbackUi.playSongs(songs) },
                     enabled = songs.isNotEmpty(),
                     onSearch = onSearch,
-                    onBatch = { openBatchSongs(songs, localLibrary = true) },
+                    // 本地页在第三栏：多选页入栈，返回落回本地列表。
+                    onBatch = { openBatchSongs(songs, localLibrary = true, asChild = true) },
                     trailingText = stringResource(Res.string.local_music_count, songs.size),
                 )
             }
@@ -429,7 +430,7 @@ private fun DownloadTab(
             onPlayAll = { playbackUi.playSongs(downloadedSongs) },
             enabled = downloadedSongs.isNotEmpty(),
             onSearch = onSearch,
-            onBatch = { openBatchSongs(downloadedSongs, localLibrary = true) },
+            onBatch = { openBatchSongs(downloadedSongs, localLibrary = true, asChild = true) },
             trailingText = stringResource(Res.string.local_music_count, downloadedSongs.size),
         )
         DownloadTaskList(

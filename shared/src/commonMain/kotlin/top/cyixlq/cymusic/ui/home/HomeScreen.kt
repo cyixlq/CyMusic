@@ -62,12 +62,14 @@ fun HomeScreen(
 ) {
     val pagerState = rememberPagerState(initialPage = tab, pageCount = { HomeTab.COUNT })
     val scope = rememberCoroutineScope()
-    val nav = LocalNavController.get()
+    // 首页是**内容页**（第一栏）：这里点出的任何页面都替换第三栏，而不是入栈。
+    // 用 openAsDetail 而不是 add，才能保证「首页之上恰好一个条目」——
+    // 否则从详情页里的入口再点一次会越堆越深，宽屏下第三栏的返回要按好几下。
     val onOpenPlaylist: (PlaylistSummary) -> Unit = { summary ->
-        nav?.add(Route.PlaylistDetail(summary.platform.id, summary.id))
+        LocalNavController.openAsDetail(Route.PlaylistDetail(summary.platform.id, summary.id))
     }
     val onOpenBoard: (Board) -> Unit = { board ->
-        nav?.add(
+        LocalNavController.openAsDetail(
             Route.BoardDetail(
                 platform = board.platform.id,
                 boardId = board.id,
@@ -129,9 +131,9 @@ fun HomeScreen(
                         onOpenBoard = onOpenBoard,
                     )
                     HomeTab.MINE -> MinePage(
-                        onOpenPlaylist = { id -> nav?.add(Route.MyPlaylistDetail(id)) },
-                        onOpenSettings = { nav?.add(Route.Settings) },
-                        onOpenLocalMusic = { nav?.add(Route.LocalMusic) },
+                        onOpenPlaylist = { id -> LocalNavController.openAsDetail(Route.MyPlaylistDetail(id)) },
+                        onOpenSettings = { LocalNavController.openAsDetail(Route.Settings) },
+                        onOpenLocalMusic = { LocalNavController.openAsDetail(Route.LocalMusic) },
                         bottomContentPadding = bottomBarHeight,
                     )
                 }

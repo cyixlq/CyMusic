@@ -139,7 +139,8 @@ fun BoardDetailScreen(
                         SongListActions(
                             onPlayAll = { playbackUi.playSongs(state.songs) },
                             enabled = state.songs.isNotEmpty(),
-                            onBatch = { openBatchSongs(state.songs) },
+                            // 榜单详情在第三栏：多选页入栈，返回落回这个榜单。
+                            onBatch = { openBatchSongs(state.songs, asChild = true) },
                         )
                     }
                     itemsIndexed(state.songs, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->

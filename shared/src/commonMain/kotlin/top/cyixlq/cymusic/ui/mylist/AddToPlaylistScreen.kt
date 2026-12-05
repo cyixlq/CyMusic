@@ -61,11 +61,20 @@ object AddToPlaylistSnapshot {
     var songs: List<Song> = emptyList()
 }
 
-/** 打开「添加到歌单」页（替代原先的底部弹框）。 */
+/**
+ * 打开「添加到歌单」页（替代原先的底部弹框）。
+ *
+ * 用 [LocalNavController.openAsChild] 而不是直接 `add`：这个入口来自**歌曲菜单**，
+ * 可能出现在任何一层。栈里只有首页时它退化成「直接压入」（与 openAsDetail 同结果）；
+ * 出现在第三栏的列表里时则保留那一页，取消/收藏完能回到原处。
+ *
+ * 从播放页进来时 `openAsChild` 会先把 `Player` 弹掉：播放页没有窗格元数据，
+ * 留在栈里会让场景计算拼出空窗格（spec §4.5）。
+ */
 fun openAddToPlaylist(songs: List<Song>) {
     if (songs.isEmpty()) return
     AddToPlaylistSnapshot.songs = songs
-    LocalNavController.get()?.add(Route.AddToPlaylist)
+    LocalNavController.openAsChild(Route.AddToPlaylist)
 }
 
 /**

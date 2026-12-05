@@ -57,12 +57,18 @@ object SongFilterSnapshot {
     var title: String? = null
 }
 
-/** 打开歌曲筛选页。 */
+/**
+ * 打开歌曲筛选页。
+ *
+ * 走 [top.cyixlq.cymusic.navgation.openAsChild]：筛选页的入口全都在**第三栏**
+ * （歌单详情、榜单详情、本地/下载），保留当前页面才能让「返回」落回那个列表。
+ */
 fun openSongFilter(songs: List<Song>, title: String? = null) {
     SongFilterSnapshot.songs = songs
     SongFilterSnapshot.title = title
-    top.cyixlq.cymusic.navgation.LocalNavController.get()
-        ?.add(top.cyixlq.cymusic.navgation.Route.SongFilter)
+    top.cyixlq.cymusic.navgation.LocalNavController.openAsChild(
+        top.cyixlq.cymusic.navgation.Route.SongFilter,
+    )
 }
 
 /**
