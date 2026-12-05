@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.Song
+import top.cyixlq.cymusic.navgation.isDetailPane
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.back
 import top.cyixlq.cymusic.resources.outline_arrow_back_24
@@ -106,11 +107,15 @@ fun SongFilterScreen(onBack: () -> Unit) {
                 .padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    painter = painterResource(Res.drawable.outline_arrow_back_24),
-                    contentDescription = stringResource(Res.string.back),
-                )
+            // 双窗格下左侧列表常驻，返回箭头多余——用户点另一项就换了内容。
+            // 窄屏单栏时仍要它：那一栏就是整屏。
+            if (!isDetailPane()) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        painter = painterResource(Res.drawable.outline_arrow_back_24),
+                        contentDescription = stringResource(Res.string.back),
+                    )
+                }
             }
             // 返回键就在左边，不再放「取消」——两个按钮做同一件事。
             SearchInput(

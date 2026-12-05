@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import top.cyixlq.cymusic.navgation.isDetailPane
 import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.data.DownloadTask
 import top.cyixlq.cymusic.model.bean.Song
@@ -240,11 +241,19 @@ fun LocalMusicToolbar(
             .padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ToolbarCircleButton(onClick = onBack) {
-            Icon(
-                painter = painterResource(Res.drawable.outline_arrow_back_24),
-                contentDescription = stringResource(Res.string.back),
-            )
+        // 双窗格下左侧列表常驻，返回箭头多余（与 `AppToolBar` 的 `showBackButton` 同理）。
+        // 窄屏单栏时仍要它：那一栏就是整屏。
+        if (!isDetailPane()) {
+            ToolbarCircleButton(onClick = onBack) {
+                Icon(
+                    painter = painterResource(Res.drawable.outline_arrow_back_24),
+                    contentDescription = stringResource(Res.string.back),
+                )
+            }
+        } else {
+            // 与返回键等宽的占位（40dp 外框 + 4dp 内边距）：少了它两个页签会往左挪一截，
+            // 与右侧「下载页签不留空菜单」的占位是同一个理由。
+            Spacer(Modifier.size(48.dp))
         }
         Row(
             modifier = Modifier.weight(1f),

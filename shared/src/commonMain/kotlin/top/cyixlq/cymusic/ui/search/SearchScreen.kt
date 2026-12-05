@@ -39,6 +39,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
+import top.cyixlq.cymusic.navgation.isDetailPane
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.back
 import top.cyixlq.cymusic.resources.no_search_suggestions_yet
@@ -107,11 +108,15 @@ fun SearchScreen() {
                     .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { LocalNavController.get()?.removeLastOrNull() }) {
-                    Icon(
-                        painter = painterResource(Res.drawable.outline_arrow_back_24),
-                        contentDescription = stringResource(Res.string.back),
-                    )
+                // 双窗格下左侧列表常驻，返回箭头多余——用户点另一项就换了内容。
+                // 窄屏单栏时仍要它：那一栏就是整屏。
+                if (!isDetailPane()) {
+                    IconButton(onClick = { LocalNavController.get()?.removeLastOrNull() }) {
+                        Icon(
+                            painter = painterResource(Res.drawable.outline_arrow_back_24),
+                            contentDescription = stringResource(Res.string.back),
+                        )
+                    }
                 }
                 SearchInput(
                     query = searchQuery,

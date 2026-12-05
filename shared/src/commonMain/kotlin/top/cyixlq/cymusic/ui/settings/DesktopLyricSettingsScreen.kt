@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
+import top.cyixlq.cymusic.navgation.isDetailPane
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
 import top.cyixlq.cymusic.ui.LocalToaster
@@ -80,6 +81,8 @@ fun DesktopLyricSettingsScreen(
             AppToolBar(
                 title = stringResource(Res.string.setting_desktop_lyric),
                 onBack = onBack,
+                // 双窗格下左侧列表常驻，返回箭头多余。
+                showBackButton = !isDetailPane(),
             )
         },
     ) { contentPadding ->

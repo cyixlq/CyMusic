@@ -41,6 +41,7 @@ import top.cyixlq.cymusic.data.settings.CacheLimit
 import top.cyixlq.cymusic.ui.widget.AppToolBar
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
 import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.navgation.isDetailPane
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.about_title
 import top.cyixlq.cymusic.resources.batch_quality_preferred
@@ -101,6 +102,8 @@ fun SettingsScreen(
             AppToolBar(
                 title = stringResource(Res.string.settings),
                 onBack = onBack,
+                // 双窗格下左侧列表常驻，返回箭头多余。
+                showBackButton = !isDetailPane(),
             )
         },
     ) { contentPadding ->
