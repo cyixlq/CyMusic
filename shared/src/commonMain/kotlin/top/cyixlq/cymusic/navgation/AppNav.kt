@@ -482,15 +482,17 @@ private fun AppNavContent(hooks: AppNavPlatformHooks) {
                         )
                     }
 
-                    // 提示面与卡片同层（`NavigationSuiteScaffold` 收缩后的内容区里），
-                    // 因此不会盖住左侧 rail / 底部导航栏。排在卡片**之后**，
-                    // 提示浮在卡片上方：卡片常驻而提示瞬时，瞬时元素压住常驻元素更合适。
-                    // 底部让出卡片高度，提示才不会被卡片压住。
+                    // 提示面排在卡片**之后**，提示浮在卡片上方：卡片常驻而提示瞬时，
+                    // 瞬时元素压住常驻元素更合适。底部让出卡片高度，提示才不会被卡片压住。
+                    //
+                    // **不要加 `fillMaxWidth()`**：Sonner 在两端的 `Toaster` 都渲染在
+                    // `Popup` 里（desktop 是 `Platform.jvm.kt` 的 `ToasterPopup`，
+                    // Android 同理），`modifier` 作用于**弹层内容**。撑满宽度后弹层自己
+                    // 占满整窗，`alignment = BottomCenter` 就无从居中——toast 会贴在窗口
+                    // 最左端（截图基线 `shell_toast_over_card.png` 曾因此拍在左下角）。
+                    // 只留底部内边距，弹层按内容宽度收缩，才能被居中。
                     SonnerToasterSurface(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(bottom = playerBarHeight),
+                        modifier = Modifier.padding(bottom = playerBarHeight),
                     )
                 }
             }
