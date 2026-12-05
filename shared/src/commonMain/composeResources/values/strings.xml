@@ -63,6 +63,7 @@
     <string name="tab_boards">榜单</string>
     <string name="tab_mine">我的</string>
     <string name="pls_select_playlist">从左侧选择一个歌单</string>
+    <string name="detail_placeholder_title">从左侧选择一个歌单或榜单</string>
     <string name="new_playlist">新建歌单</string>
     <string name="my_playlists_actions">歌单操作</string>
     <string name="import_playlist">导入歌单</string>

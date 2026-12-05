@@ -39,6 +39,7 @@ class RouteSerializationTest {
             Route.BatchSwitch(playlistId = 1L),
             Route.About,
             Route.DesktopLyricSettings,
+            Route.DetailPlaceholder,
         )
 
         for (route in routes) {
@@ -62,5 +63,6 @@ class RouteSerializationTest {
         is Route.BatchSwitch -> Route.BatchSwitch.serializer()
         is Route.About -> Route.About.serializer()
         is Route.DesktopLyricSettings -> Route.DesktopLyricSettings.serializer()
+        is Route.DetailPlaceholder -> Route.DetailPlaceholder.serializer()
     }
 }
