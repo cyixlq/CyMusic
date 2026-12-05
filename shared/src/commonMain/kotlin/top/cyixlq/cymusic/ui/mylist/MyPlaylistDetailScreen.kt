@@ -59,8 +59,8 @@ import top.cyixlq.cymusic.resources.sync_playlist_up_to_date
 import top.cyixlq.cymusic.resources.syncing_playlist
 import top.cyixlq.cymusic.resources.tab_mine
 
-/** 工具栏开始淡出的滚动距离（dp），与在线歌单详情保持一致。 */
-private val TOOLBAR_FADE_START_DP = 220.dp
+/** 工具栏开始淡出的滚动距离（dp），与在线歌单详情保持一致（头部已改为方形封面，见那边的注释）。 */
+private val TOOLBAR_FADE_START_DP = 120.dp
 
 @Composable
 fun MyPlaylistDetailScreen(

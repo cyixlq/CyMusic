@@ -347,6 +347,22 @@ class ShellScreenshotTest {
     fun narrowWindowFallsBackToSinglePane() =
         capture("shell_narrow", widthPx = 400f, heightPx = 860f)
 
+    /**
+     * 窄窗 + 歌单详情：验证头部在手机宽度下的排布。
+     *
+     * 头部改成「方形封面 + 右侧信息」后，窄屏是最容易出问题的一侧——
+     * 标题两行、作者 + 歌曲数一行，加上 120dp 封面，必须在 400dp 宽度里排得下。
+     */
+    @Test
+    fun narrowWindowShowsDetailHeader() = capture(
+        "shell_narrow_detail",
+        widthPx = 400f,
+        heightPx = 860f,
+        beforeCapture = {
+            onAllNodes(hasText("华语流行精选 1", substring = true)).onFirst().performClick()
+        },
+    )
+
     /** 宽窗 + 播放失败：Sonner 提示浮在全局卡片之上，不盖住左侧导航区。 */
     @Test
     fun playbackErrorToastFloatsAboveCard() = capture(

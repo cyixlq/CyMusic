@@ -41,8 +41,15 @@ import top.cyixlq.cymusic.resources.home_load_failed
 import top.cyixlq.cymusic.resources.home_no_songs
 import top.cyixlq.cymusic.resources.tab_playlists
 
-/** 工具栏开始淡出的滚动距离（dp）。超过后能保证 ToolBar 不遮挡列表内容。 */
-private val TOOLBAR_FADE_START_DP = 220.dp
+/**
+ * 工具栏开始淡出的滚动距离（dp）。
+ *
+ * 头部改成「方形封面 + 右侧信息」后展开高度只有约 140dp（原通栏封面是屏宽的 78%），
+ * 这里必须跟着调小：仍用 220dp 会让头部完全滚出屏幕后才开始出标题，
+ * 中间有一段「既没有头部标题、也没有工具栏标题」的空窗。
+ * 实测 120dp 时工具栏在头部收缩过半后出现，与头部淡出节奏衔接。
+ */
+private val TOOLBAR_FADE_START_DP = 120.dp
 
 @Composable
 fun PlaylistDetailScreen(

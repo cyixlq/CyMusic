@@ -36,8 +36,8 @@ import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.home_load_failed
 import top.cyixlq.cymusic.resources.home_no_songs
 
-/** 工具栏开始淡出的滚动距离（dp），与歌单详情保持一致。 */
-private val TOOLBAR_FADE_START_DP = 220.dp
+/** 工具栏开始淡出的滚动距离（dp），与歌单详情保持一致（头部已改为方形封面，见那边的注释）。 */
+private val TOOLBAR_FADE_START_DP = 120.dp
 
 /**
  * 榜单详情（Q22 已解除暂缓）。
