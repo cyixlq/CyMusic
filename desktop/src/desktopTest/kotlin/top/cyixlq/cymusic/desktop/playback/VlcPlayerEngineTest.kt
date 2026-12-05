@@ -6,9 +6,13 @@ import top.cyixlq.cymusic.playback.PlayerEngine
 /**
  * VLCJ 引擎的行为测试。
  *
- * 这些用例**不依赖 libVLC 是否安装**：
+ * 大部分用例**不依赖 libVLC 是否安装**：
  * - 缺 libVLC 时，[VlcPlayerEngine.ensureInitialized] 必须抛出带指引的异常，而不是崩溃或静默。
  * - 队列操作的纯逻辑（增删、模式推进）通过反射/局部状态验证。
+ *
+ * 例外：空地址跳过的两个用例需要真实 libVLC（要验证 prepare 是否被调用）。
+ * 缺 libVLC 时它们打印 SKIP 并返回，不算失败——随包运行时被 .gitignore 排除，
+ * 所以纯净的 CI 环境会走 SKIP 分支。
  */
 class VlcPlayerEngineTest {
 
