@@ -60,7 +60,7 @@ class BatchBottomBarVisibilityTest {
 
     private fun openBatch(localLibrary: Boolean) {
         // 先设置快照再渲染页面，避免依赖导航。
-        openBatchSongs(listOf(localSong("1"), localSong("2")), localLibrary = localLibrary)
+        openBatchSongs(listOf(localSong("1"), localSong("2")), asChild = true, localLibrary = localLibrary)
         composeTestRule.setContent {
             MaterialTheme {
                 // 必须显式 provide 渠道能力：BatchSongsScreen 读 LocalCapabilities，
@@ -80,7 +80,7 @@ class BatchBottomBarVisibilityTest {
 
     /** 从本地歌单（自建 / 导入副本）进入多选页。 */
     private fun openFromLocalPlaylist() {
-        openBatchSongs(listOf(onlineSong("1"), onlineSong("2")), removeFromPlaylistId = 7L)
+        openBatchSongs(listOf(onlineSong("1"), onlineSong("2")), asChild = true, removeFromPlaylistId = 7L)
         composeTestRule.setContent {
             MaterialTheme {
                 CompositionLocalProvider(
