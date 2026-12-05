@@ -62,6 +62,10 @@ class PlaybackErrorSeqTest {
         override fun setMode(mode: PlayerEngine.Mode) = Unit
         override fun snapshot() = PlayerEngine.Snapshot()
         override fun itemCount(): Int = items.size
+        /** 按 key/uri 造条目用；只有空地址那条用例需要曲目真的在队列里。 */
+        fun queue(vararg entries: PlayerEngine.Item) {
+            items.clear(); items.addAll(entries); index = 0
+        }
         override fun currentIndex(): Int = index
         override fun itemAt(index: Int): PlayerEngine.Item? = items.getOrNull(index)
         override fun currentItem(): PlayerEngine.Item? = items.getOrNull(index)
@@ -292,5 +296,83 @@ class PlaybackErrorSeqTest {
 
         assertEquals(0L, coordinator.state.value.errorSeq)
         assertNull(coordinator.state.value.errorMessage)
+    }
+
+    // ---- 规则 4：一次失败两处上报，只算一次 ----
+
+    /**
+     * **解析失败 → 空地址 → 引擎报错**：一道歌只失败了一次，用户只该看到**一条**提示，
+     * 而且要是信息更全的那条（解析原因），不是引擎的常量文案。
+     *
+     * 这是桌面最常见的失败路径：`DesktopPlaybackHost.resolvePlayUri` 超时/被拒时
+     * 返回空串，空串照样入队。若解析侧与引擎侧各自计数，`errorSeq` 会前进两次，
+     * 用户先看到「解析播放地址超时：歌名（音质）」，紧接着又闪一条没用的
+     * 「VLC 播放失败」。
+     *
+     * 两条链的约定：
+     * - 解析侧 `reportError(message)` **计数并写文案**（只有它知道曲名与原因）；
+     * - 引擎对**空地址**曲目的 error 是同一件事的重复上报，编排层直接丢弃。
+     */
+    @Test
+    fun engineErrorOnBlankUriDoesNotCountTwice() = runTest {
+        val engine = StubEngine().apply {
+            queue(
+                PlayerEngine.Item(
+                    key = "kw:1:320",
+                    uri = "",
+                    title = "测试曲目",
+                    artist = "",
+                    album = null,
+                    cover = null,
+                ),
+            )
+        }
+        val coordinator = coordinator(engine, scope = this, engineErrorsAreFinal = true)
+        val start = coordinator.state.value.errorSeq
+
+        // 解析失败：平台入口确认这一次失败（文案带曲名与原因）。
+        coordinator.reportError("解析播放地址超时：测试曲目（音质 320k）")
+        val afterResolve = coordinator.state.value.errorSeq
+        // 引擎随后对同一个空地址报错——桌面 `engineErrorsAreFinal = true`，
+        // 但这是同一次失败的第二次上报，不该再计数。
+        engine.emitError("VLC 播放失败")
+        val afterEngineError = coordinator.state.value.errorSeq
+
+        assertEquals(start + 1, afterResolve, "解析失败本身要计一次")
+        assertEquals(afterResolve, afterEngineError, "同一首歌的引擎错误不该让提示再闪一条")
+        assertEquals(
+            "解析播放地址超时：测试曲目（音质 320k）",
+            coordinator.state.value.errorMessage,
+            "保留解析侧那条——它带曲名与原因，引擎那句「VLC 播放失败」没有任何诊断价值",
+        )
+    }
+
+    /**
+     * 上一条的**反向守卫**：非空地址的引擎错误照常计数。
+     *
+     * 空地址的丢弃规则不能顺手把「真正的解码失败」也吞掉，否则桌面上
+     * 「自动切歌后第二首坏流再弹一次」就没法观察了。
+     */
+    @Test
+    fun engineErrorOnResolvedUriStillCounts() = runTest {
+        val engine = StubEngine().apply {
+            queue(
+                PlayerEngine.Item(
+                    key = "kw:2:320",
+                    uri = "https://cdn.example.com/b.flac",
+                    title = "另一首",
+                    artist = "",
+                    album = null,
+                    cover = null,
+                ),
+            )
+        }
+        val coordinator = coordinator(engine, scope = this, engineErrorsAreFinal = true)
+        val start = coordinator.state.value.errorSeq
+
+        engine.emitError("VLC 播放失败")
+
+        assertEquals(start + 1, coordinator.state.value.errorSeq)
+        assertEquals("VLC 播放失败", coordinator.state.value.errorMessage)
     }
 }

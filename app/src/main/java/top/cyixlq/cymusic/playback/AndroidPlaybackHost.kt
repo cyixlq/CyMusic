@@ -41,9 +41,12 @@ import top.cyixlq.cymusic.utils.shouldSkipAfterFailure
  * - **[top.cyixlq.cymusic.utils.PlaybackRepository]**：纯门面，调用点一行不改。
  *
  * 为什么失败处理留在这里：它要读 `PlaybackException` 的错误码、异常链、Media3 的
- * `STATE_*`，还要弹 Toast 与读字符串资源——全是 Android 专有的东西。编排层只提供
+ * `STATE_*`，还要读字符串资源——全是 Android 专有的东西。编排层只提供
  * [PlaybackCoordinator.retryCurrentAtLowerQuality] 与 [PlaybackCoordinator.reportError]
  * 这两个平台无关的落点。
+ *
+ * 提示不在这一层弹：确认放弃时只调 [PlaybackCoordinator.reportError]（推进
+ * `PlaybackState.errorSeq`），由壳层的 `PlaybackErrorToasts` 统一走 Sonner。
  *
  * 线程模型：所有公开方法都在主线程上工作；非主线程调用会被投递回主线程。
  */
@@ -352,7 +355,7 @@ object AndroidPlaybackHost {
         mainHandler.post(positionUpdater)
     }
 
-    // ---- 失败处理（Android 专有：Media3 错误码 + 音质降级 + Toast） ----
+    // ---- 失败处理（Android 专有：Media3 错误码 + 音质降级） ----
 
     private fun onPlaybackError(error: PlaybackException) {
         val controller = mediaController ?: run {

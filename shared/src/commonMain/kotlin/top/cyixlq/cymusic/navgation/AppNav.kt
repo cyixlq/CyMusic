@@ -96,7 +96,10 @@ import top.cyixlq.cymusic.update.UpdateCheckResult
  *
  * **不负责**主题注入、依赖注入与平台能力注入——那些由各端入口在调用前铺好。
  * 这样同一个 `AppNav` 在 Android 与桌面都能用，而两端的注入内容本来就不同
- * （Android 有 Toast、渠道开关、液态玻璃，桌面暂时没有）。
+ * （Android 有渠道开关、液态玻璃，桌面暂时没有）。
+ *
+ * **提示也不在这里**：`SonnerToasterProvider` / `SonnerToasterSurface` 由本文件
+ * 自己铺（见 [AppNav] 函数体），两端共用同一套，各端入口不再注入 `Toaster`。
  */
 /**
  * 路由的序列化配置。

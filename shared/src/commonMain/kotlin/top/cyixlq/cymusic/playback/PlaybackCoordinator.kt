@@ -203,6 +203,16 @@ class PlaybackCoordinator(
             // （解析失败、解码失败各报一次）。它们属于同一次失败，用户只该看到一条提示。
             // 旧的 `PlaybackErrorDedupe` 恰好靠文案把这种情况吸收了；换成计数器后
             // 必须显式表达，否则一次失败会弹两三条。标记在切歌时归零。
+            //
+            // **空地址的引擎错误是「解析失败」的重复上报**：桌面端的 `playUri` 解析不出
+            // 地址时，平台入口已经用 [reportError] 记过文案、计过一次失败（那条链上只有
+            // 它能给出「歌名 + 原因」的诊断信息）。引擎若对同一个空地址再报一次
+            // 「VLC 播放失败」，那是同一件事的第二条提示，而且文案更差。
+            // 所以这里直接丢弃，保留解析侧那条。
+            if (engine.currentItem()?.uri?.isBlank() == true) {
+                CLog.i(TAG, "engine error ignored: current item has no uri (already reported by resolve)")
+                return
+            }
             val count = engineErrorsAreFinal && !engineErrorCountedForCurrentTrack
             if (count) engineErrorCountedForCurrentTrack = true
             recordError(message, countAsFailure = count)

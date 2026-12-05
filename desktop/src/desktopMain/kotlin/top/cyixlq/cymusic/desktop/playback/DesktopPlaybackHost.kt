@@ -229,8 +229,14 @@ class DesktopPlaybackHost(
      * 歌曲 → 真实播放地址。由 [PlaybackCoordinator] 在构造队列条目时同步调用。
      *
      * 本地文件走不到这里（编排层在 `buildItem` 里优先用 `localUri`）。
-     * 失败返回空串：引擎拿到空地址会停下并记日志，具体原因由这里写进
-     * `state.errorMessage`——只让引擎说「播放失败」的话，用户看不出是地址解析还是解码出了问题。
+     *
+     * **失败返回空串，并且由这里 `reportError` 计数**——两件事必须一起发生：
+     * 用户可见的失败只有这一次，文案也只有这里能给（曲名 + 解析原因）。
+     * 换成「只写文案不计数、让引擎报错去计」是不行的：实测随包分发的 VLC 3.0.24
+     * 对空地址**不会**发 `error`（它把空路径当成当前工作目录，播一个空目录，
+     * 走完 finished 就停），那条链上没有任何人会计数，提示会彻底消失。
+     * 所以 `VlcPlayerEngine` 反过来加了守卫：空地址不交给 libVLC，见
+     * `VlcPlayerEngine.playCurrent`。
      */
     private fun resolvePlayUri(song: Song, quality: Quality): String {
         val result = runCatching {
