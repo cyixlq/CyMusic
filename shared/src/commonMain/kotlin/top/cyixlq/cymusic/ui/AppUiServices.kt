@@ -13,18 +13,6 @@ import org.jetbrains.compose.resources.StringResource
 data class AppCapabilities(
     val downloadsEnabled: Boolean = true,
     val versionName: String = "",
-    /**
-     * 是否由宿主自己提供全局播放条。
-     *
-     * **已由全局卡片取代，恒为 false，字段保留一个版本后删除。**
-     *
-     * 历史：桌面端曾经在窗口底部固定渲染一条 `DesktopPlayerBar`（完整控件 + 可拖动进度条），
-     * 页面里因此不能再画迷你卡片，否则一次验收会看到两个。现在卡片上移成了 `AppNav`
-     * 壳层里的唯一组件——两端走同一条路径，这个开关没有存在的理由了。
-     * 保留字段只是为了让 `:app` / `:desktop` 两个入口的构造调用不必在同一提交里同时改，
-     * 下个版本连同默认值一起删掉。
-     */
-    val hostProvidesPlayerBar: Boolean = false,
 )
 
 /**
