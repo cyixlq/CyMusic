@@ -39,6 +39,7 @@ import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
 import top.cyixlq.cymusic.ui.appViewModel
 import top.cyixlq.cymusic.ui.LocalToaster
+import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.resources.Res
@@ -102,7 +103,10 @@ fun AddToPlaylistScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            // 全局播放卡片叠在内容区底部：整列让出它的高度，
+            // 否则歌单列表最后几行会落在卡片下面。
+            .padding(bottom = LocalGlobalPlayerBar.current),
     ) {
         // 左「取消」右无按钮：用 Box 让标题在整行居中，不必靠等宽占位撑出来。
         Box(

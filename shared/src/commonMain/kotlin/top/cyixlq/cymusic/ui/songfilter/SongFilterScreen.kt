@@ -38,6 +38,7 @@ import top.cyixlq.cymusic.resources.back
 import top.cyixlq.cymusic.resources.outline_arrow_back_24
 import top.cyixlq.cymusic.resources.song_search_empty
 import top.cyixlq.cymusic.resources.song_search_hint
+import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
 import top.cyixlq.cymusic.ui.widget.LocalStateMessage
 import top.cyixlq.cymusic.ui.widget.SearchInput
 import top.cyixlq.cymusic.ui.widget.SongListItem
@@ -93,7 +94,10 @@ fun SongFilterScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            // 全局播放卡片叠在内容区底部：整列让出它的高度，
+            // 否则列表最后几行会落在卡片下面。
+            .padding(bottom = LocalGlobalPlayerBar.current),
     ) {
         Row(
             modifier = Modifier

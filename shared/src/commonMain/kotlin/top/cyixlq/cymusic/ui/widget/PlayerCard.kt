@@ -9,10 +9,12 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -50,22 +52,45 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.model.PlayModeType
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
 import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.baseline_add_circle_outline_24
 import top.cyixlq.cymusic.resources.baseline_pause_circle_outline_24
 import top.cyixlq.cymusic.resources.baseline_play_circle_outline_24
+import top.cyixlq.cymusic.resources.batch_add_to_playlist
+import top.cyixlq.cymusic.resources.comments
+import top.cyixlq.cymusic.resources.ic_comment_24
 import top.cyixlq.cymusic.resources.ic_thumb_placeholder
+import top.cyixlq.cymusic.resources.next
 import top.cyixlq.cymusic.resources.outline_queue_music_24
 import top.cyixlq.cymusic.resources.pause
 import top.cyixlq.cymusic.resources.play
 import top.cyixlq.cymusic.resources.play_list
+import top.cyixlq.cymusic.resources.previous
 import top.cyixlq.cymusic.resources.song_cover
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.LocalSongActionHost
+import top.cyixlq.cymusic.ui.comment.CommentSheet
 
+/**
+ * 全局迷你播放卡片（由 `AppNav` 壳层唯一渲染）。
+ *
+ * @param backdrop 壳层的内容层 backdrop。卡片用 `drawBackdrop` 折射**整个内容区**
+ *   （顶栏 + 三栏），因此列表滚到卡片下面时能看到液态玻璃效果。
+ *   `PlayerScaffold` 以前用页面自己的 backdrop，只折射一屏；上移后才有跨页面的一致性。
+ * @param compact 窄窗口（< 600dp）。为 true 时只保留手机端那一行元素；
+ *   为 false 时追加「添加到歌单 / 评论 / 播放模式 / 上一首 / 下一首」——
+ *   桌面端删掉 `DesktopPlayerBar` 后，这些是唯一的常驻入口。
+ */
 @Composable
-fun PlayerCard(backdrop: Backdrop, modifier: Modifier = Modifier) {
+fun PlayerCard(
+    backdrop: Backdrop,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val playbackUi = LocalPlaybackUi.current
     val playbackState by playbackUi.state.collectAsStateWithLifecycle()
     val currentPlayInfo = playbackState.currentPlayInfo
@@ -78,7 +103,9 @@ fun PlayerCard(backdrop: Backdrop, modifier: Modifier = Modifier) {
             modifier = modifier,
             backdrop = backdrop,
             song = it.song,
+            compact = compact,
             isPlaying = isPlaying,
+            playMode = playbackState.playMode,
             progress = if (duration <= 0) 0f else position / duration.toFloat(),
             isShowBottomSheet = isShowBottomSheet,
             onPlayListClick = { isShowBottomSheet = true },
@@ -148,13 +175,18 @@ private fun PlayerCardContent(
     modifier: Modifier,
     backdrop: Backdrop,
     song: Song,
+    compact: Boolean,
     isPlaying: Boolean,
+    @PlayModeType playMode: Int,
     progress: Float,
     isShowBottomSheet: Boolean,
     onPlayListClick: () -> Unit,
     onDismissRequest: () -> Unit
 ) {
     val playbackUi = LocalPlaybackUi.current
+    val songActionHost = LocalSongActionHost.current
+    // 评论弹层是卡片自己的状态：宽窗口下点「评论」就地打开，不跳页。
+    var showComments by remember { mutableStateOf(false) }
     val shape = remember { RoundedCornerShape(22.dp) }
     // 2.x 起 blur/lens 内部会按平台能力自行降级（见库里的 isRenderEffectSupported），
     // 这里不再判 SDK 版本——那是 Android 专有写法，也进不了 commonMain。
@@ -260,9 +292,13 @@ private fun PlayerCardContent(
                 progress = progress,
                 modifier = Modifier.padding(start = 4.dp, end = 8.dp)
             )
-            Column(modifier = Modifier
+            // 窄屏：标题列吃掉全部弹性空间，把播放/队列推到右端。
+            // 宽屏：标题列**按内容**收缩并封顶，让「添加到歌单 / 评论」紧跟曲目信息，
+            // 弹性空隙留给它俩之后的那一段（否则标题列会把这两个按钮挤到卡片中央）。
+            val titleModifier = Modifier
                 .padding(vertical = 4.dp, horizontal = 6.dp)
-                .weight(1f)) {
+                .let { if (compact) it.weight(1f) else it.widthIn(max = 240.dp) }
+            Column(modifier = titleModifier) {
                 Text(
                     text = song.name,
                     fontSize = 16.sp,
@@ -275,6 +311,37 @@ private fun PlayerCardContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            if (!compact) {
+                // 曲目信息紧跟着两个「对这首歌的操作」，和参考图一致。
+                // 两者都必须 stopPropagation 式的独立点击区域：外层 Box 有整卡点击进播放页。
+                IconButton(onClick = { songActionHost.openAddToPlaylist(listOf(song)) }) {
+                    Icon(
+                        painter = painterResource(Res.drawable.baseline_add_circle_outline_24),
+                        contentDescription = stringResource(Res.string.batch_add_to_playlist),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                IconButton(onClick = { showComments = true }) {
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_comment_24),
+                        contentDescription = stringResource(Res.string.comments),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                // 弹性空隙：把播放控制组推到右端。
+                Spacer(modifier = Modifier.weight(1f))
+                PlayModeToggleButton(
+                    mode = playMode,
+                    onClick = playbackUi::togglePlaybackMode,
+                )
+                IconButton(onClick = playbackUi::skipToPrevious) {
+                    Icon(
+                        painter = painterResource(Res.drawable.previous),
+                        contentDescription = stringResource(Res.string.previous),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
             }
             IconButton(
                 onClick = {
@@ -294,6 +361,15 @@ private fun PlayerCardContent(
                     modifier = Modifier.size(30.dp)
                 )
             }
+            if (!compact) {
+                IconButton(onClick = playbackUi::skipToNext) {
+                    Icon(
+                        painter = painterResource(Res.drawable.next),
+                        contentDescription = stringResource(Res.string.next),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
             IconButton(
                 onClick = onPlayListClick,
                 modifier = Modifier.align(Alignment.CenterVertically)
@@ -304,6 +380,10 @@ private fun PlayerCardContent(
                     modifier = Modifier.size(30.dp)
                 )
             }
+        }
+
+        if (showComments) {
+            CommentSheet(song = song, onDismiss = { showComments = false })
         }
     }
 }

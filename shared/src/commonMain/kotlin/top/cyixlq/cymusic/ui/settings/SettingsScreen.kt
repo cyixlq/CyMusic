@@ -39,7 +39,6 @@ import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.data.settings.CacheLimit
 import top.cyixlq.cymusic.ui.widget.AppToolBar
-import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 import top.cyixlq.cymusic.ui.widget.PlayerScaffold
 import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.resources.Res
@@ -98,21 +97,20 @@ fun SettingsScreen(
 
     PlayerScaffold(
         modifier = modifier,
-        // 设置页不需要迷你播放器。
-        showPlayer = false,
         toolbar = {
             AppToolBar(
                 title = stringResource(Res.string.settings),
                 onBack = onBack,
             )
         },
-    ) { _ ->
+    ) { contentPadding ->
         LazyColumn(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = 16.dp,
+                // 全局卡片现在对所有非播放页都可见，列表底部要让它。
+                bottom = 16.dp + contentPadding.calculateBottomPadding(),
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

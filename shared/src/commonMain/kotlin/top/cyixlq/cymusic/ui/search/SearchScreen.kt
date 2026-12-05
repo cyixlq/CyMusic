@@ -20,7 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -98,7 +97,6 @@ fun SearchScreen() {
 
     MiniPlayerScaffold(
         modifier = Modifier.fillMaxSize(),
-        playerNavigationBarInsets = true,
         topBar = {
             // 不用 TopAppBar + SearchBarDefaults.InputField：输入框下限 56dp，
             // 顶栏会被撑到 70dp 以上，顶栏里显得很厚。这里自绘 40dp 的搜索框。

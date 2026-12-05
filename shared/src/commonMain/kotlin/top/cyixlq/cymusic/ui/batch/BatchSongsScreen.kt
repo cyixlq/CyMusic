@@ -49,6 +49,7 @@ import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.LocalDownloadPlatform
 import top.cyixlq.cymusic.ui.LocalSongActionHost
 import top.cyixlq.cymusic.ui.LocalToaster
+import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
 import org.jetbrains.compose.resources.DrawableResource
@@ -110,7 +111,10 @@ fun BatchSongsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            // 全局播放卡片叠在内容区底部，正好落在本页的底部操作条上。
+            // 整列让出卡片高度，操作条才能留在可见区。
+            .padding(bottom = LocalGlobalPlayerBar.current),
     ) {
         BatchTopBar(
             selectedCount = batch.count,

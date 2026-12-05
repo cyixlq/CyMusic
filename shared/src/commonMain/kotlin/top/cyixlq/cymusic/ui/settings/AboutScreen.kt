@@ -44,17 +44,21 @@ fun AboutScreen(
 ) {
     PlayerScaffold(
         modifier = modifier,
-        // 关于页同样不展示迷你播放器。
-        showPlayer = false,
         toolbar = {
             AppToolBar(
                 title = stringResource(Res.string.about_title),
                 onBack = onBack,
             )
         },
-    ) { _ ->
+    ) { contentPadding ->
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                // 全局卡片现在对所有非播放页都可见，列表底部要让它。
+                bottom = 16.dp + contentPadding.calculateBottomPadding(),
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {

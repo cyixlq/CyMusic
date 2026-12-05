@@ -76,20 +76,20 @@ fun DesktopLyricSettingsScreen(
 
     PlayerScaffold(
         modifier = modifier,
-        showPlayer = false,
         toolbar = {
             AppToolBar(
                 title = stringResource(Res.string.setting_desktop_lyric),
                 onBack = onBack,
             )
         },
-    ) { _ ->
+    ) { contentPadding ->
         LazyColumn(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = 16.dp,
+                // 全局卡片现在对所有非播放页都可见，列表底部要让它。
+                bottom = 16.dp + contentPadding.calculateBottomPadding(),
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

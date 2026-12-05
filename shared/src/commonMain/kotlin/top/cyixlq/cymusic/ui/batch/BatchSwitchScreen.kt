@@ -85,6 +85,7 @@ import top.cyixlq.cymusic.resources.batch_switch_title
 import top.cyixlq.cymusic.resources.outline_circle_24
 import top.cyixlq.cymusic.ui.res.platformLabelOf
 import top.cyixlq.cymusic.ui.LocalToaster
+import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
 
 /**
  * 待换源的歌曲快照。
@@ -126,7 +127,10 @@ fun BatchSwitchScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            // 全局播放卡片叠在内容区底部，正好落在本页的「全选 / 应用」操作条上。
+            // 整列让出卡片高度，操作条才能留在可见区。
+            .padding(bottom = LocalGlobalPlayerBar.current),
     ) {
         BatchSwitchTopBar(
             state = state,
