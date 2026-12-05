@@ -272,6 +272,36 @@ CompositionLocal，而不是 ViewModel 的构造依赖：
 
 **验收**：Roborazzi 四形态基线更新并逐个目视确认；手机 360dp 仍为单栏 + 底部导航。
 
+**完成情况（2026-12-05，第二批 Task 2/3/5）**
+
+实际实现与上面的草案有三处不同：
+
+| 草案 | 实际 | 为什么 |
+|---|---|---|
+| 只靠 `listPane(detailPlaceholder = …)` 显示空态 | **两层**：宽屏时栈里常驻 `Route.DetailPlaceholder` 哨兵，`detailPlaceholder` 只作兜底 | 计划曾断言「兜底在宽屏下不可达」，实测（adaptive 1.3.0，1280dp，栈只有 `[Home]`）**兜底确实会渲染**——策略对 Primary 也分了分区，`paneCount == 2`，`calculateScene` 不返回 null。哨兵仍保留：兜底依赖 `paneCount` 的算法（实现细节，不保证跨版本）、返回语义需要栈里有条目、`openAsDetail` 的「清空到 Home」约定需要哨兵这个概念存在。代价是宽屏下按一次返回会先弹掉哨兵（界面无可见变化，兜底立刻补位）。 |
+| `openInThirdPane(route)` 单一入口 + `Route.isRootPane()` 穷尽 `when` | 两个入口 `openAsDetail(route)` / `openAsChild(route)`，**由调用方声明**，`isRootPane()` 未实现 | 语义取决于点击发生在哪一层，路由类型表达不了（§4.5 已修正方向，这里是落地形态）。 |
+| 返回行为用策略默认值 | `BackNavigationBehavior.PopUntilContentChange` | 默认的 `PopUntilScaffoldValueChange` 在 `[Home, Search]` 与 `[Home, Search, X]` 上窗格值相同，一次返回连弹两条，搜索页与查询词一起丢。 |
+
+- `shouldHandleSinglePaneLayout` 保持默认 `false`：窄屏仍由 `NavDisplay` 回退到单页场景。
+- 哨兵由 `maintainDetailSentinel(backStack, isWide)` 维护，**只在宽度变化时**跑
+  （`LaunchedEffect(isWide)`）。窄屏删**全部**哨兵——宽屏下压入详情后哨兵会被埋进栈中间，
+  只弹栈顶那一个会让用户从详情返回时落到一整页空白上。`openAsDetail` 之后不补哨兵
+  （壳层与栈变化同时补会形成退不出去的循环）。
+- 导航区可见性为 `backStack.any { it is Route.Home } && backStack.lastOrNull() !is Route.Player`，
+  即「栈里还有首页」而不是「栈顶是首页」；页签高亮取栈里那份 `Home`。
+  `HomeTopBar` 与导航区都在 `AppNav` 层，横跨列表 + 详情两个窗格。
+- 返回箭头：`PaneMode.kt` 的 `isDetailPane()` 读 `LocalListDetailSceneScope` 的
+  `targetState.primary/secondary` 是否同时 Expanded，无 scene 作用域时返回 `false`。
+  `AppToolBar` 系页面写 `showBackButton = !isDetailPane()`，手写工具栏的 `LocalMusicScreen` /
+  `SearchScreen` 用 `if (!isDetailPane())` 包住按钮；Task 5 落地后共 9 个页面各 1 处
+  （`BoardDetailScreen`、`LocalMusicScreen`、`MyPlaylistDetailScreen`、`PlaylistDetailScreen`、
+  `SearchScreen`、`AboutScreen`、`DesktopLyricSettingsScreen`、`SettingsScreen`、
+  `SongFilterScreen`）。`AddToPlaylistScreen` / `BatchSongsScreen` / `BatchSwitchScreen`
+  用文字按钮（取消 / 关闭），**有意保留**：桌面没有系统返回键，隐藏即无法退出。
+- 验收实况：本批的基线变化只有 Task 4 新增的两张 `player_card_*.png`，其余基线零改动
+  ——`AppNav` 本身没有截图基线。因此三栏在宽窗口下的实际观感**未目视确认**，
+  这是这一节最弱的证据。
+
 ### 5.3 全局迷你播放卡片（第 4 项 + 补充 2）
 
 **结构**
@@ -306,6 +336,43 @@ CompositionLocal，而不是 ViewModel 的构造依赖：
 
 **验收**：进入任意非播放页都能看到唯一一个卡片；宽窗口下卡片右缘不与导航条重叠；
 Roborazzi 基线更新。
+
+**完成情况（2026-12-05，第二批 Task 4）**
+
+实际结构（`AppNav.kt` 的 `AppNavContent`）：
+
+```
+BoxWithConstraints（测窗口宽度，定 compact = maxWidth < 600.dp）
+└ NavigationSuiteScaffold
+  └ content slot {
+      CompositionLocalProvider(LocalGlobalPlayerBar provides playerBarHeight)
+      └ Box {
+          Column.layerBackdrop(backdrop) { HomeTopBar(if showNavigation); NavDisplay }
+          PlayerCard(backdrop, compact)                     // align BottomCenter
+          SonnerToasterSurface(padding bottom = playerBarHeight)
+        }
+    }
+```
+
+- **backdrop 的位置**：`rememberLayerBackdrop { drawRect(background); drawContent() }` 挂在包住
+  `HomeTopBar` + `NavDisplay` 的那个 `Column` 上。这是卡片上移的核心收益——页面自持的
+  backdrop 只能折射自己那一屏，壳层的能折射整个内容区（顶栏 + 三栏）。
+  卡片本身仍是原来的 `drawBackdrop`（vibrancy / blur / lens / Highlight / Shadow / InnerShadow /
+  玻璃边框 / sheen），未改视觉参数。
+- **可见性与底部预留同源**：`showPlayerCard = currentPlayInfo != null && 栈顶 !is Route.Player`，
+  `playerBarHeight = if (showPlayerCard) PLAYER_CARD_RESERVED_HEIGHT else 0.dp`，
+  经 `LocalGlobalPlayerBar` 下发。页面因此不需要知道卡片在不在。
+- **进度只有封面外圈的环**，没有可拖动进度条（`PlayerCard` 里没有 `Slider`）；
+  桌面删掉 `DesktopPlayerBar` 后，拖动进度只能进播放页。
+- **展开形态多了三个入口**：除了草案列出的「添加到歌单 / 评论」，还加了**播放模式切换**
+  （删掉桌面播放条后它同样无处可点）。顺序为
+  封面(环形进度) · 歌名/歌手 · 添加到歌单 · 评论 · ⟨弹性空隙⟩ · 播放模式 · 上一首 · 播放 · 下一首 · 队列。
+  曲目信息列在宽屏下用 `widthIn(max = 240.dp)` 收缩，两个按钮才紧跟其后而不是被推到卡片中央。
+- `DesktopPlayerBar.kt` 已删除；`AppCapabilities.hostProvidesPlayerBar` 恒为 `false`，
+  **字段本身仍保留**（注释写明「恒为 false，字段保留一个版本后删除」）——不是已删干净。
+- 两条截图基线（`shared/src/desktopTest/screenshots/player_card_{compact,expanded}.png`）
+  用真实 Skiko 渲染 + 假 `PlaybackUi`。**卡片在运行中的真实桌面窗口里是否出现未目视验证**
+  （实现时那台机器处于锁屏），与三栏的宽窗观感同属未验证项。
 
 ### 5.4 桌面悬浮歌词（第 3 项）
 
@@ -489,6 +556,49 @@ HTTP 代理的 TLS（上游是 http/https，代理本身只在回环地址，不
 
 **验收**：桌面端点「导入歌单」失败时能看到提示；Android 端提示不再走系统 Toast；
 `grep -rn "toaster" shared/src/commonMain --include=*ViewModel.kt` 归零。
+
+**完成情况（2026-12-05，第二批 Task 1/6）**
+
+| 项 | 实际 |
+|---|---|
+| 依赖 | `io.github.dokar3:sonner` **0.3.9**（`libs.versions.toml` 的 `sonner`，`NOTICE` 已补）。代码里的包名是 `com.dokar.sonner`，不是 `dev.dokar3.sonner`。 |
+| 宿主 | 拆成**两半**：`SonnerToasterProvider`（只铺 `LocalToaster` + `LocalSonnerToasterState`，在 `AppNav` 根部）与 `SonnerToasterSurface`（画 Sonner 的 `Toaster`，在 `NavigationSuiteScaffold` 的内容 `Box` 里、`PlayerCard` 之后）。 |
+| `UiMessage` | `data class UiMessage(val id: Long, val res: StringResource, val args: List<Any> = emptyList(), val type: MessageType = MessageType.NORMAL)`；`MessageType` 是 `NORMAL/SUCCESS/INFO/WARNING/ERROR`。 |
+| `MineViewModel` | 去 `Toaster` 构造参数；暴露 `messages: StateFlow<List<UiMessage>>` + `consumeMessage(id: Long)`。id 自增（不用时间戳），在 `_messages.update { }` **外面**取（`update` 是 CAS 循环，闭包可能跑多次）。 |
+| ViewModel 侧验收 | `grep -rn "toaster" shared/src/commonMain --include=*ViewModel.kt` **归零**。 |
+| 删除项 | `UiServices` 类、`appViewModel` 的 `(AppDependencies, UiServices)` 双参重载、`Toaster.showResource(name: String)`；`AndroidApp` 的 `Toast.makeText` 实现。 |
+
+三处偏离草案，都是实现期被迫改的：
+
+1. **`Toaster` 的接口形状**：草案写 `showRes(res, vararg args)` 与 `show(text)`，
+   实际删除的是 `showResource(name: String)`（草案 §5.7.2 第 3 条即此意，§5.1 的写法是
+   `showResource(res: StringResource, …)`，两处措辞不一致）。现在只有 `show` / `showRes` 两个成员。
+2. **不用 `listenMany`**：本节草案设想 `MinePage` 用 Sonner 的 `toaster.listenMany { }` 展示。
+   实际 `MinePage` 用 `LaunchedEffect(messages)` 遍历，逐条 `toaster.showRes(message.res, *args)`
+   后 `consumeMessage(id)`（批次计划 Task 6 已改为这个形态）——`Toaster` 是项目自己的同步契约，
+   不需要 Sonner 的 listener API。
+   `SonnerBackedToaster` 显式给每条 toast 传自增 id：`state.show` 的默认 id 是 `currentNanoTime()`，
+   同 id 是**更新**而不是新增，两条同文案提示会互相覆盖。
+3. **提示的协程作用域是进程级的**（`SonnerToaster.kt` 顶层 `lazy` 的 `CoroutineScope`，
+   `SupervisorJob + Dispatchers.Main.immediate`），不是组合内的 `remember { CoroutineScope(...) }`：
+   `showRes` 里的 `getString` 首次读 `.cvr` 要走 IO，转屏那一帧组合被销毁会把解析连提示一起取消。
+
+附带的失败提示链路（不在本节草案内，是 Task 6 为解决「桌面删掉播放条后没有失败反馈」而落的）：
+
+- `PlaybackState.errorSeq: Long` 每次**用户可见的失败** +1，`PlaybackErrorToasts` 只认计数器。
+  不能用文案：`errorMessage` 是 `StateFlow` 的值，写同一句不会重发；VLC 又对所有失败发同一句。
+- `engineErrorsAreFinal`：桌面 `true`（VLC 无降级），Android `false`（Media3 中途失败可能被音质
+  降级救回，计进去会出现「其实播出来了却闪一条失败」）。Android 的最终失败由平台入口
+  `reportError` 表达，它**总是**计数。
+- `engineErrorCountedForCurrentTrack` 吸收 libVLC 对同一坏媒体连发的多次 `error`；
+  切歌与 `reportError` 时归零。
+- `PlaybackErrorToasts` 的 `handledSeq` 用 `rememberSaveable`（Android 转屏不重弹），
+  并在代数**倒退**（播放层被重建）时归零。
+- **`VlcPlayerEngine` 绝不把空 URI 交给 libVLC**：libVLC 把空 MRL 当成进程的当前工作目录，
+  从项目根启动会递归播放 149 个文件（实测），空目录则静默走完且不发 `error`。
+  引擎层直接挡掉（不 `prepare`，`media().reset()`，`blankSkips` 封顶），失败计数完全由解析侧承担；
+  编排层的 `onError` 对「当前条目 URI 为空」的引擎错误也直接丢弃。
+  换源目标解析失败时 `switchSource` 原地停住，不 `skipToIndex`、不发 play/pause。
 
 ### 5.8 Android 本地歌隐藏下载入口（第 7 项）
 

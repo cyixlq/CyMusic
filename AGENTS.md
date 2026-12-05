@@ -61,8 +61,80 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 - `source/` — 音源插件运行时。`SourceEngine` 在独立线程运行 QuickJS，加载 `assets/script/user-api-preload.js` 与 `res/raw/lx_music_source_fish.js`（fish_music v1.9.0，标准 lx 用户 API 音源，直连各平台），负责 `musicUrl` 解析；`SourceHttp` 代插件发 HTTP（含 gzip 与默认请求头处理）；`LxCrypto` 提供插件所需的 AES/RSA 原语；`LxResponse` 是回包实体。
 - `data/local/` — Room：`CyMusicDatabase`（`cymusic.db` v1）、`PlaylistEntity`、`PlaylistSongEntity`、`PlaylistDao`。schema 导出到 `app/schemas/` 并纳入版本控制。
 - `data/repository/` — `PlatformRepository`（平台数据 + 60 分钟列表缓存）、`LibraryRepository`（自建歌单增删改查、`Song` ↔ 实体转换）、`ListCache`。
-- `ui/` — 按功能划分：`home`（底部导航 + 三页容器）、`playlists`（歌单列表/详情）、`boards`（榜单）、`mylist`（我的、自建歌单详情、收藏弹窗）、`search`、`player`、`widget`。各自持有 ViewModel，使用 `MutableStateFlow`（不引入状态管理库）。
+- `ui/` — 按功能划分：`home`（三个页签的横向分页；导航栏与顶栏在 `navgation/AppNav`）、`playlists`（歌单列表/详情）、`boards`（榜单）、`mylist`（我的、自建歌单详情、收藏弹窗）、`search`、`player`、`widget`。各自持有 ViewModel，使用 `MutableStateFlow`（不引入状态管理库）。
 - `MusicPlayerService` — Media3 `MediaSessionService`，播放核心。播放地址在加载时由 `ResolvingDataSource` 通过 `SourceEngine` 解析；播放/暂停/队列逻辑走 `utils/PlaybackRepository.kt`，不要直接操作 service。
+
+### 导航与三栏
+
+- 大屏用 `ListDetailSceneStrategy`：导航区 / 内容页（首页，`listPane`）/ 第三栏（`detailPane`）。
+  返回行为固定为 `BackNavigationBehavior.PopUntilContentChange`。**不能换回默认的
+  `PopUntilScaffoldValueChange`**：`[Home, Search]` 与 `[Home, Search, X]` 的窗格值相同，
+  一次返回会连弹两个条目，把搜索页连同查询词一起丢掉。
+- `shouldHandleSinglePaneLayout` 保持默认 `false`：窄屏必须回退到 `NavDisplay` 的单页场景，
+  由它接管返回栈。打开后 Material3 scaffold 会接管单栏，返回语义与现有实现完全不同。
+- 第三栏的空态有两层：宽屏且没有别的 detail 条目时，栈里会补一个 `Route.DetailPlaceholder`
+  哨兵；`listPane(detailPlaceholder = { DetailPlaceholder() })` 是兜底（策略在宽屏下确实会渲染它，
+  实测 adaptive 1.3.0 / 1280dp / 栈只有 `[Home]` 时占位可见，但 `paneCount` 的算法属于实现细节，
+  不保证跨版本）。
+  哨兵**只由** `maintainDetailSentinel(backStack, isWide)` 在**宽度变化**时维护
+  （`LaunchedEffect(isWide)`）。不要在每次栈变化时补哨兵：返回弹掉哨兵、effect 又加回来，
+  会形成退不出去的循环。`openAsDetail` 之后栈里没有哨兵是**对的**，不要在那里补。
+  窄屏要删掉**全部**哨兵，不能只弹栈顶那个——宽屏下压入详情后哨兵会被埋在中间。
+- **替换 vs 入栈由调用方声明，不按路由类型判断**：内容页（首页）点出的用
+  `LocalNavController.openAsDetail`（删掉 `Home` 之上的全部条目再压入），
+  第三栏页面内部点出的用 `openAsChild`（只弹掉连续在栈顶的 `Player` 再压入）。
+  搜索页在第三栏里点歌单**必须** `openAsChild`，否则查询词连整页结果一起被弹掉；
+  从播放页打开任何页面都要先弹掉 `Player`，否则会拼出空窗格。
+- 只有 `Route.Player` 是整页路由（竖滑转场、无窗格元数据）；其余路由一律 `detailPane()`，
+  窄屏下占满一栏、宽屏下与首页并排。导航区的条件是「栈里还有 `Home` 且栈顶不是 `Player`」，
+  **不是**「栈顶是不是 `Home`」——栈顶是详情时首页仍作为列表窗格显示着，隐藏导航区用户就困住了。
+  也不要再按路由白名单判断「是否整页」。
+- 返回箭头在第三栏页面隐藏：`AppToolBar` 系页面写 `showBackButton = !isDetailPane()`，
+  手写工具栏的页面（`LocalMusicScreen`、`SearchScreen`）用 `if (!isDetailPane())` 包住按钮。
+  `isDetailPane()` 在 `navgation/PaneMode.kt`，读 Material3 自己算出的窗格状态，不手写宽度断点；
+  无 scene 作用域（窄屏单栏）时恒为 `false`，箭头照常显示。
+  `AddToPlaylistScreen`（取消）、`BatchSongsScreen` / `BatchSwitchScreen`（关闭）用的是文字按钮，
+  **有意保留**：桌面没有系统返回键，隐藏后这三页无法退出。新页面若也用文字按钮，同理保留。
+
+### 全局迷你播放卡片
+
+- 卡片是**全局唯一**的一份，由 `AppNav` 壳层渲染在 `NavigationSuiteScaffold` 的内容区里
+  （因此不会盖住左侧 rail / 底部导航栏）。页面**不要**再渲染自己的卡片。
+- 页面按 `LocalGlobalPlayerBar.current` 给列表底部预留可滚动空间（无歌播放、播放页时为 0dp）。
+  三种既有写法：直接用 `PlayerScaffold` / `MiniPlayerScaffold` 的默认 `contentBottomPadding`；
+  像 `BatchSongsScreen` / `AddToPlaylistScreen` 那样自己读这个局部；
+  或像 `PlaylistsPage` / `BoardsPage` / `MinePage` 做成 `bottomContentPadding` 参数
+  （默认值 `PLAYER_CARD_RESERVED_HEIGHT` 只服务于单独渲染一页的截图与测试），
+  由 `HomeScreen` 传入当前实际的 `LocalGlobalPlayerBar.current`。
+  新页面任选一种，但**不要**在接在壳层里的路径上忽略这个值，否则最后一项会被卡片盖住。
+- 可见条件：`currentPlayInfo != null && 栈顶 !is Route.Player`。它与「页面要预留多高」
+  取自同一个判断，新增页面不要各算各的。
+- backdrop 也归壳层：`layerBackdrop` 包住 `HomeTopBar + NavDisplay`，玻璃折射的是真实内容
+  （顶栏 + 三栏）。页面自持的 backdrop 只能折射自己那一屏。
+- 展开形态（≥600dp）比紧凑形态多出「添加到歌单 / 评论 / 播放模式 / 上一首 / 下一首」。
+  进度**只有封面外圈的环**，没有可拖动进度条——要拖进度进播放页。
+- `DesktopPlayerBar` 已删除，桌面不再有第二条播放条。`AppCapabilities.hostProvidesPlayerBar`
+  恒为 `false`、只等删除，不要拿它再分支。
+
+### 提示（Sonner）
+
+- 轻提示统一走 Sonner（`io.github.dokar3:sonner` 0.3.9，代码里的包名是 `com.dokar.sonner`）。
+  **必须锁 0.3.9**：0.4/0.5 由 Kotlin 2.4.x 编译，与项目的 2.3.x 有元数据兼容风险。
+- `LocalToaster` 由 `SonnerToasterProvider` 提供，必须是 `NavDisplay` 的**祖先**（`AppNav` 根部）；
+  渲染面 `SonnerToasterSurface` 画在 `NavigationSuiteScaffold` 收缩后的内容区里、全局卡片之后，
+  底部让出卡片高度。**提供与绘制不能合并到一处**：放外面页面读不到 `LocalToaster`，
+  放根部又会压住底部导航栏。观察 `LocalToaster` 的组件（如 `PlaybackErrorToasts`）同样要在
+  provider 之内，否则读到的是 `NoopToaster`，提示静默丢弃。
+- **ViewModel 不要弹提示**。需要提示的 ViewModel 暴露 `StateFlow<List<UiMessage>>`，
+  UI 层订阅后交给 `LocalToaster`，再回调 `consumeMessage(id)` 移除。
+  `UiMessage(id, res: StringResource, args, type)`：`StringResource` 是普通对象可以跨层，
+  解析（挂起的 `getString`）在 UI 层完成。id 必须唯一且单调递增，不能用时间戳（会撞号被去重）。
+- 不要给 ViewModel 加 `Toaster` 构造参数；`UiServices` 与 `appViewModel` 的双参重载已删除，
+  需要播放能力的 ViewModel 由调用点在组合里读 `LocalPlaybackUi` 显式传入。
+- 播放失败提示只认 `PlaybackState.errorSeq`，**不要按错误文案去重**：`StateFlow` 对相同值不重发，
+  且 VLC 对每次失败都发同一句文案。`engineErrorsAreFinal` 桌面为 `true`、Android 为 `false`
+  （Media3 的中间失败会被音质降级救回，弹出来就是「其实播出来了却提示失败」）。
+  libVLC 对同一个坏媒体会连发多次 `error`，由 `engineErrorCountedForCurrentTrack` 吸收成一次。
 
 ### 播放链路要点
 
@@ -71,6 +143,16 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
 - 音质在加入队列时确定；`PlaybackRepository.defaultQuality()` 读 Preference 的 `settings.quality`（默认 `320k`），并过滤不在 `AVAILABLE_QUALITIES` 内的值。
 - 队列快照键为 `playback_snapshot_v2`；旧键 `playback_snapshot` 直接丢弃，不做迁移。
 - 歌词在切歌时按 `songKey`（`平台:ID`）去重加载，写入 `lyricsBySongKey`，失败不影响播放。
+- **绝不能把空地址交给 libVLC**：桌面 `VlcPlayerEngine.playCurrent` 在 `item.uri.isBlank()` 时
+  **完全不调 `prepare`**（`media().reset()` + `stopInternal()`，再按 `autoAdvanceOnBlank` 决定
+  是否越过这一项，并用 `blankSkips` 封顶防止整队空地址原地绕圈）。libVLC 3.0.24 的
+  `prepare("")` 会走 `libvlc_media_new_path`，把空路径当成**进程的当前工作目录**去「播放」：
+  目录为空时静默走完 OPENING→finished 且一次 `error` 都不发（解析失败因此没有兜底提示）；
+  目录有内容时递归播放里面所有文件（实测从项目根启动会播 149 个文件）。
+  所以「空地址 → 引擎报错」这条链根本不可靠，失败计数与文案必须由解析侧
+  （`DesktopPlaybackHost.resolvePlayUri` + `reportError`）承担；
+  `PlaybackCoordinator.onError` 对空地址的引擎错误也会直接丢弃，避免同一件事弹两条。
+  同一条规则也解释了 `switchSource` 为什么在 `replacement.uri` 为空时原地停住、不 `skipToIndex`。
 
 ## 音源插件注意事项
 
