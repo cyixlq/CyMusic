@@ -7,24 +7,38 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
+import java.awt.GraphicsEnvironment
+import kotlinx.coroutines.delay
 import top.cyixlq.cymusic.data.settings.DesktopLyricSettings
 import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 import top.cyixlq.cymusic.desktoplyric.LyricLineLocator
 import top.cyixlq.cymusic.model.bean.LyricItem
 import top.cyixlq.cymusic.utils.LrcParser
+
+/** 拿不到显示器信息时的兜底屏幕尺寸（px）。常见 1080p，至少不会算出 0 宽。 */
+private val FALLBACK_SCREEN_PX = IntSize(1920, 1080)
+
+/** 轮询显示器尺寸的间隔：显示器插拔 / 改缩放都不是高频事件，一秒一次足够。 */
+private const val SCREEN_POLL_INTERVAL_MS = 1000L
 
 /**
  * 桌面歌词：一个无边框、置顶、不抢占焦点的独立窗口。
@@ -37,6 +51,9 @@ import top.cyixlq.cymusic.utils.LrcParser
  * - `focusable = false`：点它不会把焦点从用户正在做的事情上抢走
  *
  * 歌词文本按当前播放进度实时定位，逻辑与 Android 共用 [LyricLineLocator]。
+ *
+ * 尺寸与位置由设置里的**百分比**决定，每次样式、屏幕或密度变化都重算并写回
+ * `WindowState`（`rememberWindowState` 只在首次组合时读初值，之后必须写回才会动）。
  */
 @Composable
 fun DesktopLyricWindow(
@@ -59,6 +76,34 @@ fun DesktopLyricWindow(
     // 没有歌词就不显示窗口内容，避免顶部一直挂着一段兜底文字。
     if (text.isBlank()) return
 
+    val density = LocalDensity.current
+    val screenPx = rememberPrimaryScreenPx()
+    // 换算在组合里先算一次，让窗口**第一次出现**就落在正确尺寸/位置，
+    // 避免「先闪一下默认大小再跳过去」。纯函数、开销可忽略。
+    val placement = remember(style, screenPx, density) {
+        lyricWindowPlacement(
+            style = style,
+            screenWidthPx = screenPx.width,
+            screenHeightPx = screenPx.height,
+            density = density.density,
+            fontScale = density.fontScale,
+        )
+    }
+    // 初值直接用算好的绝对坐标；`rememberWindowState` 只在首次组合时读它。
+    val windowState = rememberWindowState(
+        position = WindowPosition(placement.x, placement.y),
+        size = DpSize(placement.width, placement.height),
+    )
+
+    // 之后的每次变化（拖滑块、换显示器、改缩放）都写回 WindowState。
+    // density 也在 key 里：把窗口拖到另一台不同缩放的显示器后会重算，不会整体偏移。
+    LaunchedEffect(placement) {
+        // 尺寸与位置都通过 size / position 写回（1.13 起 width/height 已并入 DpSize）。
+        windowState.size = DpSize(placement.width, placement.height)
+        // 必须用绝对坐标：`WindowPosition(Alignment.*)` 会让对齐方式覆盖算出的位置。
+        windowState.position = WindowPosition(placement.x, placement.y)
+    }
+
     Window(
         onCloseRequest = onCloseRequest,
         undecorated = true,
@@ -67,25 +112,64 @@ fun DesktopLyricWindow(
         resizable = false,
         focusable = false,
         title = "桌面歌词",
-        state = rememberWindowState(
-            position = WindowPosition(Alignment.BottomCenter),
-            width = style.widthPercent.dp,
-            height = 56.dp,
-        ),
+        state = windowState,
     ) {
         DesktopLyricContent(text = text, style = style)
     }
+}
+
+/**
+ * 主显示器尺寸（px），每秒轮询一次。
+ *
+ * 为什么用轮询而不是 AWT 的显示器变更监听：`GraphicsEnvironment` 的监听在
+ * headless 环境下拿不到、回调线程也不确定，跨线程再回写 Compose 状态容易出竞态。
+ * 显示器插拔、改缩放都不是高频操作，一秒一次的读开销可以忽略。
+ */
+@Composable
+private fun rememberPrimaryScreenPx(): IntSize {
+    var screenPx by remember { mutableStateOf(primaryScreenPx()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(SCREEN_POLL_INTERVAL_MS)
+            val latest = primaryScreenPx()
+            if (latest != screenPx) screenPx = latest
+        }
+    }
+    return screenPx
+}
+
+/**
+ * 读一次主显示器尺寸（**物理像素**）；headless 或读数失败时退回 [FALLBACK_SCREEN_PX]。
+ *
+ * `bounds` 是用户空间尺寸（已按缩放比除过），要乘回 `defaultTransform.scaleX` 才是
+ * 物理像素——配合 `dp = px / density` 使用，详见 [physicalScreenPx] 的说明。
+ */
+private fun primaryScreenPx(): IntSize {
+    if (GraphicsEnvironment.isHeadless()) return FALLBACK_SCREEN_PX
+    val config = runCatching {
+        GraphicsEnvironment.getLocalGraphicsEnvironment()
+            .defaultScreenDevice.defaultConfiguration
+    }.getOrNull() ?: return FALLBACK_SCREEN_PX
+    val bounds = runCatching { config.bounds }.getOrNull() ?: return FALLBACK_SCREEN_PX
+    if (bounds.width <= 0 || bounds.height <= 0) return FALLBACK_SCREEN_PX
+    val scale = runCatching { config.defaultTransform.scaleX.toFloat() }
+        .getOrDefault(1f)
+    return physicalScreenPx(bounds.width, bounds.height, scale)
 }
 
 @Composable
 private fun DesktopLyricContent(text: String, style: DesktopLyricStyle) {
     // 颜色在设置里存成一个 ARGB int（与 Android 共用同一份设置）。
     val color = Color(style.color)
+    // 预览背景：进设置页 / 拖滑块时用不透明深色，平时保持半透明黑，不挡底下内容。
+    val previewing by DesktopLyricPreview.background.collectAsState()
+    val background = if (previewing) Color.Black else Color.Black.copy(alpha = 0.35f)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.35f))
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .background(background)
+            // 上下内边距参与窗口高度计算（见 LyricWindowPlacement），改这里要一起改。
+            .padding(horizontal = 16.dp, vertical = LYRIC_VERTICAL_PADDING_DP.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

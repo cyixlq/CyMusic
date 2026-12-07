@@ -35,8 +35,14 @@ class DesktopSettingsPlatform : SettingsPlatform {
         return true
     }
 
-    override fun applyLyricStyle(style: DesktopLyricStyle) = Unit
-    override fun enterLyricPreview(style: DesktopLyricStyle) = Unit
-    override fun exitLyricPreview() = Unit
-    override fun flashLyricPreviewBackground() = Unit
+    /** 外观改动写回唯一状态源；歌词窗口订阅同一份 Flow，拖动滑块即时生效。 */
+    override fun applyLyricStyle(style: DesktopLyricStyle) = DesktopLyricSettings.setStyle(style)
+
+    // 预览背景由 DesktopLyricPreview 驱动，DesktopLyricContent 订阅它的 state。
+    // 这里不再重复写 `style`：调用方传入的就是 `DesktopLyricSettings.style` 的当前值，
+    // 而每次滑块改动都已由 [applyLyricStyle] 落盘，重复写只会多一次无谓的偏好 IO。
+    override fun enterLyricPreview(style: DesktopLyricStyle) = DesktopLyricPreview.enter()
+
+    override fun exitLyricPreview() = DesktopLyricPreview.exit()
+    override fun flashLyricPreviewBackground() = DesktopLyricPreview.flash()
 }
