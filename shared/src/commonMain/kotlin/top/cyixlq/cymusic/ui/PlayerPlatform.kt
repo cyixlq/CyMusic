@@ -9,6 +9,8 @@ import coil3.compose.rememberAsyncImagePainter
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -22,8 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
-import com.kmpalette.extensions.painter.rememberPainterPaletteState
 import com.kmpalette.PaletteResult
+import com.kmpalette.rememberPaletteState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
@@ -31,6 +33,7 @@ import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.ic_thumb_placeholder
 import top.cyixlq.cymusic.resources.song_cover
+import top.cyixlq.cymusic.utils.CLog
 
 /**
  * 从封面图提取的配色。
@@ -74,15 +77,17 @@ private object NoopPlayerPlatform : PlayerPlatform {
 val LocalPlayerPlatform = staticCompositionLocalOf<PlayerPlatform> { NoopPlayerPlatform }
 
 /**
- * 封面组件：加载 + 取色，两端同一份实现，零 expect/actual。
+ * 封面组件：加载 + 取色，两端同一份实现，只把「转位图」这一步下放到平台。
  *
- * 路径：Coil 的 `rememberAsyncImagePainter` 给出一个跨平台的 `Painter`，
- * 再交给 kmpalette 的 `PainterLoader` 画成 `ImageBitmap` 取色。
+ * 路径：Coil 加载成功后拿到 `coil3.Image`，经 [toImageBitmapOrNull] 转成
+ * Compose 的 `ImageBitmap`，再交给 kmpalette 的 `rememberPaletteState()` 取色。
  *
- * 为什么不用更直觉的 `Image.toBitmap()`：它两端返回不同类型（Android 是
- * `android.graphics.Bitmap`，桌面是 Skia bitmap），一旦引入就得写两套。
- * 而 `Image` 接口本身只暴露 `draw()`，导不出字节，所以走 `Painter` 是最小的
- * 公共分母——`Painter` 恰好被 kmpalette 直接支持。
+ * 为什么不用 `rememberPainterPaletteState()`：它走 kmpalette 的 `PainterLoader`，
+ * 内部把 `Painter` 画一遍来得到像素。这条绘制路径在桌面（Skiko）上不生效，
+ * 表现为「桌面端永远取不到色」。位图级的 `rememberPaletteState()` 两端都正常。
+ *
+ * `Image` 接口本身只暴露 `draw()`、导不出字节，而 `toBitmap()` 两端返回不同平台
+ * 的原生位图，所以转换必须是 expect/actual——见 [toImageBitmapOrNull]。
  */
 @Composable
 fun AlbumArt(
@@ -103,12 +108,15 @@ fun AlbumArt(
         error = painterResource(Res.drawable.ic_thumb_placeholder),
         fallback = painterResource(Res.drawable.ic_thumb_placeholder),
     )
-    val paletteState = rememberPainterPaletteState()
+    val paletteState = rememberPaletteState()
 
-    // 图加载成功后再取色：`generate` 内部会把 Painter 画成位图并缩放到
-    // 采样面积，不必自己管尺寸。
-    val state = painter.state
-    val success = state is AsyncImagePainter.State.Success
+    // `painter.state` 是一个 `StateFlow`，必须 collect 成 Compose 状态才会随加载重组；
+    // 直接 `painter.state is State.Success` 永远是 false（曾经就是个静默失效的写法）。
+    val imageState by painter.state.collectAsState()
+    val successState = imageState as? AsyncImagePainter.State.Success
+    // effect 的 key 只取布尔量，不取 `State.Success` 本身：后者是带 `Painter` 实例的
+    // 数据类，拿它当 key 等于赌它的 `equals` 跨帧稳定。
+    val success = successState != null
     // 取色与「换封面清空」合并成一个 effect，按 `pic` 做 key。
     //
     // 拆成两个 `LaunchedEffect(pic)` 是错的：它们都会在首次组合时各跑一次，
@@ -116,14 +124,21 @@ fun AlbumArt(
     // 后面，刚生成的颜色就被清掉了，表现为「取色永远不生效」。
     // 合并后顺序是确定的：先 reset（清上一首），再 generate。
     LaunchedEffect(pic, success) {
-        if (!success) return@LaunchedEffect
-        // addLrc 之前先清空，避免把上一首的颜色带过来。
+        // `Success` 里带着 Coil 解码好的图，直接取来转位图，不必再画一遍。
+        // 转位图失败（解码异常 / 平台不支持）只记日志，封面照常显示，
+        // 背景退回默认配色——取色失败不该让播放页看不见封面。
+        val bitmap = successState?.result?.image?.toImageBitmapOrNull()
+        if (bitmap == null) {
+            CLog.w("AlbumArt", "cover to ImageBitmap unavailable for $pic")
+            return@LaunchedEffect
+        }
+        // 换封面之前先清空，避免把上一首的颜色带过来。
         paletteState.reset()
         // `generate` 不抛异常：加载/取色失败会变成 `PaletteResult.Error` 塞进 state。
-        paletteState.generate(painter)
+        paletteState.generate(bitmap)
         when (val result = paletteState.state) {
             is PaletteResult.Error -> {
-                top.cyixlq.cymusic.utils.CLog.w(
+                CLog.w(
                     "AlbumArt",
                     "palette generate failed for $pic: ${result.cause.message}",
                     result.cause,
