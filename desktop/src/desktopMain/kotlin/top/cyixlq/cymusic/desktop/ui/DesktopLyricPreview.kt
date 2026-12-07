@@ -13,11 +13,16 @@ import kotlinx.coroutines.launch
 /**
  * 桌面歌词的**预览背景**开关：设置页拖动滑块时短暂给歌词窗口铺一层深色底。
  *
- * 与 Android 的 `DesktopLyricCoordinator` 语义一致：
- * - [enter]：进入二级设置页时置 true，预览期间背景常驻；
- * - [exit]：离开时置 false；
+ * 与 Android 的 `DesktopLyricCoordinator` 语义保持一致：
+ * - [enter]：进入二级设置页**不**点亮背景（Android 的 `enterPreview` 只同步样式），
+ *   只把序号推进，让任何在途的 [flash] 计时作废；
+ * - [exit]：离开时置 false，确保背景恢复透明；
  * - [flash]：拖动任意外观滑块时亮 500ms 后自动熄灭；拖动过程中反复调用会重置计时，
  *   不会中途闪掉。
+ *
+ * **不要让 [enter] 常驻点亮背景**：设置页只要开关开着，`DisposableEffect` 就会调
+ * `enterLyricPreview`，常驻的话一进设置页歌词窗口就一直挂着不透明深色底，
+ * 与 Android「背景只在拖动时闪一下」的观感不符。
  *
  * **只驱动预览背景**：不参与窗口显隐（显隐由 `DesktopLyricSettings.enabled` 决定），
  * 也不决定背景颜色（颜色在 `DesktopLyricContent` 里按当前是否预览取两档之一）。
@@ -47,10 +52,14 @@ object DesktopLyricPreview {
     // 计时独立于任何组合作用域：设置页被销毁、窗口重组都不影响这 500ms。
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** 进入设置页：预览背景常驻。 */
+    /**
+     * 进入设置页：**不**点亮背景，只作废在途的 flash 计时。
+     *
+     * 与 Android 的 `enterPreview` 对齐——它只更新样式，背景由 `flash` 在拖动时短暂亮起。
+     */
     fun enter() {
         generation.incrementAndGet()
-        _background.value = true
+        _background.value = false
     }
 
     /** 离开设置页：恢复透明背景。 */

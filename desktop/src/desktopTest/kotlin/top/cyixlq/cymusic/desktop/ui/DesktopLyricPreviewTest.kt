@@ -10,8 +10,8 @@ import org.junit.Test
 /**
  * 预览背景状态源的语义。
  *
- * 与 Android 的 `DesktopLyricCoordinator` 对齐：进设置页常亮、离开恢复透明、
- * 拖滑块亮 500ms 后自动熄灭。
+ * 与 Android 的 `DesktopLyricCoordinator` 对齐：进设置页**不**点亮背景、
+ * 离开恢复透明、拖滑块亮 500ms 后自动熄灭。
  *
  * 这是**单例对象**（与 `DesktopLyricSettings` 同样按进程内唯一状态设计），
  * 所以每个用例结束都要 `exit()` 复位，避免影响其它用例。
@@ -25,15 +25,16 @@ class DesktopLyricPreviewTest {
         DesktopLyricPreview.exit()
     }
 
+    /** 进设置页不点亮背景：Android 的 `enterPreview` 只同步样式。 */
     @Test
-    fun enterTurnsBackgroundOn() {
+    fun enterDoesNotTurnBackgroundOn() {
         DesktopLyricPreview.enter()
-        assertTrue(DesktopLyricPreview.background.value)
+        assertFalse("进设置页不应常驻深色底", DesktopLyricPreview.background.value)
     }
 
     @Test
     fun exitTurnsBackgroundOff() {
-        DesktopLyricPreview.enter()
+        DesktopLyricPreview.flash()
         DesktopLyricPreview.exit()
         assertFalse(DesktopLyricPreview.background.value)
     }
@@ -52,12 +53,16 @@ class DesktopLyricPreviewTest {
         assertFalse("500ms 后应自动熄灭", DesktopLyricPreview.background.value)
     }
 
+    /** 再拖一次会重置计时：第一次的计时器不能把第二次的亮底提前熄灭。 */
     @Test
-    fun flashDoesNotOverrideAnExplicitEnter() = runBlocking {
+    fun secondFlashExtendsTheWindow() = runBlocking {
         DesktopLyricPreview.flash()
-        // 期间进入设置页（或再拖一次）：预览应常亮，不被上一次计时熄灭。
-        DesktopLyricPreview.enter()
-        delay(800)
-        assertTrue("enter 之后旧计时不应熄灭背景", DesktopLyricPreview.background.value)
+        delay(400)
+        DesktopLyricPreview.flash()
+        // 第一闪本该在 500ms 熄灭；第二次刷新后到 800ms 时仍应亮着。
+        delay(400)
+        assertTrue("后一次的 flash 覆盖旧计时，背景仍亮", DesktopLyricPreview.background.value)
+        delay(300)
+        assertFalse("最终仍会熄灭", DesktopLyricPreview.background.value)
     }
 }
