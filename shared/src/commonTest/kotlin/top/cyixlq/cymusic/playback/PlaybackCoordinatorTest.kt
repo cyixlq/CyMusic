@@ -294,7 +294,7 @@ private class CountingStringStore : StringStore {
 class PlaybackCoordinatorTest {
 
     private fun coordinator(
-        engine: CoordinatorFakeEngine,
+        engine: PlayerEngine,
         reader: LocalLyricReader = FakeLyricReader(emptyMap()),
         scope: TestScope,
         snapshots: PlaybackSnapshotStore = PlaybackSnapshotStore(MemoryStringStore()),
@@ -1470,4 +1470,118 @@ class PlaybackCoordinatorTest {
         name = "歌$id",
         artist = "歌手",
     )
+
+    /**
+     * 9e. 恢复快照时引擎的 seek 还没落地（位置读到 0），**不能**把恢复值写回成 0。
+     *
+     * 这是「重启后记不住播放进度」的根因：`restoreFromSnapshot` 里 `seekTo` 之后
+     * 立刻 `persistSnapshot`，真实引擎那一刻 `time()` 还是 0，于是 280s 被固化成 0。
+     * 用 [AsyncSeekEngine] 复现这个时序。
+     */
+    @Test
+    fun restoreDoesNotOverwritePositionWithZeroBeforeSeekLands() = runTest {
+        val store = PlaybackSnapshotStore(MemoryStringStore())
+        // 先造一份「播到第 2 首、42 秒」的快照。
+        val seedEngine = AsyncSeekEngine()
+        val seed = coordinator(seedEngine, scope = this, snapshots = store)
+        seed.playSongs(listOf(coordinatorSong(id = "1"), coordinatorSong(id = "2")))
+        // 位置要在写盘之前就位：`playSongs` 自己会 persist 一次（那时是 0），
+        // 这里补一次「播到 42 秒」的状态与写盘。
+        seedEngine.setRealPosition(42_000L)
+        seedEngine.listener?.onTrackChanged(seedEngine.currentIndex())
+        seedEngine.listener?.onSnapshot(seedEngine.snapshot())
+        seed.persistNow()
+
+        // 新会话恢复：引擎的 seek 要等外部放行才生效。
+        val engine = AsyncSeekEngine()
+        val restored = coordinator(engine, scope = this, snapshots = store)
+        assertTrue(restored.restoreFromSnapshot(), "应能恢复")
+
+        // 关键断言 1：恢复后写回盘里的位置不能被清零。
+        val persisted = store.read()
+        assertEquals(42_000L, persisted?.position, "恢复时的写盘不能把 42s 覆盖成 0")
+        // 关键断言 2：状态里的位置也保持恢复值（播放页进度条不从 0 开始）。
+        assertEquals(42_000L, restored.state.value.position, "恢复后状态位置应为 42s")
+
+        // 用户点播放、seek 落地后，引擎报出真实位置，兜底值作废。
+        engine.finishSeek()
+        engine.listener?.onSnapshot(engine.snapshot())
+        assertEquals(42_000L, restored.state.value.position, "seek 落地后应为真实位置")
+    }
+
+    /**
+     * 9f. 切歌后恢复兜底值必须作废，否则下一首的进度会停在上一首恢复出来的秒数。
+     */
+    @Test
+    fun restoredPositionGuardIsClearedOnTrackChange() = runTest {
+        val store = PlaybackSnapshotStore(MemoryStringStore())
+        val seedEngine = AsyncSeekEngine()
+        val seed = coordinator(seedEngine, scope = this, snapshots = store)
+        seed.playSongs(listOf(coordinatorSong(id = "1"), coordinatorSong(id = "2")))
+        seedEngine.setRealPosition(42_000L)
+        seedEngine.listener?.onSnapshot(seedEngine.snapshot())
+        seed.persistNow()
+
+        val engine = AsyncSeekEngine()
+        val restored = coordinator(engine, scope = this, snapshots = store)
+        restored.restoreFromSnapshot()
+
+        // 切到另一首：引擎位置是 0（新歌从头开始）。
+        engine.listener?.onTrackChanged(1)
+        engine.listener?.onSnapshot(engine.snapshot())
+        assertEquals(0L, restored.state.value.position, "切歌后不能还显示上一首恢复出来的 42s")
+    }
+}
+
+/**
+ * 位置恢复用例专用：`seekTo` **不立即生效**，模拟 Media3 `currentPosition` 与
+ * VLC `time()` 都要等一次 seek 完成才更新。
+ *
+ * 真实引擎在「恢复快照」这一刻读到的就是 0，这正是被复现的缺陷条件。
+ */
+private class AsyncSeekEngine : PlayerEngine {
+    private val items = mutableListOf<PlayerEngine.Item>()
+    private var index = -1
+    var listener: PlayerEngine.Listener? = null
+        private set
+    private var reportedPosition = 0L
+    private var realPosition = 0L
+
+    override fun setListener(listener: PlayerEngine.Listener) { this.listener = listener }
+    override fun setQueue(items: List<PlayerEngine.Item>, startIndex: Int, playWhenReady: Boolean) {
+        this.items.clear(); this.items.addAll(items)
+        index = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+    }
+    override fun replaceItem(index: Int, item: PlayerEngine.Item) { if (index in items.indices) items[index] = item }
+    override fun append(items: List<PlayerEngine.Item>) { this.items.addAll(items) }
+    override fun insertAfter(index: Int, item: PlayerEngine.Item) {
+        items.add((index + 1).coerceIn(0, items.size), item)
+    }
+    override fun remove(index: Int) { if (index in items.indices) items.removeAt(index) }
+    override fun clear() { items.clear(); index = -1 }
+    override fun togglePlayPause() = Unit
+    override fun play() = Unit
+    override fun pause() = Unit
+    /** 只记下目标位置，不更新上报值——这就是缺陷的触发条件。 */
+    override fun seekTo(positionMs: Long) { realPosition = positionMs }
+    override fun skipToNext(): Boolean = false
+    override fun skipToPrevious(): Boolean = false
+    override fun skipToIndex(index: Int) { this.index = index.coerceIn(0, (items.size - 1).coerceAtLeast(0)) }
+    override fun setMode(mode: PlayerEngine.Mode) = Unit
+    override fun snapshot(): PlayerEngine.Snapshot = PlayerEngine.Snapshot(
+        isPlaying = false,
+        playbackState = if (items.isEmpty()) PlayerEngine.PlaybackStatus.IDLE else PlayerEngine.PlaybackStatus.READY,
+        positionMs = reportedPosition,
+        durationMs = 180_000L,
+    )
+    override fun itemCount(): Int = items.size
+    override fun currentIndex(): Int = index
+    override fun itemAt(index: Int): PlayerEngine.Item? = items.getOrNull(index)
+    override fun currentItem(): PlayerEngine.Item? = items.getOrNull(index)
+    override fun playWhenReady(): Boolean = false
+    override fun release() = Unit
+
+    /** 模拟 seek 完成。 */
+    fun finishSeek() { reportedPosition = realPosition }
+    fun setRealPosition(ms: Long) { reportedPosition = ms }
 }

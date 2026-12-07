@@ -119,6 +119,15 @@ class PlaybackCoordinator(
     private var lastIsPlaying: Boolean? = null
 
     /**
+     * 刚恢复出来、但引擎还没 seek 到的位置。
+     *
+     * `restoreFromSnapshot` 里 `seekTo` 是异步的，紧随其后的 `syncFromEngine` 会读到一个
+     * 0 并写进 state（播放页进度条从 0 开始）。这里暂存恢复值，让 `syncFromEngine`
+     * 覆盖回来后能再盖回去；引擎第一次报出非 0 位置或发生切歌时清空。
+     */
+    private var pendingRestoredPositionMs: Long? = null
+
+    /**
      * 当前这条曲目的引擎失败是否已经计过数。
      *
      * libVLC 对同一个坏媒体可能连发多次 `error`（解析一次、解码一次），
@@ -151,6 +160,9 @@ class PlaybackCoordinator(
             applySnapshot(snapshot)
         }
         override fun onTrackChanged(index: Int) {
+            // 切歌意味着「恢复位置」这件事结束了，兜底值必须作废，
+            // 否则下一首的进度会一直停在上一首恢复出来的秒数。
+            pendingRestoredPositionMs = null
             // 换歌先清空/重对齐歌词：当前曲目往往还没有歌词（异步加载），
             // 此时必须清空而不是留着上一首的——继续显示会与音频对不上。
             //
@@ -242,10 +254,19 @@ class PlaybackCoordinator(
      * 进度、随即点播放并退出时，只有这次写能把「我要接着听这首」的意图与位置一起存下。
      */
     private fun applySnapshot(snapshot: PlayerEngine.Snapshot) {
+        // 恢复快照后引擎的 seek 还没落地，它报的位置是 0。在引擎真正报出位置之前，
+        // 用恢复值兜住，避免进度条从 0 开始、也避免心跳把它写回快照。
+        val restored = pendingRestoredPositionMs
+        val effectivePosition = if (restored != null && snapshot.positionMs <= 0L) {
+            restored
+        } else {
+            if (restored != null) pendingRestoredPositionMs = null
+            snapshot.positionMs
+        }
         _state.update {
             it.copy(
                 isPlaying = snapshot.isPlaying,
-                position = snapshot.positionMs,
+                position = effectivePosition,
                 duration = snapshot.durationMs,
                 playbackState = snapshot.playbackState,
                 // 模式跟着每次快照走：系统媒体控件 / Android Auto / AVRCP 改 repeatMode
@@ -285,7 +306,8 @@ class PlaybackCoordinator(
      * 与 [refreshProgress] 的区别：这里连队列与模式一起重算，代价更高，只在连接/恢复后调。
      */
     fun syncFromEngine() {
-        // applySnapshot 已经把快照里的 mode 一并写进 state（引擎报 null 时保留旧值）。
+        // applySnapshot 已经把快照里的 mode 一并写进 state（引擎报 null 时保留旧值），
+        // 并且会用 `pendingRestoredPositionMs` 兜住「刚恢复、引擎还没 seek 到」的那段。
         applySnapshot(engine.snapshot())
         syncQueueState()
         refreshCurrentLrc()
@@ -774,13 +796,30 @@ class PlaybackCoordinator(
             "restoreFromSnapshot: restored=${restorable.size}/${snapshot.songs.size}, " +
                 "currentIndex=$restoredIndex, positionMs=${snapshot.position}, playWhenReady=false",
         )
+        val restoredPosition = snapshot.position.coerceAtLeast(0L)
         engine.setQueue(restorable.map { it.second }, restoredIndex, playWhenReady = false)
         // `setQueue` 统一从 0 起播（引擎接口不带起始位置参数），进度要单独跳。
-        engine.seekTo(snapshot.position.coerceAtLeast(0L))
+        engine.seekTo(restoredPosition)
+        // 找回的位置先写进状态：`seekTo` 是异步的（Media3 的 `currentPosition`、VLC 的
+        // `time()` 都要等一次 seek 完成才更新），紧接着的 `syncFromEngine()` 会把
+        // 引擎此刻读到的 0 覆盖上来，播放页进度条于是从 0 开始。
+        pendingRestoredPositionMs = restoredPosition
+        // 状态里也要立刻落位：`syncQueueState` 只更新队列字段，不会带上位置；
+        // 不在这里写的话，播放页进度条会一直停在 0 直到引擎报出真实位置。
+        _state.update { it.copy(position = restoredPosition) }
         syncQueueState()
         // 立即落盘：恢复过程会因过滤而改变队列，写回的快照要反映「当前真实可播的队列」，
-        // 否则下次启动还要再过滤一遍。原实现在这里也做了同样的 refresh + commit。
-        persistSnapshot(refreshSongs = true, commitImmediately = true)
+        // 否则下次启动还要再过滤一遍。
+        //
+        // **但位置必须沿用刚恢复的值**：此刻引擎还没 seek 完，读出来是 0。
+        // 若让它从引擎重新取位置，这次写盘就会把「恢复出来的 280s」固化成 0——
+        // 正是「重启后记不住播放进度」的根因。队列沿用 `cachedPersistedSongs`
+        // 之外的刷新结果没有影响，位置单独兜住即可。
+        persistSnapshot(
+            refreshSongs = true,
+            commitImmediately = true,
+            positionOverrideMs = restoredPosition,
+        )
         return true
     }
 
@@ -819,6 +858,9 @@ class PlaybackCoordinator(
      *   （用户刚点播放，紧接着退出属于极少见情形，不值得在回调线程上做一次同步 IO）。
      * - [allowEmptySnapshot]：允许写入空队列。用户主动清空时要存一个空快照，
      *   否则下次启动会把「他刚删掉的队列」恢复回来。
+     * - [positionOverrideMs]：用给定位置代替从引擎读到的位置。**只在**
+     *   [restoreFromSnapshot] 里用：那一刻 `seekTo` 还没生效，引擎报 0，
+     *   直接读会把恢复出来的进度写成 0（重启后进度丢失的根因）。
      *
      * [snapshotVersion] 用于作废「计算快照期间已被更新的一份取代」的那次写，
      * 异步写与并发调用都需要它兜底，避免旧位置/旧队列覆盖新数据。
@@ -827,6 +869,7 @@ class PlaybackCoordinator(
         refreshSongs: Boolean = false,
         commitImmediately: Boolean,
         allowEmptySnapshot: Boolean = false,
+        positionOverrideMs: Long? = null,
     ) {
         val itemCount = engine.itemCount()
         if (itemCount == 0 && !allowEmptySnapshot && hasSavedSongs()) {
@@ -860,7 +903,8 @@ class PlaybackCoordinator(
         val snapshot = PlaybackSnapshot(
             songs = songs,
             currentIndex = if (itemCount == 0) 0 else engine.currentIndex().coerceIn(0, itemCount - 1),
-            position = if (itemCount == 0) 0L else engine.snapshot().positionMs.coerceAtLeast(0L),
+            position = positionOverrideMs
+                ?: if (itemCount == 0) 0L else engine.snapshot().positionMs.coerceAtLeast(0L),
             mode = persistedModeOf(state.value.playMode),
             shuffleEnabled = state.value.playMode == PlayMode.SHUFFLE_ORDER,
         )

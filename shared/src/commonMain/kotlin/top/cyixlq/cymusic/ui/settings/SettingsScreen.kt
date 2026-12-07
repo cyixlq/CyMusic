@@ -23,6 +23,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +90,11 @@ fun SettingsScreen(
         SettingsViewModel(platform ?: NoopSettingsPlatform)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    // 进页面读一次真实缓存占用：ViewModel 构造时先给 0（读盘要时间），
+    // 此前没有任何地方调 `refreshSize()`，于是缓存无论多大都显示 0 B。
+    // 用 key 包住进入/离开：每次回到设置页都刷新一次（用户可能在别处播放产生了缓存）。
+    LaunchedEffect(Unit) { viewModel.refreshSize() }
     val scope = rememberCoroutineScope()
     var showLimitPicker by remember { mutableStateOf(false) }
     var showQualityPicker by remember { mutableStateOf(false) }

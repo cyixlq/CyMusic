@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,8 +32,12 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,6 +84,17 @@ fun CommentSheet(
         }
     }
 
+    // 页签与 Pager 必须**双向**同步。
+    // 原先 Tab 的 onClick 只调了 `selectKind`，pager 没动，所以点「最新」内容不变，
+    // 只有左右滑才生效。这里让 Tab 点击驱动 pager 滚到对应页；pager 稳定后再把
+    // 页签写回 ViewModel（上一个 effect 已经负责这件事，不重复）。
+    val scope = rememberCoroutineScope()
+    val onTabSelected: (Int) -> Unit = { index ->
+        viewModel.selectKind(COMMENT_KINDS[index])
+        viewModel.ensureLoaded(COMMENT_KINDS[index])
+        scope.launch { pagerState.animateScrollToPage(index) }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -102,7 +118,7 @@ fun CommentSheet(
             COMMENT_KINDS.forEachIndexed { index, kind ->
                 Tab(
                     selected = pagerState.currentPage == index,
-                    onClick = { viewModel.selectKind(kind) },
+                    onClick = { onTabSelected(index) },
                     text = {
                         Text(
                             stringResource(
@@ -115,9 +131,16 @@ fun CommentSheet(
             }
         }
 
+        // 固定高度而不是 `heightIn(max=...)`：pager 必须有一个确定的内容高度，
+        // 里面的 LazyColumn 才能拿到固定的滚动区域。给 max 不给 min 时，
+        // 内容少就塌缩、内容多则每页高度不同，滚轮分到哪一页也不确定。
+        val sheetContentHeight = with(LocalDensity.current) {
+            (LocalWindowInfo.current.containerSize.height * 0.55f).toDp()
+                .coerceIn(240.dp, 520.dp)
+        }
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.heightIn(max = 520.dp),
+            modifier = Modifier.fillMaxWidth().height(sheetContentHeight),
             verticalAlignment = Alignment.Top,
         ) { page ->
             val kind = COMMENT_KINDS[page]
@@ -185,7 +208,7 @@ private fun CommentList(
         else -> LazyColumn(
             state = listState,
             contentPadding = PaddingValues(vertical = 8.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
         ) {
             items(kindState.comments, key = { it.id }) { comment ->
                 CommentRow(comment)
