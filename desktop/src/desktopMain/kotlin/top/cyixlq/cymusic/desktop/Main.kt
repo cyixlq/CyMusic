@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,7 @@ import top.cyixlq.cymusic.desktop.source.DesktopSourcePlatform
 import top.cyixlq.cymusic.navgation.AppNav
 import top.cyixlq.cymusic.navgation.NoOpAppNavPlatformHooks
 import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.ic_app_logo
 import top.cyixlq.cymusic.resources.app_name
 import top.cyixlq.cymusic.ui.AppCapabilities
 import top.cyixlq.cymusic.ui.LocalCapabilities
@@ -79,6 +81,10 @@ fun main() {
             // 与界面内的显示名同源（`:shared` 的 `Res.string.app_name`），不在这里另写一份字面量。
             // `application { }` 的 lambda 是 @Composable 作用域，可以直接取资源。
             title = stringResource(Res.string.app_name),
+            // 窗口/任务栏图标与 Android 应用图标同源（`:shared` 的 `ic_app_logo`）。
+            // 不手绘标题栏：那要牵动窗口拖动、双击最大化、系统按钮三套行为，
+            // 各平台标题栏高度与按钮布局都不同，需要单独设计与验证（§5.12 记录为后续项）。
+            icon = painterResource(Res.drawable.ic_app_logo),
             // 尺寸/位置/最大化由偏好记忆，重启后回到上次的样子。
             state = windowState,
             // F11 切全屏、Esc 退出。用 preview 阶段：不管焦点在哪个子组件上都响应。
