@@ -5,6 +5,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
+import top.cyixlq.cymusic.data.settings.SettingsStore
+import top.cyixlq.cymusic.desktop.cache.DesktopMediaCache
+import top.cyixlq.cymusic.desktop.cache.MediaCacheKey
 import top.cyixlq.cymusic.model.bean.AVAILABLE_QUALITIES
 import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
@@ -66,6 +69,23 @@ class DesktopPlaybackHost(
     snapshots: PlaybackSnapshotStore = PlaybackSnapshotStore(PreferenceStringStore),
     private val qualityProvider: () -> Quality = { Quality.K320 },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /**
+     * 媒体缓存代理（阶段 9 §5.7.1）。
+     *
+     * 为 null（测试、或缓存根本没起来）时解析结果原样交给引擎，
+     * 与加入缓存之前的行为完全一致。
+     */
+    private val mediaCache: DesktopMediaCache? = null,
+    /**
+     * 现在是否该走缓存。每次解析现读，改完设置立即生效。
+     *
+     * 判据用的是共享的 `SettingsStore.cacheWritesEnabled()`（开关 + 上限档位），
+     * 与 Android 的 `MusicPlayerService` 完全一致，而不是问缓存实例——
+     * 实例只负责存字节，不了解用户的开关。
+     */
+    private val cacheEnabledProvider: () -> Boolean = {
+        SettingsStore(PreferenceStringStore).cacheWritesEnabled()
+    },
 ) {
 
     private val engine: PlayerEngine = engineProvider(::resolveItemUrl)
@@ -126,6 +146,10 @@ class DesktopPlaybackHost(
         // 不会阻塞播放，符合观察者「必须非阻塞」的约束。
         coordinator.addTrackChangeObserver { current ->
             current?.song?.let(coordinator::ensureLyricLoaded)
+            // 缓存淘汰跳过当前播放的这首（与 Android 的 `MediaCache.protectCurrentSong` 对齐）。
+            // `current.cacheKey` 是 `平台:ID:音质`，与 [resolveItemUrl] 登记映射时用的键同源。
+            // 音质未知时是 null——缓存实例收到 null 即清空保护。
+            mediaCache?.protectCurrent(current?.cacheKey)
         }
     }
 
@@ -246,7 +270,7 @@ class DesktopPlaybackHost(
         return when (result) {
             is PlayUrlResult.Success -> {
                 CLog.i(TAG, "resolved $platform:$songId at $qualityId: ${result.url.take(100)}")
-                result.url
+                proxyUrlOr(result.url, MediaCacheKey.of(platform, songId, qualityId))
             }
             PlayUrlResult.Timeout -> {
                 val message = "解析播放地址超时：${item.title}（音质 $qualityId）"
@@ -266,6 +290,23 @@ class DesktopPlaybackHost(
     /** 这首歌优先用哪一档音质：声明可用的最高档，没有声明时用默认。 */
     private fun qualityFor(song: Song): Quality =
         song.availableQualities.firstOrNull { it in AVAILABLE_QUALITIES } ?: qualityProvider()
+
+    /**
+     * 把真实地址换成缓存代理地址（阶段 9 §5.7.1），并登记「键 → 地址」映射。
+     *
+     * 这条链路是否走代理由三条共同决定，任一条不成立都**原样返回真实地址**：
+     * - 用户开了缓存（[cacheEnabledProvider]，读共享设置）；
+     * - 缓存实例存在且 `baseUrl != null`（端口绑定失败时为 null）；
+     * - [DesktopMediaCache.register] 认下了这次登记。
+     *
+     * 也就是说，代理挂掉只会「没有缓存」，绝不至于「没有声音」。
+     */
+    private fun proxyUrlOr(cdnUrl: String, cacheKey: String): String {
+        val cache = mediaCache ?: return cdnUrl
+        if (cache.baseUrl == null) return cdnUrl
+        if (!runCatching { cacheEnabledProvider() }.getOrDefault(false)) return cdnUrl
+        return runCatching { cache.register(cacheKey, cdnUrl) }.getOrNull() ?: cdnUrl
+    }
 
     private companion object {
         private const val TAG = "DesktopPlaybackHost"

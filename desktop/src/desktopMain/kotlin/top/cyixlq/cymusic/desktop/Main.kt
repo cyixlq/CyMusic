@@ -17,6 +17,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import top.cyixlq.cymusic.data.AppDependencies
 import top.cyixlq.cymusic.data.LocalAppDependencies
+import top.cyixlq.cymusic.data.repository.PreferenceStringStore
+import top.cyixlq.cymusic.data.settings.SettingsStore
+import top.cyixlq.cymusic.desktop.cache.DesktopMediaCache
 import top.cyixlq.cymusic.desktop.localmusic.DesktopLocalMusicPlatform
 import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackHost
 import androidx.compose.ui.input.key.key
@@ -50,12 +53,26 @@ fun main() {
 
     application {
         installDesktopWiring()
-        val host = remember { DesktopPlaybackHost(DesktopSourcePlatform(), appScope) }
+        // 媒体缓存代理（阶段 9 §5.7.1）：随应用启动、随退出关闭。
+        // 必须在 `installDesktopWiring()` 之后构造：启动时要读偏好的上限档位并立刻淘汰一次。
+        // 端口绑定失败不会抛，只会让 `baseUrl` 为 null，播放链路自动退化为直链。
+        val mediaCache = remember {
+            DesktopMediaCache().also { cache ->
+                // 把上次设置的上限应用到缓存，并立刻淘汰一次：上次退出时盘上可能已经
+                // 超了（用户调低上限时没退，或者换了个版本）。
+                // `<= 0` 表示关闭自动缓存，此时不淘汰已有文件。
+                runCatching {
+                    cache.applyLimit(SettingsStore(PreferenceStringStore).effectiveCacheBytes())
+                }.onFailure { CLog.w("DesktopMediaCache", "应用缓存上限失败", it) }
+            }
+        }
+        val host = remember { DesktopPlaybackHost(DesktopSourcePlatform(), appScope, mediaCache = mediaCache) }
         val dependencies = remember { desktopDependencies() }
         Window(
             onCloseRequest = {
-                // 顺序要紧：先让宿主落盘并释放引擎，再取消作用域，最后退出。
+                // 顺序要紧：先让宿主落盘并释放引擎，再关代理、取消作用域，最后退出。
                 host.shutdown()
+                mediaCache.close()
                 appScope.cancel()
                 exitApplication()
             },
@@ -85,6 +102,7 @@ fun main() {
                 onShowWindow = { windowState.isMinimized = false },
                 onExit = {
                     host.shutdown()
+                    mediaCache.close()
                     appScope.cancel()
                     exitApplication()
                 },
@@ -126,7 +144,7 @@ fun main() {
                 add(top.cyixlq.cymusic.ui.LocalSongActionHost provides songActionHost)
                 // 不注入的话歌词开关会被默认实现的 hasOverlayPermission()=false
                 // 与 setDesktopLyricEnabled()=false 双重拦下，永远打不开。
-                add(top.cyixlq.cymusic.ui.LocalSettingsPlatform provides DesktopSettingsPlatform())
+                add(top.cyixlq.cymusic.ui.LocalSettingsPlatform provides DesktopSettingsPlatform(mediaCache))
             }
             androidx.compose.runtime.CompositionLocalProvider(*platformOverrides.toTypedArray()) {
             // 全局媒体键：不支持或注册失败时静默跳过，不影响启动。

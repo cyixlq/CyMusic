@@ -6,6 +6,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
+import java.io.File
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -534,6 +535,148 @@ class DesktopPlaybackHostTest {
             assert(!resolved.startsWith("cymusic://")) { "桌面必须拿到真实地址，不能是 Android 的自定义协议" }
         } finally {
             host.shutdown()
+        }
+    }
+
+    /**
+     * 7. 缓存开启时，解析结果被改写成回环代理地址；关闭时原样交给引擎。
+     *
+     * 两条断言合起来钉住「开关语义」：代理必须**只**在用户开了缓存时介入。
+     * 代理本身不在这里测（见 `DesktopMediaCacheTest`），这里只验接线。
+     */
+    @Test
+    fun proxiesResolvedUrlOnlyWhenCacheEnabled() = runBlocking {
+        val realUrl = "https://cdn.example.com/song-228908.flac"
+        val cacheDir = java.nio.file.Files.createTempDirectory("cymusic-cache").toFile()
+        try {
+            top.cyixlq.cymusic.desktop.cache.DesktopMediaCache(cacheDir = cacheDir).use { cache ->
+                assert(cache.baseUrl != null) { "测试环境下代理应能绑上随机端口" }
+
+                val enabledEngine = RecordingEngine()
+                val enabledHost = DesktopPlaybackHost(
+                    sourceHost = DesktopSourcePlatform(),
+                    scope = scope,
+                    engineProvider = providerFor(enabledEngine),
+                    playUrlSource = StubSource(PlayUrlResult.Success(realUrl)),
+                    snapshots = PlaybackSnapshotStore(memoryStore()),
+                    mediaCache = cache,
+                    cacheEnabledProvider = { true },
+                )
+                try {
+                    enabledHost.playSong(TestSong)
+                    val proxied = awaitUntilValue("引擎拿到代理地址") {
+                        enabledEngine.resolvedUris.firstOrNull()
+                    }
+                    assert(proxied.startsWith("http://127.0.0.1:")) {
+                        "缓存开启时应交给回环代理，实际 $proxied"
+                    }
+                    // 地址里只有 hash，绝不能出现真实 CDN 地址（避免日志 / 曝光）。
+                    assert(!proxied.contains("cdn.example.com")) { "代理地址不该暴露真实地址，实际 $proxied" }
+                    assert(proxied.endsWith("/media/" + top.cyixlq.cymusic.desktop.cache.MediaCacheKey.fileName(
+                        top.cyixlq.cymusic.desktop.cache.MediaCacheKey.of(
+                            TestSong.platform.id, TestSong.id, Quality.FLAC.id,
+                        ),
+                    ))) {
+                        "地址里的键应是 平台:ID:音质 的 sha1，实际 $proxied"
+                    }
+                } finally {
+                    enabledHost.shutdown()
+                }
+
+                val disabledEngine = RecordingEngine()
+                val disabledHost = DesktopPlaybackHost(
+                    sourceHost = DesktopSourcePlatform(),
+                    scope = scope,
+                    engineProvider = providerFor(disabledEngine),
+                    playUrlSource = StubSource(PlayUrlResult.Success(realUrl)),
+                    snapshots = PlaybackSnapshotStore(memoryStore()),
+                    mediaCache = cache,
+                    cacheEnabledProvider = { false },
+                )
+                try {
+                    disabledHost.playSong(TestSong)
+                    val direct = awaitUntilValue("引擎拿到真实地址") {
+                        disabledEngine.resolvedUris.firstOrNull()
+                    }
+                    assert(direct == realUrl) { "缓存关闭时应原样使用真实地址，实际 $direct" }
+                } finally {
+                    disabledHost.shutdown()
+                }
+            }
+        } finally {
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    /**
+     * 8. 切歌观察者把当前播放的缓存键交给淘汰器：调低上限后，正在播的那一首不被删。
+     *
+     * 缓存文件由测试直接按 sha1 命名预置（`DesktopMediaCache` 启动时会扫盘收录），
+     * 不需要真的回源——这条用例测的是「谁被保护」，不是「字节怎么来」。
+     */
+    @Test
+    fun currentTrackSurvivesEviction() = runBlocking {
+        val cacheDir = java.nio.file.Files.createTempDirectory("cymusic-cache").toFile()
+        val songA = TestSong.copy(id = "evict-a")
+        val songB = TestSong.copy(id = "evict-b")
+        // 两首大小相同（100 字节），上限设成 150 → 只装得下一首。
+        fun hashOf(song: Song) = top.cyixlq.cymusic.desktop.cache.MediaCacheKey.fileName(
+            top.cyixlq.cymusic.desktop.cache.MediaCacheKey.of(
+                song.platform.id, song.id, Quality.FLAC.id,
+            ),
+        )
+        val fileA = File(cacheDir, hashOf(songA)).apply {
+            writeBytes(ByteArray(100))
+            // 明确拉开先后：A 更旧，按 LRU 该先出局。
+            setLastModified(1_000_000L)
+        }
+        val fileB = File(cacheDir, hashOf(songB)).apply {
+            writeBytes(ByteArray(100))
+            setLastModified(2_000_000L)
+        }
+        try {
+            top.cyixlq.cymusic.desktop.cache.DesktopMediaCache(cacheDir = cacheDir).use { cache ->
+                assert(cache.sizeBytes() == 200L) { "启动时应收录预置的两首，实际 ${cache.sizeBytes()}" }
+
+                val engine = RecordingEngine()
+                val host = DesktopPlaybackHost(
+                    sourceHost = DesktopSourcePlatform(),
+                    scope = scope,
+                    engineProvider = providerFor(engine),
+                    // 每首歌解析出的地址不同，方便看出「当前到底是谁」。
+                    playUrlSource = object : PlayUrlSource {
+                        override fun resolve(
+                            platform: String,
+                            quality: String,
+                            musicInfo: JSONObject,
+                            timeoutMillis: Long,
+                        ): PlayUrlResult = PlayUrlResult.Success("https://cdn.example.com/${musicInfo.optString("id")}.flac")
+                    },
+                    snapshots = PlaybackSnapshotStore(memoryStore()),
+                    mediaCache = cache,
+                    cacheEnabledProvider = { true },
+                )
+                try {
+                    host.playSong(songA)
+                    awaitUntil("A 成为当前曲目") {
+                        host.coordinator.state.value.currentPlayInfo?.song?.id == songA.id
+                    }
+                    host.playSong(songB)
+                    awaitUntil("B 成为当前曲目") {
+                        host.coordinator.state.value.currentPlayInfo?.song?.id == songB.id
+                    }
+                    // 观察者在切歌回调里同步触发，此时保护键已经是 B。
+
+                    cache.applyLimit(150L)
+
+                    assert(fileB.isFile) { "正在播放的 B 不该被淘汰" }
+                    assert(!fileA.exists()) { "更旧的 A 应被淘汰" }
+                } finally {
+                    host.shutdown()
+                }
+            }
+        } finally {
+            cacheDir.deleteRecursively()
         }
     }
 
