@@ -60,7 +60,7 @@ function Invoke-ChannelBuild {
     # 独立进程：这是整个脚本存在的理由，不要合并成一次调用。
     & $gradlew ":desktop:packageMsi" "-Pchannel=$Channel" "--console=plain"
     if ($LASTEXITCODE -ne 0) {
-        throw "渠道 $Channel 打包失败（gradlew 退出码 $LASTEXITCODE）。已中止，未生成任何产物。"
+        throw "渠道 $Channel 打包失败（gradlew 退出码 $LASTEXITCODE）。已中止，本次产物会被回滚。"
     }
 }
 
@@ -101,10 +101,28 @@ New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 # 顺序执行，各自独立进程。Std 先打：产物更小，能更早暴露打包环境问题。
 Invoke-ChannelBuild -Channel "std"
-Move-ChannelMsi -Channel "std" -Label "Std"
+# 记录本次运行前 OutputDir 里已有的产物：pro 失败时只回滚本次移动的 std，
+# 不碰上一次运行留下的旧包（否则会把用户已有的产物一起删掉）。
+$preExisting = @(Get-ChildItem -Path $OutputDir -Filter "CyMusic-*.msi" -ErrorAction SilentlyContinue |
+    Select-Object -ExpandProperty FullName)
 
-Invoke-ChannelBuild -Channel "pro"
-Move-ChannelMsi -Channel "pro" -Label "Pro"
+try {
+    Invoke-ChannelBuild -Channel "std"
+    Move-ChannelMsi -Channel "std" -Label "Std"
+
+    Invoke-ChannelBuild -Channel "pro"
+    Move-ChannelMsi -Channel "pro" -Label "Pro"
+} catch {
+    # 单渠道失败时留下半套产物最危险：用户很容易把「只有 Std」当成完整发布。
+    # 回滚本次新产生的包，让目录回到运行前的状态，再抛出原始错误。
+    $produced = @(Get-ChildItem -Path $OutputDir -Filter "CyMusic-*.msi" -ErrorAction SilentlyContinue |
+        Where-Object { $preExisting -notcontains $_.FullName })
+    if ($produced.Count -gt 0) {
+        $produced | ForEach-Object { Remove-Item $_.FullName -Force }
+        Write-Warning "已回滚本次生成的 $($produced.Count) 个产物；目录不含半套发布。"
+    }
+    throw
+}
 
 Write-Host "完成：$OutputDir"
 Get-ChildItem -Path $OutputDir -Filter "CyMusic-*.msi" | Format-Table Name, Length
