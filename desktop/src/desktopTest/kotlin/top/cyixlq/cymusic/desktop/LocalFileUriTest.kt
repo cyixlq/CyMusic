@@ -49,22 +49,32 @@ class LocalFileUriTest {
     }
 
     /**
-     * UNC 路径必须给出 `file:////host/...`：既匹配 `.+://.*`（VLC 才当网络地址），
-     * 又能被 `File(URI)` 还原（删除文件、读内嵌歌词靠它）。
+     * UNC 路径必须给出 **5 个斜杠** 的 `file://///host/...`。
      *
-     * 直接用 `Path.toUri()` 会得到 `file://NAS/...`（authority=NAS），
-     * `File(URI)` 会抛「URI has an authority component」。
+     * 这是唯一三种消费者都满意、且互相一致的形式：
+     * - 匹配 `.+://.*`（VLC 当网络地址处理）；
+     * - `File(URI)` 能还原成 `\\host\...`；
+     * - libVLC 的 `vlc_uri2path` 也解成 `\\host\...`（4 斜杠会被解成 `\host\...`，
+     *   把主机名当相对路径，可能播到同名的本地文件）。
+     *
+     * 断言「还原路径相等」而不是「能解析」：只判能解析的话，一个丢掉主机名的实现
+     * 也会通过。
      */
     @Test
-    fun uncPathIsBothPlayableAndRoundTrippable() {
+    fun uncPathRoundTripsToTheSameUncPath() {
         val file = File("//NAS/Music/song.mp3")
         val uri = file.toPlayableUri()
 
-        assertTrue("UNC 也要满足 .+://.*，实际 $uri", uri.matches(Regex(".+://.*")))
-        // authority 为空才能被 File(URI) 还原
-        val parsed = runCatching { java.io.File(java.net.URI(uri)) }
-        assertTrue("File(URI) 必须能还原，实际 $uri -> $parsed", parsed.isSuccess)
-        assertFalse("UNC 不能出现 authority 形式 file://host，实际 $uri", uri.matches(Regex("^file://[^/].*")))
+        assertTrue("UNC 要满足 .+://.*，实际 $uri", uri.matches(Regex(".+://.*")))
+        assertTrue("UNC 必须是 5 斜杠 file://///，实际 $uri", uri.startsWith("file://///"))
+
+        val restored = runCatching { java.io.File(java.net.URI(uri)) }
+        assertTrue("File(URI) 必须能还原，实际 $uri -> $restored", restored.isSuccess)
+        assertEquals(
+            "还原回来的必须还是同一个 UNC 路径（主机名不能被丢掉）",
+            file.absolutePath,
+            restored.getOrNull()?.absolutePath,
+        )
     }
 
     /**

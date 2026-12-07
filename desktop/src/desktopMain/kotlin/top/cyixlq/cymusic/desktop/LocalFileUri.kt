@@ -13,22 +13,39 @@ import java.io.File
  * - Coil 解析 `file:/D:/…` 时会把 scheme 认成 `file:/D`，`isFileUri()` 为 false，
  *   封面静默加载失败。
  *
- * 三斜杠 `file:///D:/a.mp3` 两者都正常。
+ * 注意这不止 Windows：Unix 上 `File.toURI()` 同样给 `file:/home/...`，一样落到
+ * `new_path`。三斜杠 `file:///D:/a.mp3` 两端都正常。
  *
  * 更早还修过「空地址」：空串同样落到 `new_path`，libVLC 会把当前工作目录当媒体
  * 播放（见 `VlcPlayerEngine.playCurrent` 的长注释）。单斜杠是同一个兜底函数的
  * 另一种触发方式。
  *
- * **UNC 路径要特殊处理**：`Path.toUri()` 把共享名放进 URI 的 authority
- * （`file://NAS/Music/x`），这样的 URI 喂给 `File(URI)` 会抛
- * 「URI has an authority component」——删除文件、读内嵌歌词都靠 `File(URI)` 还原路径。
- * `File.toURI()` 对 UNC 恰好给出 `file:////NAS/Music/x`（authority 为空、能被
- * `File(URI)` 解析，同时也匹配 `.+://.*`），所以 UNC 走它。
+ * **UNC 路径要用 5 个斜杠**，这是唯一同时满足三个条件的写法：
+ * - `File(URI)` 能还原（删除文件、读内嵌歌词都靠它）；
+ * - 匹配 `.+://.*`（vlcj 才会走 `libvlc_media_new_location`）；
+ * - **libVLC 的 `vlc_uri2path` 解出来的路径与 `File(URI)` 一致**。
+ *
+ * 实测（直接调 bundled libVLC 3.0.24 的 `vlc_uri2path`，目标 `\\NAS\Music\song.mp3`）：
+ *
+ * ```
+ * file:////NAS/Music/song.mp3   File=\\NAS\Music\song.mp3   vlc=\NAS\Music\song.mp3   主机名被当成相对路径（错）
+ * file://///NAS/Music/song.mp3  File=\\NAS\Music\song.mp3   vlc=\\NAS\Music\song.mp3  正确
+ * file://NAS/Music/song.mp3     File 抛异常                  vlc=\\NAS\Music\song.mp3  删除/歌词失效
+ * ```
+ *
+ * `Path.toUri()` 给 2 斜杠（authority 形式），`File.toURI()` 给 4 斜杠——两者都不满足，
+ * 因此 UNC 这里手工补成 5 斜杠。
  *
  * @param file 本地文件（存在与否都行，这里只做路径格式化）
  */
 fun File.toPlayableUri(): String {
     val path = absolutePath
     val isUnc = path.startsWith("\\\\") || path.startsWith("//")
-    return if (isUnc) toURI().toString() else toPath().toUri().toString()
+    // 非 UNC：Path.toUri() 给出 file:///D:/...（三斜杠）。
+    val uri = toPath().toUri().toString()
+    if (!isUnc) return uri
+    // UNC：Path.toUri() 给出 file://NAS/...（authority=NAS）。把 scheme 后面统一补到
+    // 5 个斜杠，得到 file://///NAS/...：authority 为空（File(URI) 能还原），
+    // 且 libVLC 的 vlc_uri2path 解出 \\NAS\... 与 File(URI) 一致。
+    return "file:" + "///" + uri.removePrefix("file:")
 }
