@@ -1,7 +1,5 @@
 package top.cyixlq.cymusic.desktop.localmusic
 
-import top.cyixlq.cymusic.desktop.toPlayableUri
-
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -10,6 +8,7 @@ import top.cyixlq.cymusic.model.bean.Platform
 import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.ui.LocalMusicPlatform
 import top.cyixlq.cymusic.utils.CLog
+import top.cyixlq.cymusic.desktop.toPlayableUri
 import java.io.File
 import java.net.URI
 

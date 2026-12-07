@@ -1,7 +1,5 @@
 package top.cyixlq.cymusic.desktop.download
 
-import top.cyixlq.cymusic.desktop.toPlayableUri
-
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -20,6 +18,7 @@ import top.cyixlq.cymusic.source.PlayUrlResolver
 import top.cyixlq.cymusic.source.buildMusicInfo
 import top.cyixlq.cymusic.ui.DownloadPlatform
 import top.cyixlq.cymusic.utils.CLog
+import top.cyixlq.cymusic.desktop.toPlayableUri
 import java.io.File
 import java.util.concurrent.TimeUnit
 

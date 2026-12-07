@@ -1,13 +1,12 @@
 package top.cyixlq.cymusic.desktop.localmusic
 
-import top.cyixlq.cymusic.desktop.toPlayableUri
-
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import java.io.File
 import java.security.MessageDigest
 import java.util.logging.Level
 import java.util.logging.Logger
+import top.cyixlq.cymusic.desktop.toPlayableUri
 
 /**
  * 单个音频文件的标签读取结果。
