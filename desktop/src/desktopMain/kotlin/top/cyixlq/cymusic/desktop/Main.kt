@@ -91,12 +91,21 @@ fun main() {
             )
             // 桌面下载：直写 ~/Music/CyMusic，与 Android 共用 DownloadCore 的
             // 降级顺序与请求头。用独立的引擎实例，避免与播放抢 JS 线程。
-            val downloader = remember(host) {
-                top.cyixlq.cymusic.desktop.download.DesktopDownloader(
-                    store = dependencies.download,
-                    engine = host.downloadEngine,
-                    scope = appScope,
-                )
+            //
+            // Std 渠道不注入下载器（也不构造它）：`LocalDownloadPlatform` 未提供时
+            // 共享层落到 `NoopDownloadPlatform`，配合下面的 `downloadsEnabled = false`，
+            // 下载入口整体隐藏——与 Android 的 Std flavor 行为一致。
+            // 渠道常量是编译期写死的（见 desktop/build.gradle.kts 的 generateChannelSource）。
+            val downloader = if (DesktopChannel.DOWNLOADS_ENABLED) {
+                remember(host) {
+                    top.cyixlq.cymusic.desktop.download.DesktopDownloader(
+                        store = dependencies.download,
+                        engine = host.downloadEngine,
+                        scope = appScope,
+                    )
+                }
+            } else {
+                null
             }
             // 歌曲菜单的三个跳转动作（加入歌单 / 下载 / 换源）。
             // 不注入的话 `LocalSongActionHost` 用默认 Noop 实现，点了毫无反应——
@@ -107,14 +116,19 @@ fun main() {
             // 本地音乐扫描：无权限概念，扫 ~/Music 与 ~/Downloads，可删文件。
             // 不注入的话「扫描歌曲」会走 Noop 实现，永远扫不到东西。
             val localMusicPlatform = remember { DesktopLocalMusicPlatform() }
-            androidx.compose.runtime.CompositionLocalProvider(
-                top.cyixlq.cymusic.ui.LocalDownloadPlatform provides downloader,
-                top.cyixlq.cymusic.ui.LocalLocalMusicPlatform provides localMusicPlatform,
-                top.cyixlq.cymusic.ui.LocalSongActionHost provides songActionHost,
+            // Std 不提供 LocalDownloadPlatform：保持默认 null，共享层回落 NoopDownloadPlatform
+            // （界面里读到 null 的分支都写成了 `?: NoopDownloadPlatform` / 可空调用）。
+            val platformOverrides = buildList<androidx.compose.runtime.ProvidedValue<*>> {
+                if (downloader != null) {
+                    add(top.cyixlq.cymusic.ui.LocalDownloadPlatform provides downloader)
+                }
+                add(top.cyixlq.cymusic.ui.LocalLocalMusicPlatform provides localMusicPlatform)
+                add(top.cyixlq.cymusic.ui.LocalSongActionHost provides songActionHost)
                 // 不注入的话歌词开关会被默认实现的 hasOverlayPermission()=false
                 // 与 setDesktopLyricEnabled()=false 双重拦下，永远打不开。
-                top.cyixlq.cymusic.ui.LocalSettingsPlatform provides DesktopSettingsPlatform(),
-            ) {
+                add(top.cyixlq.cymusic.ui.LocalSettingsPlatform provides DesktopSettingsPlatform())
+            }
+            androidx.compose.runtime.CompositionLocalProvider(*platformOverrides.toTypedArray()) {
             // 全局媒体键：不支持或注册失败时静默跳过，不影响启动。
             androidx.compose.runtime.DisposableEffect(host) {
                 val coordinator = host.coordinator
@@ -163,7 +177,8 @@ private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies)
             LocalAppDependencies provides dependencies,
             LocalPlaybackUi provides playbackUi,
             LocalCapabilities provides AppCapabilities(
-                downloadsEnabled = true,
+                // 与下载器注入同源：Std 包这里也是 false，入口自然隐藏。
+                downloadsEnabled = DesktopChannel.DOWNLOADS_ENABLED,
                 versionName = "2.0.0",
             ),
         ) {

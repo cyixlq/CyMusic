@@ -28,11 +28,70 @@ tasks.matching { it.name == "desktopProcessResources" }.configureEach {
     dependsOn(syncPluginAssets)
 }
 
+/**
+ * 渠道（Std / Pro）：`-Pchannel=std|pro`，不传默认 `pro`。
+ *
+ * 桌面是纯 JVM KMP 目标，没有 `BuildConfig`，所以渠道只能靠**源码生成**写死。
+ * 为什么不直接用 `-Pchannel` 做运行时开关：同一次 Gradle 调用里跑两遍 `packageMsi`
+ * 会共用同一份编译产物（`build/classes` 只有一份），后一次会把前一次的常量覆盖掉，
+ * 两个包里必然有一个是错的。因此每个渠道必须由**独立的 Gradle 进程**产出，
+ * 见 `scripts/package-desktop.ps1`。
+ */
+val channel: String = providers.gradleProperty("channel").getOrElse("pro")
+if (channel != "std" && channel != "pro") {
+    throw GradleException("未知渠道 \"$channel\"：-Pchannel 只接受 std 或 pro（不传默认 pro）。")
+}
+
+/** 渠道名的展示写法，用于产物名与安装包名：`std` → `Std`。 */
+val channelLabel: String = if (channel == "std") "Std" else "Pro"
+
+/**
+ * 生成 `DesktopChannel.kt`。
+ *
+ * 声明成可增量检查（`inputs.property` + `outputs.dir`）：渠道没变就不重写文件，
+ * 否则每次编译都会把 `.kt` 的时间戳刷新，`compileKotlinDesktop` 永远不是 up-to-date。
+ */
+val generateChannelSource = tasks.register("generateChannelSource") {
+    val channelName = channel
+    val downloadsEnabled = channelName == "pro"
+    val outputDir = layout.buildDirectory.dir("generated/channel")
+
+    inputs.property("channel", channelName)
+    outputs.dir(outputDir)
+
+    doLast {
+        val file = outputDir.get().asFile.resolve("DesktopChannel.kt")
+        file.parentFile.mkdirs()
+        file.writeText(
+            """
+            package top.cyixlq.cymusic.desktop
+
+            // 由 Gradle 生成，请勿手改。渠道在编译期写死：同一次 Gradle 调用里跑两个
+            // packageMsi 会共用同一份编译产物，运行时切换必然有一个包的常量是错的。
+            object DesktopChannel {
+                /** 渠道名：`std` / `pro`，与 `-Pchannel` 一致。 */
+                const val NAME = "$channelName"
+
+                /** 是否开放下载能力。只有 pro 为 true，Std 包连下载器都不注入。 */
+                const val DOWNLOADS_ENABLED = $downloadsEnabled
+            }
+            """.trimIndent() + "\n",
+        )
+    }
+}
+
+// 编译任务在配置后期才创建，同样用 matching + configureEach 延迟绑定。
+tasks.matching { it.name == "compileKotlinDesktop" }.configureEach {
+    dependsOn(generateChannelSource)
+}
+
 kotlin {
     jvm("desktop")
 
     sourceSets {
         val desktopMain = getByName("desktopMain") {
+            // 渠道常量（DesktopChannel.kt）由 generateChannelSource 生成，不在版本库里。
+            kotlin.srcDir(generateChannelSource.map { it.outputs.files })
             // 把同步产物并入桌面资源，替代手工副本
             resources.srcDir(layout.buildDirectory.dir("generated/pluginAssets"))
             dependencies {
@@ -78,7 +137,9 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe)
-            packageName = "CyMusic"
+            // 渠道后缀进包名：两个包能并存在同一台机器上区分「我装的是哪一档」
+            // （与 Android 的 versionName 后缀 "_Std"/"_Pro" 呼应）。
+            packageName = "CyMusic-$channelLabel"
             packageVersion = "2.0.0"
         }
     }
