@@ -44,6 +44,9 @@ kotlin {
                 implementation(libs.compose.multiplatform.components.resources)
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.vlcj)
+                // 本地扫描读 ID3/FLAC 标签与内嵌封面（Android 侧走 MediaMetadataRetriever，
+                // 桌面没有等价物）。LGPL-2.1，只在这一处引入。
+                implementation(libs.jaudiotagger)
                 // 下载直写文件系统：与 Android 共用同一套请求头与 OkHttp 版本
                 implementation(libs.okhttp)
                 implementation(libs.quickjs.kt)

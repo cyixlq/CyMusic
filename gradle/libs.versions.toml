@@ -13,6 +13,8 @@ composeMultiplatform = "1.13.0"
 material3Multiplatform = "1.13.0"
 coroutinesSwing = "1.11.0"
 vlcj = "4.12.1"
+# 桌面本地音乐读标签（ID3 / Vorbis / MP4）与内嵌封面。LGPL-2.1，声明见 NOTICE。
+jaudiotagger = "3.0.1"
 quickjsKt = "1.1.2"
 nav3Multiplatform = "1.2.0"
 lifecycleMultiplatform = "2.11.0"
@@ -87,6 +89,7 @@ org-json = { module = "org.json:json", version.ref = "orgJson" }
 # Compose Multiplatform（JetBrains 版，Android 目标会自动切回 AndroidX 实现）
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutinesSwing" }
 vlcj = { module = "uk.co.caprica:vlcj", version.ref = "vlcj" }
+jaudiotagger = { module = "net.jthink:jaudiotagger", version.ref = "jaudiotagger" }
 quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjsKt" }
 # Compose Sonner：KMP 轻提示。注意包名是 com.dokar.sonner，不是 dev.dokar3.sonner
 sonner = { module = "io.github.dokar3:sonner", version.ref = "sonner" }

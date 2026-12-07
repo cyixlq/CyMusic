@@ -17,6 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import top.cyixlq.cymusic.data.AppDependencies
 import top.cyixlq.cymusic.data.LocalAppDependencies
+import top.cyixlq.cymusic.desktop.localmusic.DesktopLocalMusicPlatform
 import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackHost
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -103,8 +104,12 @@ fun main() {
             val songActionHost = remember(dependencies) {
                 DesktopSongActionHost(library = dependencies.library)
             }
+            // 本地音乐扫描：无权限概念，扫 ~/Music 与 ~/Downloads，可删文件。
+            // 不注入的话「扫描歌曲」会走 Noop 实现，永远扫不到东西。
+            val localMusicPlatform = remember { DesktopLocalMusicPlatform() }
             androidx.compose.runtime.CompositionLocalProvider(
                 top.cyixlq.cymusic.ui.LocalDownloadPlatform provides downloader,
+                top.cyixlq.cymusic.ui.LocalLocalMusicPlatform provides localMusicPlatform,
                 top.cyixlq.cymusic.ui.LocalSongActionHost provides songActionHost,
                 // 不注入的话歌词开关会被默认实现的 hasOverlayPermission()=false
                 // 与 setDesktopLyricEnabled()=false 双重拦下，永远打不开。
@@ -143,8 +148,8 @@ private fun installDesktopWiring() {
  * 桌面壳层：主题、依赖与能力开关注入好之后，交给共享 `AppNav`。
  *
  * 与 Android 的 `AndroidApp` 一一对应——同一个 `AppNav`，两端各自提供自己那份注入。
- * 桌面端目前没有下载、本地音乐等能力，对应的 `CompositionLocal` 保持默认
- * 空实现即可，界面不会崩（那些入口在桌面上本来就不出现）。
+ * 下载 / 本地扫描 / 歌曲菜单等平台能力都在外层的 `CompositionLocalProvider` 里注入，
+ * 这里只剩主题与共享依赖，漏注时界面不会崩但对应入口会静默失效。
  */
 @Composable
 private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies) {
