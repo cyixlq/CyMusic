@@ -11,6 +11,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import top.cyixlq.cymusic.data.repository.ListCache
+import top.cyixlq.cymusic.desktop.cache.MediaCacheKey
 import top.cyixlq.cymusic.data.repository.PlatformRepository
 import top.cyixlq.cymusic.data.repository.StringStore
 import top.cyixlq.cymusic.desktop.source.DesktopSourcePlatform
@@ -84,13 +85,24 @@ private class RecordingEngine : PlayerEngine {
         resolveCurrentAsync()
     }
 
-    /** 模拟引擎的异步解析：后台线程调用 Host 的回调，把结果记下来。 */
+    /**
+     * 模拟引擎的异步解析：后台线程调用 Host 的回调，把结果记下来。
+     *
+     * **两种地址都要回调 `onTrackChanged`**：真实 `VlcPlayerEngine.playCurrent`
+     * 无论同步路径（本地 `file://`、直接可用的地址）还是异步路径，都会
+     * `post { listener?.onTrackChanged(...) }`。替身只对 `cymusic://` 回调，
+     * 会让「本地文件切歌」这条链在测试里永不触发切歌观察者——缓存保护、
+     * 歌词加载这类依赖观察者的逻辑就会静默失效，而测试却「通过」。
+     */
     private fun resolveCurrentAsync() {
         val item = items.getOrNull(index) ?: return
         val resolve = resolveUrl
         if (!item.uri.startsWith("cymusic://") || resolve == null) {
             // 非 cymusic:// 的地址（含本地文件）原样就是播放地址，不经过解析。
             resolvedUris += item.uri
+            // 与真实引擎一致：同步路径也要报切歌（引擎在主线程 post，这里直接调）。
+            listener?.onTrackChanged(index)
+            listener?.onSnapshot(snapshot())
             return
         }
         Thread {
@@ -665,10 +677,25 @@ class DesktopPlaybackHostTest {
                     awaitUntil("B 成为当前曲目") {
                         host.coordinator.state.value.currentPlayInfo?.song?.id == songB.id
                     }
-                    // 观察者在切歌回调里同步触发，此时保护键已经是 B。
+                    // 先把「当前曲目 = B」这件事等实：保护键由切歌观察者写入，
+                    // 观察者是异步 post 过来的，不能假设它与 currentPlayInfo 同帧生效。
+                    awaitUntil("B 成为受保护的当前缓存键") {
+                        // `protectedKeyForTest()` 给的是 sha1 文件名，与 `fileName()` 对齐比较。
+                        cache.protectedKeyForTest() == MediaCacheKey.fileName(
+                            MediaCacheKey.of(songB.platform.id, songB.id, Quality.FLAC.id),
+                        )
+                    }
 
                     cache.applyLimit(150L)
 
+                    // 前置条件：B 必须以**登记在缓存里**的形式存在，否则这条断言什么都证明不了
+                    // （B 从未落盘时「B 没被删」恒真）。
+                    assert(
+                        cache.containsKeyForTest(
+                            MediaCacheKey.of(songB.platform.id, songB.id, Quality.FLAC.id),
+                        ),
+                    ) { "前置条件不成立：B 没有登记进缓存，" +
+                        "「未被淘汰」的断言此时没有意义，实际登记=${cache.registeredKeysForTest()}" }
                     assert(fileB.isFile) { "正在播放的 B 不该被淘汰" }
                     assert(!fileA.exists()) { "更旧的 A 应被淘汰" }
                 } finally {

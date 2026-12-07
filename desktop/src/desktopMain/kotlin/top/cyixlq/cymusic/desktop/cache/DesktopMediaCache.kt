@@ -143,6 +143,22 @@ class DesktopMediaCache(
         protectedHash = key?.takeIf { it.isNotBlank() }?.let(MediaCacheKey::fileName)
     }
 
+    /**
+     * 给测试看当前受保护的键（sha1 文件名）；生产代码不读它。
+     *
+     * 存在的理由：淘汰测试必须先确认「保护键真的已经写进去」，否则「当前歌没被删」
+     * 可能只是因为保护键还没生效、或者那首歌根本不在缓存里——两种假阳性都会让
+     * 测试通过但问题依旧。
+     */
+    internal fun protectedKeyForTest(): String? = protectedHash
+
+    /** 给测试看某个缓存键是否已登记（不论文件是否已落盘）。 */
+    internal fun containsKeyForTest(cacheKey: String): Boolean =
+        entries.containsKey(MediaCacheKey.fileName(cacheKey))
+
+    /** 给测试看当前登记的全部缓存键。 */
+    internal fun registeredKeysForTest(): Set<String> = entries.keys.toSet()
+
     /** 缓存目录当前占用的字节数。代理没起来时报 0（此时它也不写盘）。 */
     fun sizeBytes(): Long {
         if (server == null) return 0L
