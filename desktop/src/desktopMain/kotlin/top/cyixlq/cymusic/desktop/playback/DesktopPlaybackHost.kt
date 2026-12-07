@@ -4,8 +4,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.model.bean.AVAILABLE_QUALITIES
 import top.cyixlq.cymusic.model.bean.Quality
@@ -13,6 +11,7 @@ import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.playback.PlaybackCoordinator
 import top.cyixlq.cymusic.playback.PlaybackSnapshotStore
 import top.cyixlq.cymusic.playback.PlayerEngine
+import top.cyixlq.cymusic.source.PlayCacheKeys
 import top.cyixlq.cymusic.source.PlayUrlResult
 import top.cyixlq.cymusic.source.PlayUrlSource
 import top.cyixlq.cymusic.source.SourceEngine
@@ -24,20 +23,17 @@ import top.cyixlq.cymusic.utils.CLog
  * 桌面端的播放宿主：把「音源解析 → 编排层 → VLC」这三段串起来。
  *
  * 与 Android 的 [top.cyixlq.cymusic.playback.PlaybackCoordinator] 关系完全对称，
- * 区别只在两个切口：
+ * 区别只在解析的时机：
  *
- * 1. **没有 `cymusic://` 协议层**。Android 把 `cymusic://平台/ID?q=音质` 交给
- *    `ResolvingDataSource`，在真正加载时才解析；桌面没有 Media3 这一层，
- *    [PlayerEngine]（VLCJ）需要**真实地址**。所以这里注入
- *    `playUri = { song, quality -> 解析结果 }`，在入队时就解析。
- * 2. **解析是同步阻塞的**（[SourceEngine.resolve] 最长 30s）。因此 [playSong]
- *    把整条链路扔到 IO 线程，UI 线程只做「点一下」。
+ * - 编排层**不再传 `playUri`**，用的是默认的 `cymusic://平台/ID?q=音质`；
+ * - [VlcPlayerEngine] 拿到 `cymusic://` 条目时**才**回调 [resolveItemUrl] 去解析真实地址，
+ *   解析在引擎自己的单线程执行器上跑（见 `VlcPlayerEngine.playCurrent`）。
  *
- * 代价（阶段 6 再处理）：`PlaybackCoordinator` 里凡是「一次构造多条 [PlayerEngine.Item]」
- * 的方法（`playSongs` / `addSongs` / `restoreFromSnapshot`）在桌面端都会**逐首同步解析**，
- * 一个 100 首的歌单要几分钟。所以本类**不**暴露这些入口，也不做队列恢复——
- * 恢复一条 100 首的快照同样要解析 100 次。真正解法是「惰性解析 / 预解析下一首」，
- * 那要改 `playUri` 的契约（从「同步返回地址」变成「异步可等待」），超出本任务范围。
+ * 这就是「懒解析」（阶段 9 §5.7）：入队只构造条目、不联网，所以 100 首的歌单
+ * 点「全部播放」是瞬时的，只有真正要播的那一首会被解析。
+ *
+ * 本地文件（`file://`）与已下载文件根本走不到 [resolveItemUrl]：编排层在 `buildItem`
+ * 里就把 `localUri` 写进了 `item.uri`，引擎对非 `cymusic://` 的地址原样交给 libVLC。
  */
 class DesktopPlaybackHost(
     sourceHost: SourcePlatform,
@@ -45,10 +41,11 @@ class DesktopPlaybackHost(
     /**
      * 播放引擎的构造器。
      *
-     * 默认构造 [VlcPlayerEngine]（构造本身不加载 libVLC，不会抛）；测试注入假引擎，
-     * 就能在不起 VLC、不联网的前提下验证「点歌 → 入队」这条链。
+     * 默认构造 [VlcPlayerEngine]（构造本身不加载 libVLC，不会抛），并把 [resolveItemUrl]
+     * 接进去；测试注入假引擎，就能在不起 VLC、不联网的前提下验证「点歌 → 入队」这条链。
      */
-    private val engineProvider: () -> PlayerEngine = { VlcPlayerEngine() },
+    private val engineProvider: (resolveUrl: (PlayerEngine.Item) -> String) -> PlayerEngine =
+        { resolve -> VlcPlayerEngine(resolveUrl = resolve) },
     /**
      * 播放地址解析。
      *
@@ -71,7 +68,7 @@ class DesktopPlaybackHost(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
-    private val engine: PlayerEngine = engineProvider()
+    private val engine: PlayerEngine = engineProvider(::resolveItemUrl)
 
     /** 编排层。UI 只读它的 [PlaybackCoordinator.state] / [PlaybackCoordinator.queueState]。 */
     val coordinator: PlaybackCoordinator = PlaybackCoordinator(
@@ -81,25 +78,19 @@ class DesktopPlaybackHost(
         scope = scope,
         ioDispatcher = ioDispatcher,
         qualityProvider = qualityProvider,
-        playUri = ::resolvePlayUri,
     )
-
-    /**
-     * 串行化「解析 + 入队」。
-     *
-     * 解析最长 30s，用户很可能在等待期间连点几首。不加锁的话两个 `playSong` 会同时读到
-     * 「队列为空」然后各自 `setQueue`，后完成的那个把先点的挤掉，表现为「点了两首只放一首」。
-     */
-    private val playGate = Mutex()
 
     @Volatile
     private var released = false
 
     init {
-        // 先把 libVLC 加载起来（几百毫秒）。失败只记录、不抛：
-        // 用户照样能浏览歌单，只有点歌时才会看到「VLC 不可用」。
+        // 先把 libVLC 加载起来（几百毫秒），**再**恢复快照。两步必须在同一个协程里串行：
+        // `restoreFromSnapshot` 要往引擎里 `setQueue`，而 `setQueue` 会 `ensureInitialized`；
+        // 并发跑的话恢复那次可能撞上还没加载完的 libVLC，直接抛异常把恢复吞掉。
+        //
+        // 失败只记录、不抛：用户照样能浏览歌单，只有点歌时才会看到「VLC 不可用」。
         scope.launch(ioDispatcher) {
-            runCatching { (engine as? VlcPlayerEngine)?.ensureInitialized() }
+            val initialized = runCatching { (engine as? VlcPlayerEngine)?.ensureInitialized() }
                 .onFailure {
                     CLog.e(TAG, "libVLC init failed", it)
                     // 走**同一条**失败通道（`reportError` 会推进 `errorSeq`）而不是自己
@@ -109,6 +100,18 @@ class DesktopPlaybackHost(
                     // 文案自带「桌面播放不可用」，整场会话都成立的含义写在这里。
                     coordinator.reportError(it.message ?: "libVLC 加载失败，桌面播放不可用")
                 }
+                .isSuccess
+            if (initialized) {
+                // 恢复上次的队列、进度与播放模式。顺序与 Android 的 `onEngineReady` 一致：
+                // 先恢复，再从引擎全量同步一次（引擎里已有的队列/当前曲目/模式不会主动
+                // 发事件，不主动读一次 UI 就是空的）。
+                //
+                // 懒解析让这一步变得廉价：恢复 100 首只是构造 100 个 `cymusic://` 条目，
+                // 只有当前那一首会真的去解析地址（而且是异步的，不阻塞启动）。
+                runCatching { coordinator.restoreFromSnapshot() }
+                    .onFailure { CLog.w(TAG, "restoreFromSnapshot failed", it) }
+                coordinator.syncFromEngine()
+            }
         }
         // 音源引擎同步启动：它要跑完 preload + 插件初始化，越早开始，第一下点歌越快。
         (playUrlSource as? SourceEngine)?.let { source ->
@@ -129,77 +132,47 @@ class DesktopPlaybackHost(
     /**
      * 播放一首歌。
      *
-     * 「插到当前曲目之后并立刻播放」的语义由 [PlaybackCoordinator.playSong] 负责，
-     * 这里只负责**不阻塞 UI**：解析地址要联网，最长 30s。
-     *
-     * @param quality 省略时取这首歌声明可用的最高档（过滤掉本期不可用的 `flac24bit`），
-     *   一首歌都没有声明时退回 [qualityProvider]（默认 320k）。
+     * 「插到当前曲目之后并立刻播放」的语义由 [PlaybackCoordinator.playSong] 负责。
+     * 这里不再需要 IO 线程：构造条目是纯内存操作，解析已经推迟到引擎侧。
      */
     fun playSong(song: Song, quality: Quality = qualityFor(song)) {
         CLog.i(TAG, "playSong: ${song.platform.id}:${song.id} ${song.name} quality=${quality.id}")
         if (released) return
-        scope.launch(ioDispatcher) {
-            playGate.withLock {
-                // 等锁期间宿主可能已经被关掉（窗口关闭）。
-                if (released) return@withLock
-                runCatching { coordinator.playSong(song, quality) }
-                    .onFailure {
-                        CLog.e(TAG, "playSong failed", it)
-                        coordinator.reportError(
-                            "播放失败：${song.name}（${it.message ?: it::class.java.simpleName}）",
-                        )
-                    }
+        runCatching { coordinator.playSong(song, quality) }
+            .onFailure {
+                CLog.e(TAG, "playSong failed", it)
+                coordinator.reportError(
+                    "播放失败：${song.name}（${it.message ?: it::class.java.simpleName}）",
+                )
             }
-        }
     }
 
-    /**
-     * 整体替换队列并播放。与 [playSong] 同理，解析地址必须离开 UI 线程。
-     *
-     * 这个方法**逐首**同步解析，100 首的歌单会花很久——但至少界面不卡死，
-     * 用户能看到「正在准备」。真正的解法是惰性解析下一首，那要改 `playUri` 契约
-     * （同步返回 → 异步可等待），属于后续重构。
-     */
+    /** 整体替换队列并播放。入队不解析地址，100 首也是一瞬间的事。 */
     fun playSongs(songs: List<Song>?) {
         if (released || songs == null) return
         val quality = songs.firstOrNull()?.let(::qualityFor) ?: qualityProvider()
         CLog.i(TAG, "playSongs: ${songs.size} songs quality=${quality.id}")
-        scope.launch(ioDispatcher) {
-            playGate.withLock {
-                if (released) return@withLock
-                runCatching { coordinator.playSongs(songs, quality) }
-                    .onFailure {
-                        CLog.e(TAG, "playSongs failed", it)
-                        coordinator.reportError("播放失败：${it.message ?: it::class.java.simpleName}")
-                    }
+        runCatching { coordinator.playSongs(songs, quality) }
+            .onFailure {
+                CLog.e(TAG, "playSongs failed", it)
+                coordinator.reportError("播放失败：${it.message ?: it::class.java.simpleName}")
             }
-        }
     }
 
-    /** 队尾追加；同样要把逐首解析挪出 UI 线程。 */
+    /** 队尾追加。 */
     fun addSongs(songs: List<Song>?) {
         if (released || songs.isNullOrEmpty()) return
         val quality = songs.first().let(::qualityFor)
-        scope.launch(ioDispatcher) {
-            playGate.withLock {
-                if (released) return@withLock
-                runCatching { coordinator.addSongs(songs, quality) }
-                    .onFailure { CLog.e(TAG, "addSongs failed", it) }
-            }
-        }
+        runCatching { coordinator.addSongs(songs, quality) }
+            .onFailure { CLog.e(TAG, "addSongs failed", it) }
     }
 
-    /** 下一首播放；`playNext` 在非空队列上也要构造条目，同样走 IO。 */
+    /** 下一首播放。 */
     fun playNext(song: Song) {
         if (released) return
         val quality = qualityFor(song)
-        scope.launch(ioDispatcher) {
-            playGate.withLock {
-                if (released) return@withLock
-                runCatching { coordinator.playNext(song, quality) }
-                    .onFailure { CLog.e(TAG, "playNext failed", it) }
-            }
-        }
+        runCatching { coordinator.playNext(song, quality) }
+            .onFailure { CLog.e(TAG, "playNext failed", it) }
     }
 
     /**
@@ -226,9 +199,10 @@ class DesktopPlaybackHost(
     // ---- 内部 ----
 
     /**
-     * 歌曲 → 真实播放地址。由 [PlaybackCoordinator] 在构造队列条目时同步调用。
+     * 引擎条目 → 真实播放地址。由 [VlcPlayerEngine] 在**真正要播这一项**时调用，
+     * 跑在引擎的 `vlc-resolver` 单线程上（不是 UI 线程）。
      *
-     * 本地文件走不到这里（编排层在 `buildItem` 里优先用 `localUri`）。
+     * 只处理 `cymusic://` 条目；本地文件根本不会到这里（引擎按 uri 前缀分流）。
      *
      * **失败返回空串，并且由这里 `reportError` 计数**——两件事必须一起发生：
      * 用户可见的失败只有这一次，文案也只有这里能给（曲名 + 解析原因）。
@@ -238,11 +212,31 @@ class DesktopPlaybackHost(
      * 所以 `VlcPlayerEngine` 反过来加了守卫：空地址不交给 libVLC，见
      * `VlcPlayerEngine.playCurrent`。
      */
-    private fun resolvePlayUri(song: Song, quality: Quality): String {
+    private fun resolveItemUrl(item: PlayerEngine.Item): String {
+        // 平台 / ID / 音质从条目 key 里取，而不是直接读 extras：`extras` 的键名是
+        // `SongExtras` 的私有 schema（唯一一份编解码），在外面按字面量拼键名等于抄一份、
+        // 迟早漂移。key 由 `PlaybackCoordinator.buildItem` 用同一个 `PlayCacheKeys.format`
+        // 写成，parse 回来的三段与 extras 里的三个字段严格同源。
+        val (platform, songId, qualityId) = PlayCacheKeys.parse(item.key) ?: run {
+            val message = "解析播放地址失败：${item.title}（队列条目缺少平台或歌曲信息）"
+            CLog.w(TAG, message)
+            coordinator.reportError(message)
+            return ""
+        }
+        // 条目是 `PlaybackCoordinator.buildItem` 造的，那一步必然 `rememberSong` 过，
+        // 所以这里正常都能查到；查不到只可能是外部直接往引擎里塞了手写条目。
+        val song = coordinator.songFor(item.key) ?: run {
+            val message = "解析播放地址失败：${item.title}（找不到歌曲元数据）"
+            CLog.w(TAG, message)
+            coordinator.reportError(message)
+            return ""
+        }
+        // 地址解析要用 `Song` 而不是条目里的 `extras`：插件要读平台的 `extra` 字段
+        // （kg 的 hash、tx 的 songmid 等），那部分只在原始 Song 上。
         val result = runCatching {
             playUrlSource.resolve(
-                platform = song.platform.id,
-                quality = quality.id,
+                platform = platform,
+                quality = qualityId,
                 musicInfo = buildMusicInfo(song),
                 timeoutMillis = RESOLVE_TIMEOUT_MS,
             )
@@ -251,17 +245,17 @@ class DesktopPlaybackHost(
         }
         return when (result) {
             is PlayUrlResult.Success -> {
-                CLog.i(TAG, "resolved ${song.platform.id}:${song.id} at ${quality.id}: ${result.url.take(100)}")
+                CLog.i(TAG, "resolved $platform:$songId at $qualityId: ${result.url.take(100)}")
                 result.url
             }
             PlayUrlResult.Timeout -> {
-                val message = "解析播放地址超时：${song.name}（音质 ${quality.id}）"
+                val message = "解析播放地址超时：${item.title}（音质 $qualityId）"
                 CLog.w(TAG, message)
                 coordinator.reportError(message)
                 ""
             }
             is PlayUrlResult.Failed -> {
-                val message = "解析播放地址失败：${song.name}（${result.reason}）"
+                val message = "解析播放地址失败：${item.title}（${result.reason}）"
                 CLog.w(TAG, message)
                 coordinator.reportError(message)
                 ""

@@ -412,6 +412,16 @@ class PlaybackCoordinator(
     fun songMetadata(platform: String, songId: String): Song? =
         songMetadataByKey["$platform:$songId"]
 
+    /**
+     * 按引擎条目的 `key`（`平台:ID:音质`）查歌曲元数据；查不到返回 null。
+     *
+     * 给桌面端懒解析用：`VlcPlayerEngine` 拿到的只有 [PlayerEngine.Item]，而音源插件
+     * 解析地址需要完整的 `Song`（`extra` 里带着平台特有的字段）。条目是 [buildItem]
+     * 造的，那一步已经 [rememberSong] 过，所以这里必然查得到。
+     */
+    fun songFor(itemKey: String): Song? =
+        PlayCacheKeys.parse(itemKey)?.let { (platform, songId, _) -> songMetadata(platform, songId) }
+
     // ---- 队列操作 ----
 
     /**
