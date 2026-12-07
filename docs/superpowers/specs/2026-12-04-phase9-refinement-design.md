@@ -565,8 +565,8 @@ Std 包内 `DesktopChannel.DOWNLOADS_ENABLED == false`（用 `javap -c` 或直�
 - `switchSource` 的回显：`replaceItem` 与 `skipToIndex` 两次都进 `playCurrent`。第二次若当新歌
   处理会重新解析、清掉 `pendingSeekMs`（**用户位置丢失**）、并把 `autoAdvanceOnBlank` 恢复成
   默认 true（换源再失败就把用户甩到下一首）。现在第二次只合并意图。
-  （代码里那段注释写的是「replaceItem → seekTo → skipToIndex」，`PlaybackCoordinator` 的
-  实际顺序是 `replaceItem` → `skipToIndex` → `seekTo`，结论不变，以代码为准。）
+  （顺序是 `replaceItem` → `skipToIndex` → `seekTo`。早期注释误写成
+  「replaceItem → seekTo → skipToIndex」，已一并改正。）
 - **未验证**：真实 libVLC 播放（能加载，但无从听音）；「100 首 1 秒内起播」只有逻辑推断，
   没有计时测量；重启恢复进度只在单测层面；真实引擎在解析期间收到的 `seekTo` 是否精确落在
   目标位置依赖 vlcj 语义，未实测。

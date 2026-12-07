@@ -146,8 +146,8 @@ class VlcPlayerEngine(
     /**
      * 刚被 [replaceItem] 换进来的当前条目，等随后那一次 [skipToIndex] 来「回显」。
      *
-     * `PlaybackCoordinator.switchSource` 的顺序是 `replaceItem` → `seekTo(原位置)` →
-     * `skipToIndex(同一位置)`：两次都会走到 [playCurrent]。第二次若当成全新的一首，会重新
+     * `PlaybackCoordinator.switchSource` 的顺序是 `replaceItem` → `skipToIndex(同一位置)`
+     * → `seekTo(原位置)`（以 `PlaybackCoordinator.kt:599-600` 为准）：两次都会走到 [playCurrent]。第二次若当成全新的一首，会重新
      * 解析并清掉 `pendingSeekMs`——**用户原来的位置就丢了**，而且 `autoAdvanceOnBlank`
      * 会回到默认的 true，换源再失败一次就把用户甩到下一首。
      *
@@ -524,7 +524,7 @@ class VlcPlayerEngine(
             return
         }
 
-        // 同一次换源被请求两次：`switchSource` 的顺序是 `replaceItem` → `seekTo` →
+        // 同一次换源被请求两次：`switchSource` 的顺序是 `replaceItem` → `skipToIndex` →
         // `skipToIndex`，两次都到这儿。第二次必须当成「同一次」而不是新的一首：
         // - 重新解析纯属浪费（前一次的解析还在进行或已完成）；
         // - 更糟的是它会清掉 `pendingSeekMs`（用户原来的位置）并让 `autoAdvanceOnBlank`

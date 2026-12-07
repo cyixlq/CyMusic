@@ -189,9 +189,8 @@ $env:LIVE_SMOKE="1"; .\gradlew.bat test --tests "top.cyixlq.cymusic.platform.Liv
   屏蔽；解析开始时就 `p.stop()` 停掉上一首，否则用户点第 5 首时第 1 首还在响。
   排队中的过期解析任务在**联网之前**就检查作废，避免一条 30s 的任务拖住后面所有点歌。
 - **`switchSource` 的回显必须合并成一次**：换源时 `replaceItem` 与随后的 `skipToIndex` 都会进
-  `playCurrent`（`PlaybackCoordinator.switchSource` 的实际顺序是 `replaceItem` → `skipToIndex` →
-  `seekTo` ——注意 `VlcPlayerEngine` 里那句「replaceItem → seekTo → skipToIndex」的注释与代码
-  不符，以代码为准）。`switchEchoItem` / `switchEchoArmed` 把第二次识别为同一次换源的「回显」：
+  `playCurrent`（`PlaybackCoordinator.switchSource` 的顺序是 `replaceItem` → `skipToIndex` →
+  `seekTo`）。`switchEchoItem` / `switchEchoArmed` 把第二次识别为同一次换源的「回显」：
   不重新解析、不重新 prepare、**不清 `pendingSeekMs`**、`autoAdvanceOnBlank` 取更保守的 false。
   紧跟着的 `seekTo` 落在「已 prepare 就直设、未 prepare 就缓冲」两条路上，都不会丢位置。
   不要把它「修」成两次独立播放——那会丢用户原来的位置，而且换源失败会把用户甩到下一首。

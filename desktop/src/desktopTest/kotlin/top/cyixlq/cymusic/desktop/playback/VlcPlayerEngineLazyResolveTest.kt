@@ -307,7 +307,7 @@ class VlcPlayerEngineLazyResolveTest {
             awaitTrue("原曲目 prepare 完成") { handle.preparedUris.isNotEmpty() }
 
             val replacement = item("tx:1:320", "cymusic://tx/1?q=320k")
-            // 与 switchSource 完全同序：replaceItem → seekTo → skipToIndex。
+            // 与 switchSource 完全同序：replaceItem → skipToIndex → seekTo。
             engine.replaceItem(0, replacement)
             engine.seekTo(42_000)
             engine.skipToIndex(0)

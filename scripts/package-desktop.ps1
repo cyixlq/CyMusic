@@ -100,7 +100,6 @@ if (-not $SkipVlc) {
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 # 顺序执行，各自独立进程。Std 先打：产物更小，能更早暴露打包环境问题。
-Invoke-ChannelBuild -Channel "std"
 # 记录本次运行前 OutputDir 里已有的产物：pro 失败时只回滚本次移动的 std，
 # 不碰上一次运行留下的旧包（否则会把用户已有的产物一起删掉）。
 $preExisting = @(Get-ChildItem -Path $OutputDir -Filter "CyMusic-*.msi" -ErrorAction SilentlyContinue |
