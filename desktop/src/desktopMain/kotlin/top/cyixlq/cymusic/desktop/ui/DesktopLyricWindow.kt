@@ -163,7 +163,7 @@ private fun DesktopLyricContent(text: String, style: DesktopLyricStyle) {
     val color = Color(style.color)
     // 预览背景：进设置页 / 拖滑块时用不透明深色，平时保持半透明黑，不挡底下内容。
     val previewing by DesktopLyricPreview.background.collectAsState()
-    val background = if (previewing) Color.Black else Color.Black.copy(alpha = 0.35f)
+    val background = if (previewing) color.copy(alpha = 0.35f) else Color.Transparent
     Box(
         modifier = Modifier
             .fillMaxSize()

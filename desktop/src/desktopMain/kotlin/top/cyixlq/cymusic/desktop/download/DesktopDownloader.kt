@@ -1,5 +1,7 @@
 package top.cyixlq.cymusic.desktop.download
 
+import top.cyixlq.cymusic.desktop.toPlayableUri
+
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -146,7 +148,7 @@ class DesktopDownloader(
             temp.delete()
             return@withContext store.fail(song, quality, "写入目标文件失败")
         }
-        store.complete(song, quality, target.toURI().toString(), target.length())
+        store.complete(song, quality, target.toPlayableUri(), target.length())
         CLog.i(TAG, "downloaded: ${target.absolutePath}")
     }
 

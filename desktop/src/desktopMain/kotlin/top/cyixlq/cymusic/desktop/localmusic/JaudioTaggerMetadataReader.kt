@@ -1,5 +1,7 @@
 package top.cyixlq.cymusic.desktop.localmusic
 
+import top.cyixlq.cymusic.desktop.toPlayableUri
+
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import java.io.File
@@ -92,7 +94,7 @@ class JaudioTaggerMetadataReader {
             if (!target.exists() || !target.readBytes().contentEquals(binary)) {
                 target.writeBytes(binary)
             }
-            target.toURI().toString()
+            target.toPlayableUri()
         }.getOrNull()
     }
 

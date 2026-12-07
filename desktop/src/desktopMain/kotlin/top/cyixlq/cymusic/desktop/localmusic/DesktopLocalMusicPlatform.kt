@@ -1,5 +1,7 @@
 package top.cyixlq.cymusic.desktop.localmusic
 
+import top.cyixlq.cymusic.desktop.toPlayableUri
+
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -64,7 +66,8 @@ class DesktopLocalMusicPlatform(
                 // 本地文件只有一份音频，没有音质可选。
                 availableQualities = emptyList(),
                 // VLC 直接读 file:// 地址播放，不需要平台解析。
-                localUri = file.toURI().toString(),
+                // 必须三斜杠 file:///，否则 libVLC 播不出来（见 toPlayableUri 的说明）
+                localUri = file.toPlayableUri(),
             )
         }
     }
