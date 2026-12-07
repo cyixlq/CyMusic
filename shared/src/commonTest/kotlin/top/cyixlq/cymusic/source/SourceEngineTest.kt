@@ -22,8 +22,14 @@ private class FakePlatform(
 ) : SourcePlatform {
     val nativeCalls = mutableListOf<String>()
 
+    /** boot 的次数：每次 boot 都会读一遍插件脚本。 */
+    val pluginReads = java.util.concurrent.atomic.AtomicInteger()
+
     override fun readPreloadScript(): String = preload
-    override fun readPluginScript(): String = plugin
+    override fun readPluginScript(): String {
+        pluginReads.incrementAndGet()
+        return plugin
+    }
     override fun base64Encode(text: String): String = java.util.Base64.getEncoder().encodeToString(text.toByteArray())
     override fun base64DecodeToSignedBytes(text: String): String =
         java.util.Base64.getDecoder().decode(text.toByteArray()).joinToString(prefix = "[", postfix = "]") { it.toString() }
@@ -247,6 +253,24 @@ class SourceEngineTest {
             engine.shutdown()
         }
     }
+
+    @Test
+    fun startIsIdempotentAndBootsOnlyOnce() {
+        // 幂等是下载链路的硬要求：桌面 `DesktopDownloader` 每次下载前都调 `start()`。
+        // 旧实现每次都 `launch(boot())`，等于每次下载都把插件重新初始化一遍，
+        // 而且 `QuickJs.create` 的旧 runtime 没人 close（全仓无 finalizer）——泄漏。
+        val host = FakePlatform(MINIMAL_PRELOAD, MINIMAL_PLUGIN)
+        val engine = SourceEngine(host)
+        try {
+            assertTrue(engine.start(), "首次启动应成功")
+            assertTrue(engine.start(), "再次启动应直接返回既有状态")
+            assertTrue(engine.start(), "第三次仍应成功")
+            assertEquals(1, host.pluginReads.get(), "boot 只应执行一次")
+        } finally {
+            engine.shutdown()
+        }
+    }
+
     @Test
     fun cancelRequestKeyIsUnquoted() {
         // preload 的 nativeCall 会 JSON.stringify 字符串，requestKey 到 Java 侧是带引号的

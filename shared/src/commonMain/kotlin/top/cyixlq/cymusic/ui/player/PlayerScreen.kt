@@ -71,6 +71,7 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.model.bean.LyricItem
+import top.cyixlq.cymusic.model.bean.isLocalFile
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
 import top.cyixlq.cymusic.resources.Res
@@ -131,6 +132,9 @@ fun PlayerScreen() {
     val isPlaying = playbackState.isPlaying
     val playMode = playbackState.playMode
     val currentSong = currentPlayInfo?.song
+    // 下载入口的两个条件：渠道允许下载，且当前这首不是设备上的本地文件。
+    // 本地歌（扫描出来的，或已下载带 localUri 的）已经在设备上，再给下载按钮没有意义（§5.8）。
+    val canDownload = LocalCapabilities.current.downloadsEnabled && currentSong?.isLocalFile != true
 
     LaunchedEffect(playbackState.position, isDraggingSlider) {
         if (!isDraggingSlider) position = playbackState.position
@@ -241,6 +245,10 @@ fun PlayerScreen() {
                         onNext = { playbackUi.skipToNext() },
                         onShowPlaylist = { isShowBottomSheet = true },
                         onTogglePlayMode = { playbackUi.togglePlaybackMode() },
+                        onAddToPlaylist = {
+                            currentSong?.let { top.cyixlq.cymusic.ui.mylist.openAddToPlaylist(listOf(it)) }
+                        },
+                        onComment = { if (currentSong != null) showCommentSheet = true },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
@@ -257,15 +265,20 @@ fun PlayerScreen() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         onBack = { LocalNavController.get()?.removeLastOrNull() },
                         onDownload = { if (currentSong != null) showDownloadSheet = true },
-                        onAddToPlaylist = {
-                            currentSong?.let { top.cyixlq.cymusic.ui.mylist.openAddToPlaylist(listOf(it)) }
-                        },
-                        onComment = { if (currentSong != null) showCommentSheet = true },
+                        showDownload = canDownload,
                     )
                 }
 
                 PlayListSheet(isShowBottomSheet) {
                     isShowBottomSheet = false
+                }
+                // 评论弹层在两种布局下都要能弹出：横排原先没有这一处，横排「评论」按钮
+                // 点了只改状态、不展示任何东西。按钮挪到进度条上方后这个漏洞会直接暴露，一并补上。
+                if (showCommentSheet && currentSong != null) {
+                    top.cyixlq.cymusic.ui.comment.CommentSheet(
+                        song = currentSong,
+                        onDismiss = { showCommentSheet = false },
+                    )
                 }
             }
         } else {
@@ -307,7 +320,7 @@ fun PlayerScreen() {
                             }
                         },
                         actions = {
-                            if (LocalCapabilities.current.downloadsEnabled) {
+                            if (canDownload) {
                                 IconButton(onClick = { if (currentSong != null) showDownloadSheet = true }) {
                                     Icon(
                                         painter = painterResource(Res.drawable.baseline_download_24),
@@ -480,88 +493,125 @@ fun ExpandedPlaybackControls(
     onNext: () -> Unit,
     onShowPlaylist: () -> Unit,
     onTogglePlayMode: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onComment: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Slider(
-            value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1L).toFloat()),
-            onValueChange = onSeek,
-            valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
-            onValueChangeFinished = onSeekFinished,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White,
-                inactiveTrackColor = Color.White.copy(alpha = 0.35f)
-            ),
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = "${formatMusicTime(position)}/${formatMusicTime(duration)}",
-            modifier = Modifier.width(120.dp),
-            color = Color.White.copy(alpha = 0.75f),
-            fontSize = 16.sp,
-            maxLines = 1,
-            textAlign = TextAlign.Center
-        )
-        CompositionLocalProvider(LocalContentColor provides Color.White) {
-            PlayModeToggleButton(
-                modifier = Modifier.size(38.dp),
-                mode = playMode,
-                onClick = onTogglePlayMode
-            )
+    Column(modifier = modifier) {
+        // 加入歌单与评论放在进度条上方，分别对齐进度条左右端——与竖排底部完全一致的排法（§5.9）。
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                modifier = Modifier.size(28.dp),
+                onClick = onAddToPlaylist
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.baseline_add_circle_outline_24),
+                    contentDescription = stringResource(Res.string.batch_add_to_playlist),
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            IconButton(
+                modifier = Modifier.size(28.dp),
+                onClick = onComment
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_comment_24),
+                    contentDescription = stringResource(Res.string.comments),
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
-        IconButton(modifier = Modifier.size(42.dp), onClick = onPrev) {
-            Icon(
-                painter = painterResource(Res.drawable.previous),
-                contentDescription = stringResource(Res.string.previous),
-                tint = Color.White,
-                modifier = Modifier.size(30.dp)
-            )
-        }
-        IconButton(modifier = Modifier.size(54.dp), onClick = onTogglePlay) {
-            Icon(
-                painter = painterResource(
-                    if (isPlaying) Res.drawable.ic_pause_circle_fill
-                    else Res.drawable.ic_play_circle_fill
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Slider(
+                value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1L).toFloat()),
+                onValueChange = onSeek,
+                valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
+                onValueChangeFinished = onSeekFinished,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.35f)
                 ),
-                contentDescription = stringResource(
-                    if (isPlaying) Res.string.pause else Res.string.play
-                ),
-                tint = Color.White,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.weight(1f)
             )
-        }
-        IconButton(modifier = Modifier.size(42.dp), onClick = onNext) {
-            Icon(
-                painter = painterResource(Res.drawable.next),
-                contentDescription = stringResource(Res.string.next),
-                tint = Color.White,
-                modifier = Modifier.size(30.dp)
+            Text(
+                text = "${formatMusicTime(position)}/${formatMusicTime(duration)}",
+                modifier = Modifier.width(120.dp),
+                color = Color.White.copy(alpha = 0.75f),
+                fontSize = 16.sp,
+                maxLines = 1,
+                textAlign = TextAlign.Center
             )
-        }
-        IconButton(modifier = Modifier.size(42.dp), onClick = onShowPlaylist) {
-            Icon(
-                painter = painterResource(Res.drawable.outline_queue_music_24),
-                contentDescription = stringResource(Res.string.play_list),
-                tint = Color.White,
-                modifier = Modifier.size(30.dp)
-            )
+            CompositionLocalProvider(LocalContentColor provides Color.White) {
+                PlayModeToggleButton(
+                    modifier = Modifier.size(38.dp),
+                    mode = playMode,
+                    onClick = onTogglePlayMode
+                )
+            }
+            IconButton(modifier = Modifier.size(42.dp), onClick = onPrev) {
+                Icon(
+                    painter = painterResource(Res.drawable.previous),
+                    contentDescription = stringResource(Res.string.previous),
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+            IconButton(modifier = Modifier.size(54.dp), onClick = onTogglePlay) {
+                Icon(
+                    painter = painterResource(
+                        if (isPlaying) Res.drawable.ic_pause_circle_fill
+                        else Res.drawable.ic_play_circle_fill
+                    ),
+                    contentDescription = stringResource(
+                        if (isPlaying) Res.string.pause else Res.string.play
+                    ),
+                    tint = Color.White,
+                    modifier = Modifier.size(48.dp)
+                )
+            }
+            IconButton(modifier = Modifier.size(42.dp), onClick = onNext) {
+                Icon(
+                    painter = painterResource(Res.drawable.next),
+                    contentDescription = stringResource(Res.string.next),
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+            IconButton(modifier = Modifier.size(42.dp), onClick = onShowPlaylist) {
+                Icon(
+                    painter = painterResource(Res.drawable.outline_queue_music_24),
+                    contentDescription = stringResource(Res.string.play_list),
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
         }
     }
 }
 
+/**
+ * 横屏悬浮顶栏：只放「返回」和「下载」。
+ *
+ * 「加入歌单」「评论」已移到 [ExpandedPlaybackControls] 的进度条上方（§5.9），
+ * 与竖排布局保持一致——这两个动作和播放进度是同一组操作，分居进度条两端更顺手。
+ */
 @Composable
 private fun TransparentTopBar(
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
     onDownload: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onComment: () -> Unit,
-    showDownload: Boolean? = null,
+    showDownload: Boolean = LocalCapabilities.current.downloadsEnabled,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -574,26 +624,13 @@ private fun TransparentTopBar(
                 contentDesc = stringResource(Res.string.back),
                 onClick = onBack
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 添加到歌单与评论：横屏下也要能操作（与竖屏底部的两个按钮对应）。
+            // 下载入口：渠道关闭或当前是本地歌时都不展示（§5.8）。
+            if (showDownload) {
                 CircleIconButton(
-                    icon = Res.drawable.baseline_add_circle_outline_24,
-                    contentDesc = stringResource(Res.string.batch_add_to_playlist),
-                    onClick = onAddToPlaylist,
+                    icon = Res.drawable.baseline_download_24,
+                    contentDesc = stringResource(Res.string.download),
+                    onClick = onDownload
                 )
-                CircleIconButton(
-                    icon = Res.drawable.ic_comment_24,
-                    contentDesc = stringResource(Res.string.comments),
-                    onClick = onComment,
-                )
-                // 下载入口跟随渠道：Std 不展示，Pro 才展示。
-                if (showDownload ?: LocalCapabilities.current.downloadsEnabled) {
-                    CircleIconButton(
-                        icon = Res.drawable.baseline_download_24,
-                        contentDesc = stringResource(Res.string.download),
-                        onClick = onDownload
-                    )
-                }
             }
         }
     }

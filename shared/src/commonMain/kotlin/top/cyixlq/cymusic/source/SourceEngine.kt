@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit
  * `CountDownLatch.await(超时)` 在调用线程上做**有界等待**，`shutdown()` 则用
  * `Future.get(超时)` 等 close 完成。任何等待都有上限，绝不会无限期阻塞调用方。
  */
-class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
+class SourceEngine(private val host: SourcePlatform) : PlayUrlResolver {
 
     private val key = UUID.randomUUID().toString()
     private val pendingMusicUrl = HashMap<String, (PlayUrlResult) -> Unit>()
@@ -104,14 +104,32 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlSource {
     private val ready = java.util.concurrent.atomic.AtomicInteger(READY_PENDING)
     @Volatile private var initPayload: JSONObject? = null
 
+    /**
+     * 是否已经投递过 boot。
+     *
+     * `start()` 必须幂等（下载器每次下载前都会调它），而 `boot()` 会 `QuickJs.create`
+     * 一个新的 native runtime。只看 [initLatch] 是不够的：latch 放行后每次再调
+     * `start()` 都还会再 `launch` 一次 boot，等于把插件重新初始化一遍、旧的
+     * runtime 没人 close（全仓无 finalizer）。
+     */
+    private val bootStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+
     @Volatile var sources: JSONObject? = null
         private set
 
-    fun start(): Boolean {
-        jsScope.launch {
-            runCatching { boot() }.onFailure {
-                CLog.e(TAG, "engine boot failed", it)
-                finishInit(succeeded = false)
+    /**
+     * 启动引擎，返回是否就绪（见 [PlayUrlResolver.start]）。
+     *
+     * 幂等：只有第一次调用真正投递 [boot]，后续调用直接等同一个 [initLatch] 并
+     * 返回既有状态。初始化进行中并发调用也不会起第二条 boot。
+     */
+    override fun start(): Boolean {
+        if (bootStarted.compareAndSet(false, true)) {
+            jsScope.launch {
+                runCatching { boot() }.onFailure {
+                    CLog.e(TAG, "engine boot failed", it)
+                    finishInit(succeeded = false)
+                }
             }
         }
         val initialized = initLatch.await(INIT_TIMEOUT_SECONDS, TimeUnit.SECONDS)

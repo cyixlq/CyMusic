@@ -108,7 +108,6 @@ class PlaybackErrorSeqTest {
         scope = scope,
         ioDispatcher = StandardTestDispatcher(scope.testScheduler),
         qualityProvider = { Quality.K320 },
-        clock = { 0L },
         engineErrorsAreFinal = engineErrorsAreFinal,
     )
 
@@ -304,8 +303,8 @@ class PlaybackErrorSeqTest {
      * **解析失败 → 空地址 → 引擎报错**：一道歌只失败了一次，用户只该看到**一条**提示，
      * 而且要是信息更全的那条（解析原因），不是引擎的常量文案。
      *
-     * 这是桌面最常见的失败路径：`DesktopPlaybackHost.resolvePlayUri` 超时/被拒时
-     * 返回空串，空串照样入队。若解析侧与引擎侧各自计数，`errorSeq` 会前进两次，
+     * 这是桌面最常见的失败路径：`DesktopPlaybackHost.resolveItemUrl` 超时/被拒时
+     * 返回空串；引擎收到空串后不交给 libVLC、也不报错。若解析侧与引擎侧各自计数，`errorSeq` 会前进两次，
      * 用户先看到「解析播放地址超时：歌名（音质）」，紧接着又闪一条没用的
      * 「VLC 播放失败」。
      *

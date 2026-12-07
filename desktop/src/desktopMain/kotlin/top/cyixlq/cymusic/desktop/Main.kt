@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import top.cyixlq.cymusic.data.AppDependencies
 import top.cyixlq.cymusic.data.LocalAppDependencies
+import top.cyixlq.cymusic.data.repository.PreferenceStringStore
+import top.cyixlq.cymusic.data.settings.SettingsStore
+import top.cyixlq.cymusic.desktop.cache.DesktopMediaCache
+import top.cyixlq.cymusic.desktop.localmusic.DesktopLocalMusicPlatform
 import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackHost
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -32,6 +37,7 @@ import top.cyixlq.cymusic.desktop.source.DesktopSourcePlatform
 import top.cyixlq.cymusic.navgation.AppNav
 import top.cyixlq.cymusic.navgation.NoOpAppNavPlatformHooks
 import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.ic_app_logo
 import top.cyixlq.cymusic.resources.app_name
 import top.cyixlq.cymusic.ui.AppCapabilities
 import top.cyixlq.cymusic.ui.LocalCapabilities
@@ -49,18 +55,36 @@ fun main() {
 
     application {
         installDesktopWiring()
-        val host = remember { DesktopPlaybackHost(DesktopSourcePlatform(), appScope) }
+        // 媒体缓存代理（阶段 9 §5.7.1）：随应用启动、随退出关闭。
+        // 必须在 `installDesktopWiring()` 之后构造：启动时要读偏好的上限档位并立刻淘汰一次。
+        // 端口绑定失败不会抛，只会让 `baseUrl` 为 null，播放链路自动退化为直链。
+        val mediaCache = remember {
+            DesktopMediaCache().also { cache ->
+                // 把上次设置的上限应用到缓存，并立刻淘汰一次：上次退出时盘上可能已经
+                // 超了（用户调低上限时没退，或者换了个版本）。
+                // `<= 0` 表示关闭自动缓存，此时不淘汰已有文件。
+                runCatching {
+                    cache.applyLimit(SettingsStore(PreferenceStringStore).effectiveCacheBytes())
+                }.onFailure { CLog.w("DesktopMediaCache", "应用缓存上限失败", it) }
+            }
+        }
+        val host = remember { DesktopPlaybackHost(DesktopSourcePlatform(), appScope, mediaCache = mediaCache) }
         val dependencies = remember { desktopDependencies() }
         Window(
             onCloseRequest = {
-                // 顺序要紧：先让宿主落盘并释放引擎，再取消作用域，最后退出。
+                // 顺序要紧：先让宿主落盘并释放引擎，再关代理、取消作用域，最后退出。
                 host.shutdown()
+                mediaCache.close()
                 appScope.cancel()
                 exitApplication()
             },
             // 与界面内的显示名同源（`:shared` 的 `Res.string.app_name`），不在这里另写一份字面量。
             // `application { }` 的 lambda 是 @Composable 作用域，可以直接取资源。
             title = stringResource(Res.string.app_name),
+            // 窗口/任务栏图标与 Android 应用图标同源（`:shared` 的 `ic_app_logo`）。
+            // 不手绘标题栏：那要牵动窗口拖动、双击最大化、系统按钮三套行为，
+            // 各平台标题栏高度与按钮布局都不同，需要单独设计与验证（§5.12 记录为后续项）。
+            icon = painterResource(Res.drawable.ic_app_logo),
             // 尺寸/位置/最大化由偏好记忆，重启后回到上次的样子。
             state = windowState,
             // F11 切全屏、Esc 退出。用 preview 阶段：不管焦点在哪个子组件上都响应。
@@ -84,18 +108,28 @@ fun main() {
                 onShowWindow = { windowState.isMinimized = false },
                 onExit = {
                     host.shutdown()
+                    mediaCache.close()
                     appScope.cancel()
                     exitApplication()
                 },
             )
             // 桌面下载：直写 ~/Music/CyMusic，与 Android 共用 DownloadCore 的
             // 降级顺序与请求头。用独立的引擎实例，避免与播放抢 JS 线程。
-            val downloader = remember(host) {
-                top.cyixlq.cymusic.desktop.download.DesktopDownloader(
-                    store = dependencies.download,
-                    engine = host.downloadEngine,
-                    scope = appScope,
-                )
+            //
+            // Std 渠道不注入下载器（也不构造它）：`LocalDownloadPlatform` 未提供时
+            // 共享层落到 `NoopDownloadPlatform`，配合下面的 `downloadsEnabled = false`，
+            // 下载入口整体隐藏——与 Android 的 Std flavor 行为一致。
+            // 渠道常量是编译期写死的（见 desktop/build.gradle.kts 的 generateChannelSource）。
+            val downloader = if (DesktopChannel.DOWNLOADS_ENABLED) {
+                remember(host) {
+                    top.cyixlq.cymusic.desktop.download.DesktopDownloader(
+                        store = dependencies.download,
+                        engine = host.downloadEngine,
+                        scope = appScope,
+                    )
+                }
+            } else {
+                null
             }
             // 歌曲菜单的三个跳转动作（加入歌单 / 下载 / 换源）。
             // 不注入的话 `LocalSongActionHost` 用默认 Noop 实现，点了毫无反应——
@@ -103,13 +137,22 @@ fun main() {
             val songActionHost = remember(dependencies) {
                 DesktopSongActionHost(library = dependencies.library)
             }
-            androidx.compose.runtime.CompositionLocalProvider(
-                top.cyixlq.cymusic.ui.LocalDownloadPlatform provides downloader,
-                top.cyixlq.cymusic.ui.LocalSongActionHost provides songActionHost,
+            // 本地音乐扫描：无权限概念，扫 ~/Music 与 ~/Downloads，可删文件。
+            // 不注入的话「扫描歌曲」会走 Noop 实现，永远扫不到东西。
+            val localMusicPlatform = remember { DesktopLocalMusicPlatform() }
+            // Std 不提供 LocalDownloadPlatform：保持默认 null，共享层回落 NoopDownloadPlatform
+            // （界面里读到 null 的分支都写成了 `?: NoopDownloadPlatform` / 可空调用）。
+            val platformOverrides = buildList<androidx.compose.runtime.ProvidedValue<*>> {
+                if (downloader != null) {
+                    add(top.cyixlq.cymusic.ui.LocalDownloadPlatform provides downloader)
+                }
+                add(top.cyixlq.cymusic.ui.LocalLocalMusicPlatform provides localMusicPlatform)
+                add(top.cyixlq.cymusic.ui.LocalSongActionHost provides songActionHost)
                 // 不注入的话歌词开关会被默认实现的 hasOverlayPermission()=false
                 // 与 setDesktopLyricEnabled()=false 双重拦下，永远打不开。
-                top.cyixlq.cymusic.ui.LocalSettingsPlatform provides DesktopSettingsPlatform(),
-            ) {
+                add(top.cyixlq.cymusic.ui.LocalSettingsPlatform provides DesktopSettingsPlatform(mediaCache))
+            }
+            androidx.compose.runtime.CompositionLocalProvider(*platformOverrides.toTypedArray()) {
             // 全局媒体键：不支持或注册失败时静默跳过，不影响启动。
             androidx.compose.runtime.DisposableEffect(host) {
                 val coordinator = host.coordinator
@@ -143,8 +186,8 @@ private fun installDesktopWiring() {
  * 桌面壳层：主题、依赖与能力开关注入好之后，交给共享 `AppNav`。
  *
  * 与 Android 的 `AndroidApp` 一一对应——同一个 `AppNav`，两端各自提供自己那份注入。
- * 桌面端目前没有下载、本地音乐等能力，对应的 `CompositionLocal` 保持默认
- * 空实现即可，界面不会崩（那些入口在桌面上本来就不出现）。
+ * 下载 / 本地扫描 / 歌曲菜单等平台能力都在外层的 `CompositionLocalProvider` 里注入，
+ * 这里只剩主题与共享依赖，漏注时界面不会崩但对应入口会静默失效。
  */
 @Composable
 private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies) {
@@ -158,7 +201,8 @@ private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies)
             LocalAppDependencies provides dependencies,
             LocalPlaybackUi provides playbackUi,
             LocalCapabilities provides AppCapabilities(
-                downloadsEnabled = true,
+                // 与下载器注入同源：Std 包这里也是 false，入口自然隐藏。
+                downloadsEnabled = DesktopChannel.DOWNLOADS_ENABLED,
                 versionName = "2.0.0",
             ),
         ) {

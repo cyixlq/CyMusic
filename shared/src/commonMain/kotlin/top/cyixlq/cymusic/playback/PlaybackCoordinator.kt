@@ -68,13 +68,6 @@ class PlaybackCoordinator(
      */
     private val playUri: (Song, Quality) -> String = ::defaultPlayUri,
     /**
-     * 单调时钟（毫秒），只用于快照写盘的防抖判断。
-     *
-     * 注入而不是直接读 `System.nanoTime`：防抖窗口是 5 秒，测试要么真等 5 秒
-     * （拖慢整套用例）要么断言不了「窗口内不写盘」。注入后测试可以把时间拨过去。
-     */
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
-    /**
      * 引擎的 `onError` 回调是否代表「最终失败」。
      *
      * 决定 [PlaybackState.errorSeq] 在引擎回调里是否自增，也就决定了「要不要提示」：
@@ -121,14 +114,6 @@ class PlaybackCoordinator(
      * 只是写一个位置没必要重算。队列变化（[refreshSongs]）与恢复后才重建。
      */
     private var cachedPersistedSongs: List<PersistedSong>? = null
-
-    /**
-     * 上一次**真正写盘**的时间戳；`null` 表示还没写过。
-     *
-     * 用可空而不是 `0L`：注入的时钟在测试里从 0 起步，`0 - 0 < 5000` 会让首次调用
-     * 就被防抖吃掉——首帧快照反而存不下来。
-     */
-    private var lastSnapshotSavedAt: Long? = null
 
     /** 上一次回调里的播放状态；null 表示还没收到过回调。用于识别「播放/暂停」的转折点。 */
     private var lastIsPlaying: Boolean? = null
@@ -179,15 +164,14 @@ class PlaybackCoordinator(
             notifyTrackChanged()
             // 换了一首 = 新的一次播放尝试，引擎的失败去重标记归零。
             engineErrorCountedForCurrentTrack = false
-            // 切歌是关键节点：用户此时关掉应用，重启后该恢复的就是这一首。原实现在
-            // `EVENT_MEDIA_ITEM_TRANSITION` 上立即落盘，不等防抖。
+            // 写盘点之一（切歌）：用户此时关掉应用，重启后该恢复的就是这一首。
             persistSnapshot(commitImmediately = true)
         }
 
         override fun onQueueChanged() {
             syncQueueState()
             // 队列结构变了，缓存的歌曲列表必须重建，否则会写出「旧队列 + 新下标」；
-            // 与切歌同理，这类变化也不能等防抖。
+            // 与切歌同理，这类变化本身就是关键节点，必须立即落盘。
             persistSnapshot(refreshSongs = true, commitImmediately = true)
         }
 
@@ -253,6 +237,9 @@ class PlaybackCoordinator(
      *
      * 两条来源共用它：引擎主动回调（[engineListener.onSnapshot]）与平台入口的进度心跳
      * （[refreshProgress]）。两条都走同一个入口，否则位置更新与暂停落盘会各写一份逻辑。
+     *
+     * 写盘点之一：**播放→暂停转折**。另一个方向（暂停→播放）也写——用户在暂停态改了
+     * 进度、随即点播放并退出时，只有这次写能把「我要接着听这首」的意图与位置一起存下。
      */
     private fun applySnapshot(snapshot: PlayerEngine.Snapshot) {
         _state.update {
@@ -267,13 +254,13 @@ class PlaybackCoordinator(
                 playMode = snapshot.mode?.let(::playModeOrderOf) ?: it.playMode,
             )
         }
-        // 只有「播放/暂停转折」才需要落盘。位置变化每秒几十次，
-        // 让它每次都进 persistSnapshot 只会刷出成百上千条 `debounced` 日志、
-        // 白白递增版本号——真正的进度落盘由切歌（立即写）与退出（persistNow）覆盖。
+        // 只有「播放/暂停转折」才落盘。位置变化（进度心跳）不再触发写盘：
+        // 每秒几十次的回调都进 persistSnapshot 只会白白整份重写偏好文件。
+        // 三个写盘点见 [persistSnapshot] 的文档：切歌、播放/暂停转折、退出。
         val wasPlaying = lastIsPlaying
         lastIsPlaying = snapshot.isPlaying
         if (wasPlaying != null && wasPlaying != snapshot.isPlaying) {
-            persistSnapshot(commitImmediately = !snapshot.isPlaying)
+            persistSnapshot(commitImmediately = true)
         }
     }
 
@@ -411,6 +398,16 @@ class PlaybackCoordinator(
     /** 按 `平台:ID` 查歌曲元数据；未记录过时返回 null。 */
     fun songMetadata(platform: String, songId: String): Song? =
         songMetadataByKey["$platform:$songId"]
+
+    /**
+     * 按引擎条目的 `key`（`平台:ID:音质`）查歌曲元数据；查不到返回 null。
+     *
+     * 给桌面端懒解析用：`VlcPlayerEngine` 拿到的只有 [PlayerEngine.Item]，而音源插件
+     * 解析地址需要完整的 `Song`（`extra` 里带着平台特有的字段）。条目是 [buildItem]
+     * 造的，那一步已经 [rememberSong] 过，所以这里必然查得到。
+     */
+    fun songFor(itemKey: String): Song? =
+        PlayCacheKeys.parse(itemKey)?.let { (platform, songId, _) -> songMetadata(platform, songId) }
 
     // ---- 队列操作 ----
 
@@ -651,7 +648,8 @@ class PlaybackCoordinator(
             // 停在 IDLE/ENDED 时直接 play() 不一定起播，Media3 侧由引擎实现自己补 prepare。
             engine.play()
         }
-        // 暂停瞬间立即落盘：用户按下暂停后往往就退出应用，攒到防抖窗口再写大概率写不上。
+        // 暂停瞬间立即落盘：用户按下暂停后往往就退出应用，异步排队的那次写可能写不上。
+        // 起播方向可以异步（它不紧接着退出），但同样要写——播放意图本身要存下来。
         persistSnapshot(commitImmediately = !engine.playWhenReady())
     }
 
@@ -660,8 +658,9 @@ class PlaybackCoordinator(
         val target = position.coerceAtLeast(0L)
         CLog.d(TAG, "seekTo requested: songKey=${state.value.currentPlayInfo?.songKey ?: "unknown"}, positionMs=$target")
         engine.seekTo(target)
-        // 拖动进度条也会连发多次：这里**不**立即落盘，交给防抖消化。
-        persistSnapshot()
+        // 位置变化**刻意不落盘**：拖动进度条会连发几十次，写盘只会让偏好文件成为播放
+        // 热路径上的同步 IO。进度由三个写盘点兜住——切歌、播放→暂停转折、退出。
+        // 代价是「播放中直接杀进程」会丢掉这次拖动的位置；这是有意的取舍（§5.11）。
     }
 
     fun skipToPrevious() {
@@ -692,7 +691,7 @@ class PlaybackCoordinator(
         }
         engine.setMode(next)
         _state.update { it.copy(playMode = playModeOrderOf(next)) }
-        // 播放模式是用户偏好，重启后必须保持；立即落盘，不等防抖。
+        // 播放模式是用户偏好，重启后必须保持；立即落盘。
         persistSnapshot(commitImmediately = true)
     }
 
@@ -786,11 +785,12 @@ class PlaybackCoordinator(
     }
 
     /**
-     * 立即把当前队列/进度/模式写到盘上，忽略防抖。
+     * 立即把当前队列/进度/模式写到盘上。
      *
      * 给平台入口在「进程即将消失」的时刻调用：Android 是 `MusicPlayerService`
      * 的 `onTaskRemoved` / `onDestroy`（原 `persistBeforeServiceStops`），桌面是窗口关闭。
-     * 这类时刻之后没有下一次回调，防抖窗口里攒着的那次位置更新会直接丢掉。
+     * 这是**第三个也是最后一个写盘点**：位置变化本身不落盘，所以「播放中拖动进度条后
+     * 直接退出」只能靠这次写把最新位置存下来。方法返回时快照必须已经在盘上。
      */
     fun persistNow() {
         persistSnapshot(refreshSongs = true, commitImmediately = true)
@@ -805,20 +805,27 @@ class PlaybackCoordinator(
     /**
      * 把当前队列写进快照。
      *
+     * **写盘点只有三个**（§5.11）：切歌、播放→暂停转折、退出。位置变化不再触发写盘——
+     * 拖动进度条会连发几十次，每次都整份重写偏好文件只会让播放热路径上多出一串同步 IO。
+     * 用户主动改队列的方法（[playSongs] / [addSongs] / [clearPlaylist] / [skipToNext] …）
+     * 另有各自的写盘，它们本身就是「队列变了」的关键节点。
+     *
      * 三个参数各有不可替代的作用，改签名/语义前先读这里：
      * - [refreshSongs]：忽略 [cachedPersistedSongs] 重建歌曲列表。队列结构变化后必须为 true，
      *   否则写出的是「新下标 + 旧列表」。
-     * - [commitImmediately]：同步落盘并**跳过防抖**。切歌、暂停、清空这些关键节点用它——
-     *   这些时刻用户最可能直接杀进程，攒着不写等于丢进度。
+     * - [commitImmediately]：**同步**落盘，方法返回时快照已经在盘上。切歌、暂停、退出这些
+     *   时刻用户最可能直接杀进程，异步排队的那次写会随进程消失。为 false 时交给
+     *   [ioDispatcher] 异步写——目前只有 [togglePlayState] 的「起播」方向用它
+     *   （用户刚点播放，紧接着退出属于极少见情形，不值得在回调线程上做一次同步 IO）。
      * - [allowEmptySnapshot]：允许写入空队列。用户主动清空时要存一个空快照，
      *   否则下次启动会把「他刚删掉的队列」恢复回来。
      *
-     * 非关键路径（播放位置回调）走防抖：[SNAPSHOT_SAVE_INTERVAL_MS] 内只更新版本号不落盘。
-     * 版本号同时用于作废「写盘期间已被新快照取代」的异步写，避免旧位置覆盖新队列。
+     * [snapshotVersion] 用于作废「计算快照期间已被更新的一份取代」的那次写，
+     * 异步写与并发调用都需要它兜底，避免旧位置/旧队列覆盖新数据。
      */
     private fun persistSnapshot(
         refreshSongs: Boolean = false,
-        commitImmediately: Boolean = false,
+        commitImmediately: Boolean,
         allowEmptySnapshot: Boolean = false,
     ) {
         val itemCount = engine.itemCount()
@@ -827,13 +834,8 @@ class PlaybackCoordinator(
             return
         }
 
-        // 版本号先自增，再判断是否落盘：窗口内的这次调用虽然没有写盘，但它代表「更新的快照」，
-        // 必须把仍在排队的那次旧异步写作废掉，否则旧位置会在稍后覆盖新数据。
+        // 版本号先自增再组装快照：组装要读引擎（可能有并发调用），谁算得晚谁就代表更新的状态。
         val version = snapshotVersion.incrementAndGet()
-        if (!commitImmediately && isWithinSaveInterval()) {
-            CLog.v(TAG, "persistSnapshot: debounced (version=$version)")
-            return
-        }
 
         val cachedSongs = cachedPersistedSongs
         val songs = if (!refreshSongs && cachedSongs != null) {
@@ -862,35 +864,26 @@ class PlaybackCoordinator(
             mode = persistedModeOf(state.value.playMode),
             shuffleEnabled = state.value.playMode == PlayMode.SHUFFLE_ORDER,
         )
-        lastSnapshotSavedAt = clock()
 
         val write = {
             synchronized(snapshotPersistenceLock) {
                 // 写盘期间若已有更新的快照（版本号变了），这次写的就是过期数据，直接丢弃。
                 if (snapshotVersion.get() == version) {
                     snapshots.write(snapshot)
-                    if (commitImmediately) {
-                        CLog.d(
-                            TAG,
-                            "persistSnapshot: committed songs=${songs.size}, " +
-                                "currentIndex=${snapshot.currentIndex}, positionMs=${snapshot.position}",
-                        )
-                    }
+                    CLog.d(
+                        TAG,
+                        "persistSnapshot: committed songs=${songs.size}, " +
+                            "currentIndex=${snapshot.currentIndex}, positionMs=${snapshot.position}",
+                    )
                 }
             }
         }
         if (commitImmediately) {
-            // 关键节点同步写：调用方（切歌回调、服务销毁）返回后快照必须已经在盘上。
+            // 关键节点同步写：调用方（切歌回调、暂停、服务销毁）返回后快照必须已经在盘上。
             write()
         } else {
             scope.launch(ioDispatcher) { write() }
         }
-    }
-
-    /** 是否仍在防抖窗口内（距上次真正落盘不足 [SNAPSHOT_SAVE_INTERVAL_MS]）。 */
-    private fun isWithinSaveInterval(): Boolean {
-        val last = lastSnapshotSavedAt ?: return false
-        return clock() - last < SNAPSHOT_SAVE_INTERVAL_MS
     }
 
     /**
@@ -1038,17 +1031,6 @@ internal fun defaultPlayUri(song: Song, quality: Quality): String =
     "cymusic://${song.platform.id}/${song.id}?q=${quality.id}"
 
 private const val TAG = "PlaybackCoordinator"
-
-/**
- * 快照写盘的最小间隔（毫秒）。
- *
- * 播放位置每秒都在变，每次回调都写盘会让 SharedPreferences / 属性文件成为播放热路径上的
- * 同步 IO，表现为拖动进度条或切歌时卡顿。窗口内的调用只更新版本号，不落盘；
- * 切歌、暂停、清空这类关键节点走 `commitImmediately` 绕过它。
- *
- * **这不是可省的优化**：去掉后桌面端每 500ms 一次的进度回调都会整份重写偏好文件。
- */
-private const val SNAPSHOT_SAVE_INTERVAL_MS = 5_000L
 
 /**
  * 播放页读的完整状态。
