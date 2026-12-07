@@ -38,7 +38,7 @@ class JaudioTaggerMetadataReader {
      * 读 [file] 的标签；内嵌封面写到 [coversDir]，文件名取路径的 sha1。
      *
      * 封面按「绝对路径」而不是「文件内容」命名：同一文件反复扫描落在同一个文件名上，
-     * 不会越扫越多；代价是文件换了封面但路径不变时封面不刷新，重扫一次即可。
+     * 不会越扫越多；标签换了封面但路径不变时会覆盖写同一个文件，封面随之更新。
      */
     fun read(file: File, coversDir: File): SongMetadata {
         val fallbackTitle = file.nameWithoutExtension
