@@ -108,7 +108,6 @@ class PlaybackErrorSeqTest {
         scope = scope,
         ioDispatcher = StandardTestDispatcher(scope.testScheduler),
         qualityProvider = { Quality.K320 },
-        clock = { 0L },
         engineErrorsAreFinal = engineErrorsAreFinal,
     )
 
