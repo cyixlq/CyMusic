@@ -49,6 +49,25 @@ class LocalFileUriTest {
     }
 
     /**
+     * UNC 路径必须给出 `file:////host/...`：既匹配 `.+://.*`（VLC 才当网络地址），
+     * 又能被 `File(URI)` 还原（删除文件、读内嵌歌词靠它）。
+     *
+     * 直接用 `Path.toUri()` 会得到 `file://NAS/...`（authority=NAS），
+     * `File(URI)` 会抛「URI has an authority component」。
+     */
+    @Test
+    fun uncPathIsBothPlayableAndRoundTrippable() {
+        val file = File("//NAS/Music/song.mp3")
+        val uri = file.toPlayableUri()
+
+        assertTrue("UNC 也要满足 .+://.*，实际 $uri", uri.matches(Regex(".+://.*")))
+        // authority 为空才能被 File(URI) 还原
+        val parsed = runCatching { java.io.File(java.net.URI(uri)) }
+        assertTrue("File(URI) 必须能还原，实际 $uri -> $parsed", parsed.isSuccess)
+        assertFalse("UNC 不能出现 authority 形式 file://host，实际 $uri", uri.matches(Regex("^file://[^/].*")))
+    }
+
+    /**
      * 空格必须被编码；中文原样保留是可接受的。
      *
      * `Path.toUri()` 只对**必须**编码的字符（空格等）做百分号编码，非 ASCII

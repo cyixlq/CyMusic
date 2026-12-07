@@ -161,7 +161,8 @@ private fun primaryScreenPx(): IntSize {
 private fun DesktopLyricContent(text: String, style: DesktopLyricStyle) {
     // 颜色在设置里存成一个 ARGB int（与 Android 共用同一份设置）。
     val color = Color(style.color)
-    // 预览背景：进设置页 / 拖滑块时用不透明深色，平时保持半透明黑，不挡底下内容。
+    // 背景与 Android 的 `backgroundFor()` 一致：平时完全透明，
+    // 拖动外观滑块时铺一层歌词颜色的半透明底（看清颜色与位置），松手后恢复透明。
     val previewing by DesktopLyricPreview.background.collectAsState()
     val background = if (previewing) color.copy(alpha = 0.35f) else Color.Transparent
     Box(
