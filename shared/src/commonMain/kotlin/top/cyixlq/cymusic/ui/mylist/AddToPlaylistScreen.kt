@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -100,12 +102,13 @@ fun AddToPlaylistScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
 
     // 过场是「新页滑入 + 旧页缩小」，这里必须铺不透明背景，否则会透出播放页。
+    // 整页（需求 6）：宽窗下内容限宽；卡片**保留**，所以底部按
+    // `LocalGlobalPlayerBar` 让出高度，最后几行不会被卡片盖住。
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxHeight()
+            .widthIn(max = FULL_SCREEN_CONTENT_MAX_WIDTH)
             .background(MaterialTheme.colorScheme.background)
-            // 全局播放卡片叠在内容区底部：整列让出它的高度，
-            // 否则歌单列表最后几行会落在卡片下面。
             .padding(bottom = LocalGlobalPlayerBar.current),
     ) {
         // 左「取消」右无按钮：用 Box 让标题在整行居中，不必靠等宽占位撑出来。
@@ -254,3 +257,6 @@ private fun AddToPlaylistRow(playlist: LocalPlaylist, checked: Boolean, onClick:
         }
     }
 }
+
+/** 整页内容的最大宽度：窄屏占满，宽屏不横向拉满。 */
+private val FULL_SCREEN_CONTENT_MAX_WIDTH = 720.dp

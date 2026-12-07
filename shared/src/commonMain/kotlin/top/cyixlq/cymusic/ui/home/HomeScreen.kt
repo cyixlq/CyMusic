@@ -17,12 +17,18 @@ import top.cyixlq.cymusic.ui.mylist.MinePage
 import top.cyixlq.cymusic.ui.playlists.PlaylistsPage
 import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
 
-/** 首页三个页签的序号，与 [Route.Home.tab] 一一对应。 */
+/**
+ * 首页页签的序号，与 [Route.Home.tab] 一一对应。
+ *
+ * 搜索也作为首页的一页（需求 3）：它不再是第三栏的独立页面，
+ * 因此不再有顶栏上的搜索入口，也不需要「返回」——左右滑或点导航区即可离开。
+ */
 object HomeTab {
     const val PLAYLISTS = 0
     const val BOARDS = 1
-    const val MINE = 2
-    const val COUNT = 3
+    const val SEARCH = 2
+    const val MINE = 3
+    const val COUNT = 4
 }
 
 /**
@@ -99,6 +105,7 @@ fun HomeScreen(
                     bottomContentPadding = bottomBarHeight,
                     onOpenBoard = onOpenBoard,
                 )
+                HomeTab.SEARCH -> top.cyixlq.cymusic.ui.search.SearchScreen()
                 HomeTab.MINE -> MinePage(
                     onOpenPlaylist = { id -> LocalNavController.openAsDetail(Route.MyPlaylistDetail(id)) },
                     onOpenSettings = { LocalNavController.openAsDetail(Route.Settings) },

@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -110,11 +112,11 @@ fun BatchSongsScreen(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            // 全局播放卡片叠在内容区底部，正好落在本页的底部操作条上。
-            // 整列让出卡片高度，操作条才能留在可见区。
-            .padding(bottom = LocalGlobalPlayerBar.current),
+            // 全屏页（需求 4）：卡片在壳层已隐藏，底部不再为它留白；
+            // 内容在宽窗下限制宽度，窄屏时 widthIn 的上限不会生效，仍是全宽。
+            .fillMaxHeight()
+            .widthIn(max = FULL_SCREEN_CONTENT_MAX_WIDTH)
+            .background(MaterialTheme.colorScheme.background),
     ) {
         BatchTopBar(
             selectedCount = batch.count,
@@ -384,3 +386,6 @@ private fun RowScope.BatchAction(
         )
     }
 }
+
+/** 全屏页内容的最大宽度：窄屏占满，宽屏限宽（由 [AppNav] 的全屏内容区居中）。 */
+private val FULL_SCREEN_CONTENT_MAX_WIDTH = 840.dp

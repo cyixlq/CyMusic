@@ -76,7 +76,6 @@ import top.cyixlq.cymusic.ui.home.HomeTab
 import top.cyixlq.cymusic.ui.mylist.MyPlaylistDetailScreen
 import top.cyixlq.cymusic.ui.player.PlayerScreen
 import top.cyixlq.cymusic.ui.playlists.PlaylistDetailScreen
-import top.cyixlq.cymusic.ui.res.homeTabTitleOf
 import top.cyixlq.cymusic.ui.search.SearchScreen
 import top.cyixlq.cymusic.ui.settings.AboutScreen
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
@@ -183,8 +182,19 @@ private fun AppNavContent(hooks: AppNavPlatformHooks) {
     //
     // **不要**再按路由白名单判断「是否整页」：Task 2 把所有二级页改成 detailPane 后，
     // 白名单会让宽屏下的搜索/设置页旁边留一个没有顶栏、没有导航区的裸列表。
+    // 全屏页：占满整个窗口、不要导航区、不要卡片。
+    //
+    // - 播放页：唯一整页路由（竖滑转场），自带完整控件。
+    // - 多选页（需求 4）：批量操作需要整屏，且此时用户在「挑歌」而不是听歌，
+    //   卡片会挡住底部操作条。**只隐藏、不预留**（不留底部空白）。
+    // - 添加歌单页（需求 6）：也整屏，但**保留**卡片——用户可能边选歌单边切歌。
+    val lastRoute = backStack.lastOrNull()
+    val isPlayerRoute = lastRoute is Route.Player
+    val isBatchRoute = lastRoute is Route.BatchSongs
+    val isAddToPlaylistRoute = lastRoute is Route.AddToPlaylist
+    val isFullScreenRoute = isPlayerRoute || isBatchRoute || isAddToPlaylistRoute
     val showNavigation =
-        backStack.any { it is Route.Home } && backStack.lastOrNull() !is Route.Player
+        backStack.any { it is Route.Home } && !isFullScreenRoute
     val navState = rememberNavigationSuiteScaffoldState()
     LaunchedEffect(showNavigation) {
         if (showNavigation) navState.show() else navState.hide()
@@ -242,6 +252,12 @@ private fun AppNavContent(hooks: AppNavPlatformHooks) {
                     label = Res.string.tab_boards,
                 )
                 HomeTabItem(
+                    selected = currentTab == HomeTab.SEARCH,
+                    onClick = { onTabChange(HomeTab.SEARCH) },
+                    icon = Res.drawable.search,
+                    label = Res.string.search,
+                )
+                HomeTabItem(
                     selected = currentTab == HomeTab.MINE,
                     onClick = { onTabChange(HomeTab.MINE) },
                     icon = Res.drawable.baseline_person_24,
@@ -272,8 +288,9 @@ private fun AppNavContent(hooks: AppNavPlatformHooks) {
             // 卡片是否可见，与页面是否需要为它让出底部空间是**同一个条件**——
             // 抽成一处，避免「卡片显示了但列表没预留」或反之。
             val playbackState by LocalPlaybackUi.current.state.collectAsStateWithLifecycle()
-            val showPlayerCard =
-                playbackState.currentPlayInfo != null && backStack.lastOrNull() !is Route.Player
+            // 多选页隐藏卡片；添加歌单页保留（需求 4 / 6 的差别就在这里）。
+            val showPlayerCard = playbackState.currentPlayInfo != null &&
+                !isPlayerRoute && !isBatchRoute
             val playerBarHeight = if (showPlayerCard) PLAYER_CARD_RESERVED_HEIGHT else 0.dp
 
             // 内容层要能被全局播放卡片的玻璃折射，所以 backdrop 必须包住 NavDisplay。
@@ -291,18 +308,11 @@ private fun AppNavContent(hooks: AppNavPlatformHooks) {
                             .fillMaxSize()
                             .layerBackdrop(backdrop),
                     ) {
-                        // 顶栏放在 NavDisplay **外面**：宽屏双窗格时它要横跨「列表 + 详情」，
-                        // 放进 HomeScreen 会让详情窗格顶部留一条空白带。
-                        if (showNavigation) {
-                            HomeTopBar(
-                                tab = currentTab,
-                                // 顶栏是**内容页**的 chrome（标题取自首页页签），所以搜索是「内容页点出」
-                                // → 替换第三栏。用 openAsDetail 还顺带解决重复点：栈里已有搜索页时
-                                // 再点一次不会堆出 `[Home, Search, Search]`。
-                                onSearch = { backStack.openAsDetail(Route.Search) },
-                            )
-                        }
+                        // 顶栏已删除（需求 3）：搜索变成首页的一页，导航区里有入口，
+                        // 内容页不再需要一条仅有标题与搜索按钮的条。
                         NavDisplay<NavKey>(
+                            // 全屏页（多选 / 添加歌单）的内容在宽窗下由各页自己限宽；
+                            // 这里不额外约束，避免把双窗格布局也一起收窄。
                             modifier = Modifier.fillMaxSize(),
                             entryDecorators = listOf(
                                 // Add the default decorators for managing scenes and saving state
@@ -423,18 +433,17 @@ private fun AppNavContent(hooks: AppNavPlatformHooks) {
                                             onBack = { backStack.removeLastOrNull() },
                                         )
                                     }
-                                    is Route.AddToPlaylist -> NavEntry(
-                                        key = key,
-                                        metadata = ListDetailSceneStrategy.detailPane(),
-                                    ) {
+                                    // 添加歌单页同样整页（需求 6），但与多选页不同：
+                                    // **保留**全局卡片（用户可能边选边切歌），
+                                    // 页面自己按 `LocalGlobalPlayerBar` 留出底部空间。
+                                    is Route.AddToPlaylist -> NavEntry(key = key) {
                                         top.cyixlq.cymusic.ui.mylist.AddToPlaylistScreen(
                                             onBack = { backStack.removeLastOrNull() },
                                         )
                                     }
-                                    is Route.BatchSongs -> NavEntry(
-                                        key = key,
-                                        metadata = ListDetailSceneStrategy.detailPane(),
-                                    ) {
+                                    // 多选页是全屏页（需求 4）：不挂 detailPane 元数据，
+                                    // 与播放页同属「整页」路由，占满整个窗口而不是挤在第三栏。
+                                    is Route.BatchSongs -> NavEntry(key = key) {
                                         BatchSongsScreen(
                                             removeFromPlaylistId = key.removeFromPlaylistId,
                                             onBack = { backStack.removeLastOrNull() },
@@ -526,34 +535,6 @@ internal fun maintainDetailSentinel(backStack: NavBackStack<NavKey>, isWide: Boo
         backStack.any { it !is Route.Home && it !is Route.DetailPlaceholder }
     val hasSentinel = backStack.any { it is Route.DetailPlaceholder }
     if (!hasDetailEntry && !hasSentinel) backStack.add(Route.DetailPlaceholder)
-}
-
-/**
- * 首页顶栏：横跨整个内容区（含双窗格的列表 + 详情）。
- *
- * 标题随页签变化，搜索入口固定在右侧。宽度由外层决定，
- * 因此窄屏单栏与宽屏双窗格下都能铺满。
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HomeTopBar(tab: Int, onSearch: () -> Unit) {
-    androidx.compose.material3.TopAppBar(
-        modifier = Modifier.fillMaxWidth(),
-        title = {
-            Text(
-                text = stringResource(homeTabTitleOf(tab)),
-                style = MaterialTheme.typography.titleLarge,
-            )
-        },
-        actions = {
-            androidx.compose.material3.IconButton(onClick = onSearch) {
-                Icon(
-                    painter = painterResource(Res.drawable.search),
-                    contentDescription = stringResource(Res.string.search),
-                )
-            }
-        },
-    )
 }
 
 /** 导航区的一个页签。抽出来避免三段几乎相同的 `NavigationSuiteItem` 重复。 */

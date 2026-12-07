@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.DrawableResource
@@ -106,10 +107,10 @@ import top.cyixlq.cymusic.ui.widget.LyricComponent
 import top.cyixlq.cymusic.ui.widget.PlayListSheet
 import top.cyixlq.cymusic.ui.widget.PlayModeToggleButton
 import top.cyixlq.cymusic.utils.LrcParser
+import kotlin.time.Duration.Companion.milliseconds
 
 private val COMPACT_BREAKPOINT = 600.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen() {
     val playerPlatform = LocalPlayerPlatform.current
@@ -191,7 +192,7 @@ fun PlayerScreen() {
     // 用户点出控件时能重新看到完整的 3 秒。
     LaunchedEffect(areTopControlsVisible) {
         if (areTopControlsVisible) {
-            kotlinx.coroutines.delay(3_000)
+            delay(3_000.milliseconds)
             areTopControlsVisible = false
         }
     }
@@ -515,6 +516,10 @@ fun ExpandedPlaybackControls(
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
+            // 「评论」必须对齐**进度条**的右端，而不是整行的右端。
+            // 进度条那一行在它右边还有时长、播放模式、上一首、播放、下一首、队列，
+            // 这些控件占掉的宽度就是这里要留出的偏移——否则评论按钮会跑到最右边，
+            // 与大屏上进度条的视觉右边界错开一整段距离（需求 7）。
             IconButton(
                 modifier = Modifier.size(28.dp),
                 onClick = onComment
@@ -526,6 +531,10 @@ fun ExpandedPlaybackControls(
                     modifier = Modifier.size(22.dp)
                 )
             }
+            // 与进度条右侧那一排控件的总宽对齐（时长 120 + 间隔 8*5 + 模式 38 +
+            // 上一首 42 + 播放 54 + 下一首 42 + 队列 42）。数值取自下方 Row，
+            // 两边任一改动都要同步，否则对齐会再次错开。
+            Spacer(modifier = Modifier.width(CONTROLS_RIGHT_ROW_WIDTH))
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -841,3 +850,11 @@ private fun ExpandedContent(
         }
     }
 }
+
+/**
+ * 进度条右侧那一排控件的总宽度（时长 + 各图标）。
+ *
+ * 「加入歌单 / 评论」那一行用它兜住右边距，使评论按钮正好落在进度条的右端上方。
+ * 改下方控件尺寸时必须同步改这里。
+ */
+private val CONTROLS_RIGHT_ROW_WIDTH = 120.dp + 8.dp * 5 + 38.dp + 42.dp + 54.dp + 42.dp + 42.dp
