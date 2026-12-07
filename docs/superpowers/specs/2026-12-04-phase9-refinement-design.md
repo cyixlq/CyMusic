@@ -401,6 +401,35 @@ BoxWithConstraints（测窗口宽度，定 compact = maxWidth < 600.dp）
 **验收**：在设置页拖动宽度/字号/X/Y 滑块，悬浮歌词即时变化；退出设置恢复透明背景；
 Windows 125% 缩放下位置与宽度仍与设置值吻合。
 
+**完成情况（2026-12-07，第三批 Task 1）**
+
+- 落地：`desktop/.../ui/LyricWindowPlacement.kt`（纯函数换算 + `physicalScreenPx`）、
+  `DesktopLyricPreview`（`enter` / `exit` / `flash` 500ms 自动熄灭）、
+  `DesktopLyricWindow` 用 `rememberWindowState(绝对坐标)` + `LaunchedEffect(placement)` 写回，
+  主显示器尺寸每秒轮询一次（`rememberPrimaryScreenPx`），headless 兜底 1920×1080。
+  `DesktopSettingsPlatform` 的预览三方法转发给 `DesktopLyricPreview`。
+- **本节单位换算是错的**，已按实测改写：
+
+  | 本节原文 | 实际 | 后果 |
+  |---|---|---|
+  | 「AWT 的 `GraphicsEnvironment` 给的是 px」 | `GraphicsConfiguration.bounds` 是**用户空间**尺寸（125% 下 2560 屏报 2048） | 直接把 bounds 当 px 再除以 density，125% 下宽度缩成设置值的 80% |
+  | 「`dp = px / density`」这一句本身 | 正确，但 px 必须是**物理像素** `bounds × defaultTransform.scaleX` | 公式实际是 `dp = (bounds × scale) / density` |
+  | 隐含「`WindowState` 的 dp 要经过 density 才落到屏幕」 | `WindowState` 的 `DpSize` 被 `roundToDimension` **1:1 写进 AWT 用户空间**（`Geometry.desktop.kt`），不经过 density | 所以「dp 与 AWT 用户空间单位」是同一个空间 |
+
+  补充事实：Compose 1.13 的 `LocalDensity.density` **就等于** `defaultTransform.scaleX`
+  （`LayoutConfiguration.desktop.kt`）。分子分母同源，换算对「bounds 到底是物理还是逻辑」
+  并不敏感——但写成 `bounds × scale / density` 才在两种说法下都成立。
+- 另一处与本节写法不同：本节说「监听显示器变更与缩放变更事件」，实际是**每秒轮询**主显示器
+  尺寸（`rememberPrimaryScreenPx`）。理由：`GraphicsEnvironment` 的监听在 headless 下拿不到、
+  回调线程不确定，跨线程回写 Compose 状态易出竞态；显示器插拔与改缩放都不是高频操作。
+  尺寸/位置写回也从「`windowState.width/height/position` 分三次」收敛成
+  `DpSize` + `WindowPosition(绝对坐标)` 两个赋值（1.13 起 `width`/`height` 已并入 `DpSize`）。
+- 一处实现偏差（由控制器改正）：`DesktopLyricPreview.enter()` 初版写成了**常亮背景**，
+  与 Android 的 `enterPreview`（只同步样式、背景靠 `flash` 闪 500ms）不符；
+  现在 `enter` 不点亮、只作废在途计时。
+- 未验证：真实缩放下的窗口落位（本机 `scaleX=1.0`，改系统缩放需重新登录），
+  只有单测锁定 100% / 125% / 150% 的换算；headless 兜底路径同样只有单测。
+
 ### 5.5 桌面本地音乐扫描（第 5 项前半）
 
 - 新增 `desktop/.../localmusic/DesktopLocalMusicPlatform`，实现共享的 `LocalMusicPlatform`：
@@ -413,6 +442,24 @@ Windows 125% 缩放下位置与宽度仍与设置值吻合。
 - 文件大小/时长为 0 或标签读不出时回退文件名，不丢条目。
 
 **验收**：点「扫描歌曲」后列表出现文件、可播放（VLC 直读 `file://`）、可删除。
+
+**完成情况（2026-12-07，第三批 Task 2）**
+
+- 落地 `desktop/.../localmusic/{DesktopLocalMusicPlatform,JaudioTaggerMetadataReader}.kt`，
+  依赖 `net.jthink:jaudiotagger:3.0.1`（LGPL-2.1，只在 `:desktop`，`NOTICE` 已署名）。
+  `Main.kt` 注入 `LocalLocalMusicPlatform`。
+- 实际行为与本节一致的部分：`hasReadPermission() = true`、递归扫 `~/Music` + `~/Downloads`、
+  `deleteFromDevice` 删 `file:` 文件、读不出标签时回退文件名。
+- 本节未写、实现时补上的几处：
+  - 深度上限 12（防符号链接成环无限下钻）、按 `canonicalPath` 去重、结果按
+    `absolutePath` 排序（不受文件系统枚举顺序影响）；
+  - `id` 是 `sha1(canonicalPath)` 的**前 16 位**，不是全 40 位；
+  - 封面按**绝对路径**的 sha1 命名落进 `~/.cymusic/covers/<sha1>.img`（不是按 id）；
+  - `artist` 缺 `ARTIST` 时回退 `ALBUM_ARTIST`（与 Android 侧顺序一致）；
+  - 封面写入前比对内容，相同则跳过（实现者初版无条件 `writeBytes`，每次扫描都会重写整棵树）。
+- 未验证：没在真实 `~/Music` / `~/Downloads` 上扫过，只跑临时目录；上千首的性能未压测
+  （串行逐首读标签，有 IO 线程隔离，预期慢）；`file:` URI 能否被 libVLC 播放归 §5.7 的验证。
+  扫描范围按用户决定**不收窄** `~/Downloads`，风险留档：下载目录很大时扫描会慢。
 
 ### 5.6 桌面下载（第 5 项后半 + 补充 3）
 
@@ -451,6 +498,32 @@ Windows 125% 缩放下位置与宽度仍与设置值吻合。
 Std 包内 `DesktopChannel.DOWNLOADS_ENABLED == false`（用 `javap -c` 或直接搜索字符串确认），
 且界面无下载入口。
 
+**完成情况（2026-12-07，第三批 Task 3 + Task 5）**
+
+- 进度恒 0：`DesktopDownloader.download` 在 `resolve` 之前调 `engine.start()`，
+  失败按「引擎未就绪 / 解析超时 / 解析拒绝」三种文案分开；新增 `PlayUrlResolver` 接口便于注入假引擎。
+  **本节/计划写的「`start()` 已具备 latch 语义、幂等」当时是错的**：每次调用都会
+  `jsScope.launch { boot() }`，`boot()` 里 `QuickJs.create` 新建 native runtime，旧的无处 close。
+  改动前无人受影响（下载器从没调过、Android 每个 DownloadWorker 各调一次）；
+  下载器改成每次下载都调之后就是每首歌泄漏一个 runtime。现已用 `bootStarted: AtomicBoolean`
+  修成真幂等，并有带负向对照的单测。
+- 渠道：`desktop/build.gradle.kts` 的 `generateChannelSource` 按 `-Pchannel` 生成
+  `build/generated/channel/DesktopChannel.kt`（`NAME` + `DOWNLOADS_ENABLED`），
+  `compileKotlinDesktop` 依赖它；`scripts/package-desktop.ps1` 顺序起两个独立 Gradle 进程。
+  `Main.kt` 的 `downloadsEnabled` 与下载器注入都读该常量；Std 下不构造下载器。
+- **验证到的**：两个渠道 `compileKotlinDesktop` 均成功且生成源码逐字不同；字节码层面
+  `AppCapabilities` 实参 std=`iconst_0` / pro=`iconst_1`，`MainKt` 引用 `DesktopDownloader`
+  的次数 std=0 / pro=3（证明常量真被折叠，不是运行时开关）；`:desktop:desktopTest` 两渠道各 75 条全绿；
+  `-Pchannel=foo` 配置期报错；`generateChannelSource` 第二次为 UP-TO-DATE。
+  脚本的失败退出码与「回滚本次产物」分支属**未执行**（见下）。
+- **未验证（本机环境限制，如实记录）**：`:desktop:packageMsi` 在本机走不下去——
+  `:desktop:checkRuntime` 报 `'jpackage.exe' is missing`（JBR 不含 jpackage）、
+  `:downloadWix` 报 `PKIX path building failed`（证书链）。**没有产出任何 MSI**，因此
+  「两个包并存 / Pro 有下载入口」这条端到端验收、脚本的重命名与汇总分支、Std 包界面目视
+  都未验证。没有安装或绕过任何工具链。
+- 用户已决定：两个渠道共用 `~/.cymusic`（数据库与偏好同路径）。后果：Pro 下载的歌在 Std 里
+  可见但无法继续下载新歌。
+
 ### 5.7 桌面懒解析（第 6 项）
 
 - `PlaybackCoordinator` 的默认 `playUri`（`cymusic://平台/ID?q=音质`）在桌面也生效。
@@ -470,6 +543,33 @@ Std 包内 `DesktopChannel.DOWNLOADS_ENABLED == false`（用 `javap -c` 或直�
 
 **验收**：100 首歌单点「全部播放」1 秒内起播第一首；切到第 50 首时才发起该首解析；
 重启应用后队列与进度恢复且只解析恢复用的那一首。
+
+**完成情况（2026-12-07，第三批 Task 4，`74dcbb0`）**
+
+- 落地：`VlcPlayerEngine` 加 `resolveUrl` 构造参数 + 异步解析（`resolverExecutor` 单线程），
+  `pendingSeekMs` / `pendingPlay` / `prepared` / `resolveSeq`；`DesktopPlaybackHost` 删掉阻塞的
+  `resolvePlayUri` 与 `playGate`，初始化末尾 `restoreFromSnapshot()` + `syncFromEngine()`。
+  抽 `VlcMediaHandle` 接口把播放动作与 libVLC 解耦（测试用假替身，不装 VLC 也能测时序）。
+- 本节未写、实现时必须补的五处守卫（缺任一条都会出回归）：
+  1. `resolveSeq` 在**每次** `playCurrent` 都自增，不只异步路径——否则「A 解析中 → 切到本地歌 B」
+     时 A 的晚到结果会把 B 顶掉；
+  2. 解析期间屏蔽上一首媒体的 `finished` / `error`（`staleMediaEvent`）——否则会白跳一首、
+     或给一首还没解析完的歌弹失败提示；
+  3. 解析一开始就 `p.stop()` 停掉上一首——否则用户点第 5 首，第 1 首还在响；
+  4. 排队中的过期解析任务在**联网之前**就作废——否则一条 30s 的任务会拖住后面所有点歌；
+  5. `switchSource` 的 `replaceItem → skipToIndex` 回显识别并合并（见下）。
+- **`item.extras` 取平台/ID/音质是错的**：extras 的键是 `SongExtras` 的**文件级 `private`**
+  命名空间常量（`top.cyixlq.cymusic.extra.PLATFORM` 等），外部按字面量拼等于抄一份 schema。
+  实际改为 `PlayCacheKeys.parse(item.key)`——`key` 由 `buildItem` 用同一个
+  `PlayCacheKeys.format` 写成，与 extras 三段严格同源。
+- `switchSource` 的回显：`replaceItem` 与 `skipToIndex` 两次都进 `playCurrent`。第二次若当新歌
+  处理会重新解析、清掉 `pendingSeekMs`（**用户位置丢失**）、并把 `autoAdvanceOnBlank` 恢复成
+  默认 true（换源再失败就把用户甩到下一首）。现在第二次只合并意图。
+  （代码里那段注释写的是「replaceItem → seekTo → skipToIndex」，`PlaybackCoordinator` 的
+  实际顺序是 `replaceItem` → `skipToIndex` → `seekTo`，结论不变，以代码为准。）
+- **未验证**：真实 libVLC 播放（能加载，但无从听音）；「100 首 1 秒内起播」只有逻辑推断，
+  没有计时测量；重启恢复进度只在单测层面；真实引擎在解析期间收到的 `seekTo` 是否精确落在
+  目标位置依赖 vlcj 语义，未实测。
 
 ### 5.7.1 桌面端媒体缓存（补充项）
 
@@ -509,6 +609,26 @@ HTTP 代理的 TLS（上游是 http/https，代理本身只在回环地址，不
 
 **验收**：桌面上播一首歌两遍，第二遍缓存命中（日志可见）；设置页显示非 0 占用；
 清空后占用归 0；调低上限立即淘汰；当前播放歌不被淘汰。
+
+**完成情况（2026-12-07，第三批 Task 6，`a6cb085`）**
+
+- 落地 `desktop/.../cache/{DesktopMediaCache,MediaCacheKey}.kt`。`Main.kt` 启动时构造并在退出时
+  `close()`；`DesktopPlaybackHost` 的 `proxyUrlOr` 决定是否把解析结果改写成代理地址；
+  `DesktopSettingsPlatform` 四个缓存方法（外加 `setCacheEnabled`）全部接通。
+- 实际形态与本节一致的：`127.0.0.1:0` 随机端口、`/media/<hash>`、整首 LRU、`protectCurrent`、
+  端口绑定失败退化为直链、缓存键 `平台:ID:音质`、落盘 `~/.cymusic/cache/media/<sha1(键)>`。
+- 本节/计划没写、实现时补的：
+  - **`setCacheEnabled` 不能是空操作**：不重算上限的话，运行时打开开关后上限会永远停在 0，
+    淘汰器再也不跑（`SettingsPlatform` 本来就要求它落盘后重新应用一次上限）；
+  - host 加 `cacheEnabledProvider`（默认读 `SettingsStore.cacheWritesEnabled()`），
+    否则测试无法在同一个缓存实例上验开关的两侧；
+  - 「未命中边下边写」改为「未命中先下整首再切片」（计划给了两个选项并要求记录取舍）：
+    部分缓存在 VLC 反复拖动时会留下一堆互不相连的片段，第二遍仍要重拉；
+  - `clear()` 只删字节、不删登记；淘汰用 `tryLock` + `attempted` 防 UI 线程挂住与空转；
+    `keep` 参数保证「上限比单曲还小时」不会下完立刻把自己删掉导致这一遍播放失败。
+- 未验证：本节的四条验收（第二遍命中 / 设置页非 0 / 清空归 0 / 调低立即淘汰）都需要真实播放，
+  测试只用本地上游计数器间接证明。**回环代理意味着本机任何进程都能读到缓存音频**——
+  与缓存文件本身同等的暴露面，已记档。
 
 ### 5.7.2 提示（Toast）改到 UI 层：Sonner（补充项 2）
 
@@ -606,11 +726,34 @@ HTTP 代理的 TLS（上游是 http/https，代理本身只在回环地址，不
   （`isLocalFile` 已存在于共享 `MusicEntities.kt`）。
 - 下载完成、带 `localUri` 的歌同样不显示（`isLocalFile` 覆盖两种情况）。
 
+**完成情况（2026-12-07，第三批 Task 9，`4e4a1f7`）**
+
+- 落地：`canDownload = LocalCapabilities.current.downloadsEnabled && currentSong?.isLocalFile != true`，
+  竖排 `TopAppBar` 与横排 `TransparentTopBar`（参数名 `showDownload`）共用这一个判据。
+  `isLocalFile` 即 `platform == Platform.LOCAL || !localUri.isNullOrBlank()`，两种情况都覆盖。
+- 与本节写法的小差异：本节只说「补 `!currentSong.isLocalFile`」，实际把渠道开关与本地判断
+  合成**一个** `canDownload`，两个按钮共用——改之前两处各写了一遍
+  `LocalCapabilities.current.downloadsEnabled`（竖排顶栏、横排 `showDownload` 的默认值），
+  只补本地判断会漏掉渠道那一半。
+- 未覆盖的验证：`downloadsEnabled = false` 这条分支没有测试（测试环境的 `LocalCapabilities`
+  恒为 true，`:app:testStdDebugUnitTest` 也证明不了），只能靠 Task 5 的字节码验证推断；
+  新增的 `PlayerScreenLocalSongTest` 覆盖的是「竖排/横排 × 本地歌/在线歌」四例 + 两个按钮各只出现一次。
+
 ### 5.9 大屏播放页按钮位置（第 8 项）
 
 - 展开布局：`TransparentTopBar` 只保留返回 + 下载；「加入歌单」「评论」移到
   `ExpandedPlaybackControls` 进度条上方，左右两端各一个（与紧凑布局一致）。
 - 顶栏自动隐藏逻辑不变。
+
+**完成情况（2026-12-07，第三批 Task 9，`4e4a1f7`）**
+
+- 落地：`ExpandedPlaybackControls` 顶部新增一行（左「加入歌单」右「评论」，`Spacer(weight 1)` 分隔），
+  `TransparentTopBar` 只留返回 + 下载。
+- **实现者超出本节范围补的一处（核实后保留）**：横屏原本**没有** `CommentSheet`——「评论」按钮
+  只改状态、什么都不弹（竖屏有）。按钮挪到进度条上方后这个漏洞更显眼，一并补上。这是修既有 bug。
+- 基线：`expandedPlaybackControls_playing_900x500` 变化（单行 Row → 两行 Column，
+  高度 54px → 82px）。其余三张玩家基线逐字节不变（实现者逐个还原后重验过）。
+- 未验证：横屏按钮位置的**目视**效果只能靠这张基线；顶栏自动隐藏逻辑未改动。
 
 ### 5.10 桌面取色（补充 2）
 
@@ -622,6 +765,23 @@ HTTP 代理的 TLS（上游是 http/https，代理本身只在回环地址，不
 - 保留现有「`pic` 变化先 `reset` 再 `generate`」的单一 effect 结构（阶段 8 修复过的竞态）。
 - 取色失败只记日志，不阻塞封面展示。
 
+**完成情况（2026-12-07，第三批 Task 7，`2932610`）**
+
+- 落地：`shared/src/commonMain/.../ui/ImageBitmapConvert.kt`（`expect fun coil3.Image.toImageBitmapOrNull()`），
+  `androidMain` 用 `coil3.toBitmap().asImageBitmap()`、
+  `desktopMain` 用 `coil3.toBitmap().asComposeImageBitmap()`（即本节写的 `toBitmap()` 那一步），
+  两端都 `runCatching` 收敛成 null。`AlbumArt` 改用位图级 `rememberPaletteState()`。
+- **本节的根因判断是错的**。真正的原因在更前面：`AsyncImagePainter.state` 是
+  `StateFlow<State>`（`javap` 已确认 `private final StateFlow<State> state`），
+  而原代码写的是 `painter.state is AsyncImagePainter.State.Success`——**拿 StateFlow 对象做 `is`
+  判断，恒为 false**。也就是说取色那条 effect 从来没进过，`PainterLoader` 根本没被调用过。
+  只换位图而不修这一处，桌面端仍然不会取色（Android 端同样一条色都取不到，只是没人注意）。
+- 另一处 API 误写：`rememberPaletteState<ImageBitmap>()` 不存在带类型参数的重载，
+  无参版本已返回 `PaletteState<ImageBitmap>`（kmpalette 4.0.0 sources jar + javap 核实）。
+- 验证：四套件全绿（`--rerun-tasks` 全量），4 张播放器基线 `pixelDifferences=0`
+  （占位图路径不进 `Success` 分支，所以基线本就不该动）。
+- 未验证：桌面**实际取色效果**（需启动应用播一首有封面的歌目视）；Android 侧只过了编译与基线。
+
 ### 5.11 快照写入时机（补充 4）
 
 - `PlaybackCoordinator`：删除 `SNAPSHOT_SAVE_INTERVAL_MS` 防抖与位置触发的 `persistSnapshot()` 调用；
@@ -630,11 +790,34 @@ HTTP 代理的 TLS（上游是 http/https，代理本身只在回环地址，不
 - `applySnapshot` 里只判断播放转折，不再为位置更新递增版本号。
 - 版本号机制保留（仍是异步写盘的严格排序保障），但调用频次降到每次切歌/暂停各一次。
 
+**完成情况（2026-12-07，第三批 Task 8，`5176d97`）**
+
+- 落地：删掉 `SNAPSHOT_SAVE_INTERVAL_MS` / `isWithinSaveInterval()` / `lastSnapshotSavedAt`
+  与 `seekTo` 的写盘，三个写盘点固定在 `onTrackChanged`（切歌）、`applySnapshot`（播放转折）、
+  `persistNow()`（退出）。
+- **本节写「播放→暂停转折」只是一半**：快照里没有 `isPlaying` 字段，只存暂停不存恢复就丢了
+  播放意图。实际两个方向（播放→暂停、暂停→播放）都写盘，测试断言「每次转折 1 次」。
+- `commitImmediately` **保留但改成必填**：它的语义已从「防抖跳过」变成「同步写 vs 异步写」，
+  没有默认值后由编译器强制每个调用点表态。目前只有 `togglePlayState` 的「起播」方向传 false。
+- 用户主动改队列的方法（`playSongs` / `addSongs` / `clearPlaylist` / `skipToNext` / 换源 …）
+  另有各自的写盘，它们是「队列变了」的关键节点，**不在三个点之内**。
+- 已接受的取舍：播放中拖完进度条直接杀进程会丢这次位置。
+- 验证：shared 261、desktop 75、app Pro/Std 各 430 全绿；`PlaybackCoordinatorTest[desktop]`
+  57 条含新增 7 条。
+- 未验证：真实进程上的「拖进度后杀进程丢位置」需要人工确认；未启动桌面窗口观察关闭时的
+  `persistNow()`（代码路径未变）。
+
 ### 5.12 桌面窗口图标（补充 5）
 
 - `Window(icon = painterResource(Res.drawable.ic_app_logo))`。
 - 自绘标题栏：**仅记录可行性**，本期不做（会牵动窗口拖动、双击最大化、系统按钮三套行为，
   且各平台标题栏高度/按钮布局不同，需要单独设计与验证）。
+
+**完成情况（2026-12-07，第三批 Task 10，`6e4397f`）**
+
+- 落地 `Main.kt` 的 `Window(icon = painterResource(Res.drawable.ic_app_logo))`，与 Android 应用图标同源。
+- 托盘图标（`DesktopTray`）在阶段 8 就用同一张 `ic_app_logo`，本次没有改动它。
+- 未验证：任务栏与窗口图标的实际观感（需启动 GUI 目视）。自绘标题栏按本节决定**不做**。
 
 ## 6. 对既有代码的主要改动面
 
