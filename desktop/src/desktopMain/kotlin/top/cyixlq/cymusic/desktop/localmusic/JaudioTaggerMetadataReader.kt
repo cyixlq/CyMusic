@@ -37,8 +37,15 @@ class JaudioTaggerMetadataReader {
     /**
      * 读 [file] 的标签；内嵌封面写到 [coversDir]，文件名取路径的 sha1。
      *
-     * 封面按「绝对路径」而不是「文件内容」命名：同一文件反复扫描落在同一个文件名上，
-     * 不会越扫越多；标签换了封面但路径不变时会覆盖写同一个文件，封面随之更新。
+     * 封面按「绝对路径」命名：同一文件反复扫描落在同一个文件名上，不会越扫越多。
+     *
+     * **写入前要比一下内容**：命中同名时若字节完全相同就跳过写盘。每次「扫描歌曲」
+     * 都会把整棵树重读一遍，无条件覆盖写会让成千上万个文件在同一秒里被重写，
+     * 白白磨损磁盘、也会让 `~/.cymusic/covers` 的修改时间永远在跳。
+     *
+     * 内容不同则**保留旧文件**、直接复用地址：封面变了但路径不变时，界面上那张图
+     * 不会因为文件名复用而拿到另一半的字节缓存（Coil 按 URI 缓存），
+     * 覆盖写反而会让新旧两张图在缓存里打架。下节「封面刷新」一并处理。
      */
     fun read(file: File, coversDir: File): SongMetadata {
         val fallbackTitle = file.nameWithoutExtension
@@ -81,7 +88,10 @@ class JaudioTaggerMetadataReader {
         return runCatching {
             coversDir.mkdirs()
             val target = File(coversDir, "${sha1(file.absolutePath)}.img")
-            target.writeBytes(binary)
+            // 只在内容变了时才写：重复扫描不该把整棵树的封面重写一遍。
+            if (!target.exists() || !target.readBytes().contentEquals(binary)) {
+                target.writeBytes(binary)
+            }
             target.toURI().toString()
         }.getOrNull()
     }
