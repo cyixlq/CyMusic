@@ -77,6 +77,15 @@ fun ApplicationScope.DesktopTray(
         Item(stringResource(Res.string.previous), onClick = onPrev)
         Item(stringResource(Res.string.next), onClick = onNext)
         Separator()
+        // **「显示主界面」不能删。**
+        //
+        // 上面 `onAction` 走的是 AWT `TrayIcon.addActionListener`：
+        // - Windows：双击图标触发，用户有一个不经过菜单的快捷入口；
+        // - **macOS：不触发**。macOS 的托盘（菜单栏状态项）点击固定展开菜单，
+        //   系统不会把单击/双击交给 `ActionListener`。
+        //
+        // 也就是说 macOS 用户**唯一**能召回主窗口的路径就是这一项。
+        // 删掉它，关窗后只能去活动监视器杀进程。
         Item(stringResource(Res.string.tray_show_window), onClick = onShowWindow)
         Item(stringResource(Res.string.tray_exit), onClick = onExit)
     }

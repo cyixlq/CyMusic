@@ -2,6 +2,7 @@ package top.cyixlq.cymusic.desktop
 
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -12,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.application
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -32,6 +34,7 @@ import top.cyixlq.cymusic.desktop.ui.DesktopSettingsPlatform
 import top.cyixlq.cymusic.desktop.ui.DesktopSongActionHost
 import top.cyixlq.cymusic.desktop.ui.DesktopLyricWindow
 import top.cyixlq.cymusic.desktop.ui.handleFullscreenKey
+import top.cyixlq.cymusic.desktop.ui.DesktopPlatformAdaptation
 import top.cyixlq.cymusic.desktop.ui.DesktopTray
 import top.cyixlq.cymusic.desktop.ui.MediaKeyHandler
 import top.cyixlq.cymusic.desktop.ui.WindowStateStore
@@ -97,6 +100,35 @@ fun main() {
         // 托盘在本组件之外，需要通过这个中转。
         var awtWindow by remember { mutableStateOf<java.awt.Window?>(null) }
 
+        // 「把主界面带回来」：托盘「显示主界面」与 macOS 点 Dock 图标共用同一条路径。
+        // 抽成 lambda 而不是两处各写一遍，避免两边行为漂移（一处置前、另一处忘了）。
+        val showMainWindow: () -> Unit = {
+            windowVisible = true
+            windowState.isMinimized = false
+            // 置为可见是异步生效的（Compose 在下一个 AWT tick 里设置 isVisible），
+            // 紧接着同步调 toFront 会作用在还没显示的窗口上。交给下一轮事件循环。
+            javax.swing.SwingUtilities.invokeLater {
+                awtWindow?.let { w ->
+                    runCatching { w.toFront() }
+                        .onFailure { CLog.w("Main", "窗口置前失败", it) }
+                    runCatching { w.requestFocus() }
+                        .onFailure { CLog.w("Main", "窗口聚焦失败", it) }
+                }
+            }
+        }
+
+        // 平台适配：macOS 的 Dock 唤起 / Cmd+Q 拦截。
+        //
+        // 用 `DisposableEffect(Unit)` 而不是 `LaunchedEffect`：注册是「一次性副作用」，
+        // 不需要协程；重复注册由 `DesktopPlatformAdaptation` 内部兜住。
+        DisposableEffect(Unit) {
+            DesktopPlatformAdaptation.install(
+                onReopen = showMainWindow,
+                onQuitRequested = quitApp,
+            )
+            onDispose { }
+        }
+
         // 托盘**放在 Window 外面**：它与主窗口的可见性无关，关掉窗口后仍要能右键操作。
         // 放在 Window 内容里虽然也能工作（`visible = false` 不会取消内容组合），
         // 但那是依赖实现细节——把生命周期独立出来更稳妥。
@@ -106,21 +138,7 @@ fun main() {
             onTogglePlay = host.coordinator::togglePlayState,
             onPrev = host.coordinator::skipToPrevious,
             onNext = host.coordinator::skipToNext,
-            onShowWindow = {
-                // 从隐藏状态恢复：先置为可见，再把窗口带到前台并聚焦。
-                windowVisible = true
-                windowState.isMinimized = false
-                // 置为可见是异步生效的（Compose 在下一个 AWT tick 里设置 isVisible），
-                // 紧接着同步调 toFront 会作用在还没显示的窗口上。交给下一轮事件循环。
-                javax.swing.SwingUtilities.invokeLater {
-                    awtWindow?.let { w ->
-                        runCatching { w.toFront() }
-                            .onFailure { CLog.w("Main", "窗口置前失败", it) }
-                        runCatching { w.requestFocus() }
-                            .onFailure { CLog.w("Main", "窗口聚焦失败", it) }
-                    }
-                }
-            },
+            onShowWindow = { showMainWindow() },
             onExit = quitApp,
         )
 
@@ -142,14 +160,20 @@ fun main() {
 
         Window(
             onCloseRequest = {
-                // 关闭按钮 = 隐藏窗口，不退出进程。
-                //
-                // 但仍要**落盘一次播放进度**：用户可能就此把应用丢在托盘里很久，
-                // 期间系统休眠/断电都不该让「上次播到哪」丢掉。`persistNow` 是同步写，
-                // 且不会停播放——隐藏窗口不打断音乐。
-                runCatching { host.coordinator.persistNow() }
-                    .onFailure { CLog.w("Main", "隐藏窗口时落盘失败", it) }
-                windowVisible = false
+                // 关闭按钮的语义按平台决定，见 `DesktopPlatformAdaptation.shouldHideOnClose`：
+                // - Windows / macOS：隐藏窗口、进程保活（托盘 / Dock 能召回）；
+                // - Linux 且托盘不可用：直接退出——否则窗口没了又没托盘，
+                //   用户除了去终端 kill 进程没有任何办法找回界面。
+                if (DesktopPlatformAdaptation.shouldHideOnClose(trayAvailable = isTraySupported)) {
+                    // 隐藏前落盘：用户可能把应用丢在托盘里很久，休眠/断电不该丢掉进度。
+                    // `persistNow` 是同步写，且不会停播放——隐藏窗口不打断音乐。
+                    runCatching { host.coordinator.persistNow() }
+                        .onFailure { CLog.w("Main", "隐藏窗口时落盘失败", it) }
+                    windowVisible = false
+                } else {
+                    CLog.i("Main", "当前桌面环境不支持托盘，关闭按钮改为退出程序")
+                    quitApp()
+                }
             },
             visible = windowVisible,
             // 与界面内的显示名同源（`:shared` 的 `Res.string.app_name`），不在这里另写一份字面量。
