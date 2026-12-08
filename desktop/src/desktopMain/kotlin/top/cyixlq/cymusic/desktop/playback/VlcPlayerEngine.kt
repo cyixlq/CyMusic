@@ -711,7 +711,15 @@ class VlcPlayerEngine(
             p.preparePaused(url)
             awaitLength(p, RESTORE_READY_TIMEOUT_MS)
             // 此时状态是 PAUSED，setTime 直接生效。
-            if (seek != null) p.setTime(seek)
+            //
+            // 位置要按**实际时长**截断：快照里的进度可能比当前媒体还长
+            // （本地文件被替换成更短的版本、在线歌换了音质导致时长不同）。
+            // 越界的位置会让进度条溢出、也可能让 `setTime` 行为不确定。
+            if (seek != null) {
+                val total = p.length()
+                val clamped = if (total > 0L) seek.coerceIn(0L, total) else seek.coerceAtLeast(0L)
+                p.setTime(clamped)
+            }
             synchronized(this) {
                 prepared = true
                 pendingSeekMs = null

@@ -56,7 +56,9 @@ class PlaybackSnapshotTest {
     @Test
     fun emptySongsRoundTrips() {
         val store = PlaybackSnapshotStore(MemoryStore())
-        store.write(PlaybackSnapshot(emptyList(), 0, 0L, 0, false))
+        store.write(
+            PlaybackSnapshot(songs = emptyList(), currentIndex = 0, position = 0L, mode = 0),
+        )
         assertEquals(emptyList(), store.read()?.songs)
     }
 
@@ -90,7 +92,9 @@ class PlaybackSnapshotTest {
      */
     @Test
     fun serializesModeAsLegacyRepeatModeKey() {
-        val json = GsonUtil.toJson(PlaybackSnapshot(emptyList(), 0, 0L, 2, false))
+        val json = GsonUtil.toJson(
+            PlaybackSnapshot(songs = emptyList(), currentIndex = 0, position = 0L, mode = 2),
+        )
         assertEquals(true, json.contains("\"repeatMode\":2"), "unexpected json: $json")
         assertEquals(false, json.contains("\"mode\":"), "unexpected json: $json")
     }

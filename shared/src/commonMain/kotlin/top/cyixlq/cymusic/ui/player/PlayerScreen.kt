@@ -102,6 +102,7 @@ import top.cyixlq.cymusic.ui.LocalPlayerPlatform
 import top.cyixlq.cymusic.ui.LocalSongActionHost
 import top.cyixlq.cymusic.ui.contrastingColor
 import top.cyixlq.cymusic.ui.darkenForWhiteContent
+import top.cyixlq.cymusic.ui.util.formatDurationTime
 import top.cyixlq.cymusic.ui.util.formatMusicTime
 import top.cyixlq.cymusic.ui.widget.LyricComponent
 import top.cyixlq.cymusic.ui.widget.PlayListSheet
@@ -374,12 +375,14 @@ fun PlayerScreen() {
                                     isDraggingSlider = true
                                     position = it.toLong()
                                 },
-                                valueRange = 0f..duration.toFloat(),
+                                // 时长未知时（流媒体还没解析出来）用 1f 兜底：
+                                // `0f..0f` 是非法区间，进度条会画满或抛异常。
+                                valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
                                 onValueChangeFinished = {
                                     isDraggingSlider = false
                                     playbackUi.seekTo(position)
                                 },
-                                enabled = true,
+                                enabled = duration > 0L,
                                 colors = SliderDefaults.colors(
                                     thumbColor = Color.White,
                                     activeTrackColor = Color.White,
@@ -389,7 +392,7 @@ fun PlayerScreen() {
                             Row {
                                 Text(text = formatMusicTime(position), fontSize = 12.sp)
                                 Spacer(modifier = Modifier.weight(1f))
-                                Text(text = formatMusicTime(duration), fontSize = 12.sp)
+                                Text(text = formatDurationTime(duration), fontSize = 12.sp)
                             }
                             FlowRow(
                                 horizontalArrangement = Arrangement.SpaceAround,
@@ -554,7 +557,7 @@ fun ExpandedPlaybackControls(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = "${formatMusicTime(position)}/${formatMusicTime(duration)}",
+                text = "${formatMusicTime(position)}/${formatDurationTime(duration)}",
                 modifier = Modifier.width(120.dp),
                 color = Color.White.copy(alpha = 0.75f),
                 fontSize = 16.sp,
@@ -697,12 +700,13 @@ fun FloatingControlCard(
                 Slider(
                     value = position.toFloat(),
                     onValueChange = onSeek,
-                    valueRange = 0f..duration.toFloat(),
+                    // 同上方：`0f..0f` 非法，时长未知时用 1f 兜底并禁用拖动。
+                    valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
                     onValueChangeFinished = onSeekFinished,
-                    enabled = true,
+                    enabled = duration > 0L,
                     modifier = Modifier.weight(1f)
                 )
-                Text(text = formatMusicTime(duration), fontSize = 12.sp)
+                Text(text = formatDurationTime(duration), fontSize = 12.sp)
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),

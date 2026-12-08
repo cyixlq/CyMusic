@@ -52,6 +52,15 @@ data class PlaybackSnapshot(
     val currentIndex: Int = 0,
     @SerializedName(value = "position", alternate = ["c"])
     val position: Long = 0L,
+    /**
+     * 上次的总时长（毫秒），0 表示未知。
+     *
+     * 存它是为了让 UI **在恢复瞬间**就能画出正确的进度比例与时长文字，
+     * 而不是先显示 00:00、等引擎解析完再跳一下。旧快照没有这个字段，
+     * 反序列化后是 0，UI 按「未知」处理即可。
+     */
+    @SerializedName(value = "duration", alternate = ["f"])
+    val duration: Long = 0L,
     @SerializedName(value = "repeatMode", alternate = ["d"])
     val mode: Int = PlayMode.SEQUENTIAL_ORDER,
     @SerializedName(value = "shuffleEnabled", alternate = ["e"])

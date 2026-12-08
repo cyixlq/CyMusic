@@ -831,7 +831,14 @@ class PlaybackCoordinator(
         pendingRestoredItemKey = engine.currentItem()?.key
         // 状态里也要立刻落位：`syncQueueState` 只更新队列字段，不会带上位置；
         // 不在这里写的话，播放页进度条会一直停在 0 直到引擎报出真实位置。
-        _state.update { it.copy(position = restoredPosition) }
+        //
+        // 时长同理：旧快照没有这个字段（反序列化为 0），此时不写，等引擎报。
+        _state.update {
+            it.copy(
+                position = restoredPosition,
+                duration = snapshot.duration.takeIf { d -> d > 0L } ?: it.duration,
+            )
+        }
         syncQueueState()
         // 立即落盘：恢复过程会因过滤而改变队列，写回的快照要反映「当前真实可播的队列」，
         // 否则下次启动还要再过滤一遍。
@@ -933,6 +940,10 @@ class PlaybackCoordinator(
                 // 只在当前条目仍是「恢复的那一条」时生效：用户切歌后不该再沿用。
                 ?: pendingRestoredPositionMs?.takeIf { pendingRestoredItemKey == engine.currentItem()?.key }
                 ?: if (itemCount == 0) 0L else engine.snapshot().positionMs.coerceAtLeast(0L),
+            // 时长也存下来：恢复瞬间 UI 可以直接画出正确的比例与时长文字，
+            // 不用先显示 00:00 再跳一下。引擎没报出时长时沿用状态里的值。
+            duration = if (itemCount == 0) 0L else engine.snapshot().durationMs.coerceAtLeast(0L)
+                .takeIf { it > 0L } ?: state.value.duration.coerceAtLeast(0L),
             mode = persistedModeOf(state.value.playMode),
             shuffleEnabled = state.value.playMode == PlayMode.SHUFFLE_ORDER,
         )
