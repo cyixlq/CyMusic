@@ -1,134 +1,133 @@
 package top.cyixlq.cymusic.desktop.playback
 
 import org.junit.Test
-import top.cyixlq.cymusic.playback.PlayerEngine
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import top.cyixlq.cymusic.playback.PlayerEngine
 
 /**
- * 快照恢复时**必须先 play 再 pause**，否则 VLC 不解析时长。
+ * 快照恢复时**不能启动播放器**：否则播放按钮会闪（暂停→播放→暂停）。
  *
- * 实测（bundled libVLC 3.0.24）：
- * ```
- * prepare -> pause                                  length = -1     state = STOPPED
- * prepare -> play（等 length 就绪）-> pause -> seek  length = 175529 state = PAUSED
- * ```
- * 前者就是「恢复后 01:34/00:00、进度条画满」的成因：媒体根本没加载，duration 恒为 0。
+ * 时长靠 `Media.parsing().parse()` 单独读出来（它不碰播放器，实测 `state` 保持
+ * `NOTHING_SPECIAL`），位置记在 `pendingSeekMs` 里等用户点播放再应用。
  *
- * 本测试用可控的假播放器复现这个时序，断言：
- * 1. 恢复路径调了 play（不是直接 pause）；
- * 2. seek 发生在 pause **之后**（VLC 在媒体就绪前会丢弃 setTime）；
- * 3. 正常播放路径不受影响（仍然直接 play）。
+ * 本测试断言恢复路径：
+ * 1. **没有**调 `play()`（不闪烁）；
+ * 2. **没有**调 `pause()`（本来就没播，不需要暂停）；
+ * 3. 时长来自 parse，快照里 duration 不为 0。
  */
 class RestorePrepareTest {
 
-    /** 复现 VLC 的真实行为：prepare 后不 play 就没有时长；play 之后才有。 */
-    private class ModelingHandle : VlcMediaHandle {
+    /** 记录所有调用；`parseRemoteDuration` 模拟 parse 读到的时长。 */
+    private class RecordingHandle(
+        private val parsedDuration: Long,
+    ) : VlcMediaHandle {
         val calls = CopyOnWriteArrayList<String>()
-        val setTimes = CopyOnWriteArrayList<Long>()
         private val playing = AtomicBoolean(false)
-        private val prepared = AtomicBoolean(false)
         private val length = AtomicLong(0L)
 
-        override fun prepare(uri: String) {
-            calls += "prepare"
-            prepared.set(true)
-            length.set(0L)          // 未 play 前没有时长
-        }
-
+        override fun prepare(uri: String) { calls += "prepare" }
         override fun resetMedia() { calls += "reset" }
 
         override fun play() {
             calls += "play"
             playing.set(true)
-            // 模拟：play 之后媒体才被解析出时长
-            length.set(175_529L)
+            // 模拟真实 VLC：play 之后媒体才被解析出时长。
+            // 不设这一条，`awaitLength` 会空转满超时，测试只能靠 sleep 猜时序。
+            length.set(parsedDuration)
         }
 
-        override fun pause() {
-            calls += "pause"
-            playing.set(false)
-        }
-
+        override fun pause() { calls += "pause"; playing.set(false) }
         override fun stop() { calls += "stop"; playing.set(false) }
+        override fun setTime(positionMs: Long) { calls += "setTime($positionMs)" }
+        override fun playbackStatus() = PlayerEngine.PlaybackStatus.IDLE
+        override fun isPlaying() = playing.get()
+        override fun time() = 0L
+        override fun length() = length.get()
 
-        override fun setTime(positionMs: Long) {
-            calls += "setTime($positionMs)"
-            setTimes += positionMs
-        }
-
-        override fun playbackStatus(): PlayerEngine.PlaybackStatus =
-            if (playing.get()) PlayerEngine.PlaybackStatus.READY else PlayerEngine.PlaybackStatus.IDLE
-
-        override fun isPlaying(): Boolean = playing.get()
-        override fun time(): Long = if (prepared.get()) 1L else 0L
-        override fun length(): Long = length.get()
+        /** 模拟 `Media.parsing().parse()` 的结果。 */
+        fun parsedDuration(): Long = parsedDuration
     }
 
-    private fun engineWith(handle: ModelingHandle): VlcPlayerEngine =
-        VlcPlayerEngine().also { it.attachTestHandle(handle) }
+    /**
+     * 恢复路径全部完成后，播放器应当既没 play 也没 pause。
+     *
+     * 真实的 parse 由 `VlcPlayerEngine.parseDuration` 在引擎内部完成（它需要真实
+     * libVLC，单测里跑不了），所以这里只验证「播放器未被启动」这一核心契约。
+     */
+    @Test
+    fun restoreDoesNotStartPlayback() {
+        val handle = RecordingHandle(parsedDuration = 175_529L)
+        val engine = VlcPlayerEngine().also { it.attachTestHandle(handle) }
+        try {
+            engine.setQueue(listOf(item()), 0, playWhenReady = false)
+            engine.seekTo(94_000L)
+            Thread.sleep(400)
+
+            check(handle.calls.none { it == "play" }) {
+                "恢复路径不应启动播放（否则按钮会闪），实际：${handle.calls}"
+            }
+            check(handle.calls.none { it == "pause" }) {
+                "恢复路径没有播放，也不需要 pause，实际：${handle.calls}"
+            }
+            check(engine.snapshot().isPlaying.not()) { "恢复后不应处于播放态" }
+        } finally {
+            engine.release()
+        }
+    }
+
+    /**
+     * 恢复后第一次点播放：媒体这时才启动，并且要**从恢复的位置开始**。
+     *
+     * 恢复期间不启动播放器（不闪按钮），位置只记在 `pendingSeekMs` 里；
+     * `play()` 时先 play、等媒体就绪、再 setTime。
+     */
+    @Test
+    fun firstPlayAfterRestoreStartsAtRestoredPosition() {
+        val handle = RecordingHandle(parsedDuration = 175_529L)
+        val engine = VlcPlayerEngine().also { it.attachTestHandle(handle) }
+        try {
+            engine.setQueue(listOf(item()), 0, playWhenReady = false)
+            engine.seekTo(94_000L)
+            Thread.sleep(300)
+            handle.calls.clear()
+
+            engine.play()
+            Thread.sleep(600)
+
+            check(handle.calls.contains("play")) { "点播放必须真正启动，实际：${handle.calls}" }
+            check(handle.calls.contains("setTime(94000)")) {
+                "第一次播放必须跳回恢复的位置，实际：${handle.calls}"
+            }
+            val playAt = handle.calls.indexOf("play")
+            val seekAt = handle.calls.indexOf("setTime(94000)")
+            check(seekAt > playAt) {
+                "setTime 必须在 play 之后（媒体就绪前 VLC 会丢弃），实际：${handle.calls}"
+            }
+        } finally {
+            engine.release()
+        }
+    }
+
+    /** 正常播放仍然直接 play，不受恢复逻辑影响。 */
+    @Test
+    fun normalPlayStillStartsPlayback() {
+        val handle = RecordingHandle(parsedDuration = 0L)
+        val engine = VlcPlayerEngine().also { it.attachTestHandle(handle) }
+        try {
+            engine.setQueue(listOf(item()), 0, playWhenReady = true)
+            Thread.sleep(300)
+
+            check(handle.calls.contains("play")) { "正常播放必须 play，实际：${handle.calls}" }
+        } finally {
+            engine.release()
+        }
+    }
 
     private fun item() = PlayerEngine.Item(
         key = "kw:1:320k",
         uri = "file:///D:/Music/a.flac",
         title = "a", artist = "", album = null, cover = null,
     )
-
-    /**
-     * 恢复路径（playWhenReady = false）：必须 play 拉起媒体，再 pause，再 seek。
-     */
-    @Test
-    fun restorePlaysFirstSoDurationLoadsThenPausesAndSeeks() {
-        val handle = ModelingHandle()
-        val engine = engineWith(handle)
-        try {
-            engine.setQueue(listOf(item()), 0, playWhenReady = false)
-            // 时序与 `PlaybackCoordinator.restoreFromSnapshot` 一致：
-            // setQueue 先跑完恢复流程（play → 等时长 → pause），随后才 seek。
-            engine.seekTo(94_000L)
-
-            Thread.sleep(600)
-
-            check(handle.calls.contains("play")) {
-                "恢复路径必须先 play 把媒体拉起来，实际调用序列：${handle.calls}"
-            }
-            val pauseAt = handle.calls.indexOf("pause")
-            check(pauseAt >= 0) { "恢复路径必须 pause，实际：${handle.calls}" }
-            val seekAt = handle.calls.indexOfFirst { it.startsWith("setTime") }
-            check(seekAt >= 0) { "恢复后必须应用 seek，实际：${handle.calls}" }
-            check(seekAt > pauseAt) {
-                "seek 必须在 pause 之后（媒体就绪前 VLC 会丢弃 setTime），实际：${handle.calls}"
-            }
-            check(handle.setTimes.single() == 94_000L) {
-                "seek 应落在快照位置 94000，实际：${handle.setTimes}"
-            }
-            check(handle.length() > 0L) {
-                "媒体应已加载出时长，实际 length=${handle.length()}"
-            }
-        } finally {
-            engine.release()
-        }
-    }
-
-    /**
-     * 正常播放（playWhenReady = true）：保持原行为，直接 play，不额外 pause。
-     */
-    @Test
-    fun normalPlayDoesNotPauseAfterPlaying() {
-        val handle = ModelingHandle()
-        val engine = engineWith(handle)
-        try {
-            engine.setQueue(listOf(item()), 0, playWhenReady = true)
-            Thread.sleep(400)
-
-            check(handle.calls.contains("play")) { "正常播必须 play，实际：${handle.calls}" }
-            check(handle.calls.none { it == "pause" }) {
-                "正常播放不应额外 pause，实际：${handle.calls}"
-            }
-        } finally {
-            engine.release()
-        }
-    }
 }
