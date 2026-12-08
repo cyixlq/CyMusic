@@ -1,8 +1,10 @@
 package top.cyixlq.cymusic.desktop.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -39,6 +42,15 @@ private val FALLBACK_SCREEN_PX = IntSize(1920, 1080)
 
 /** 轮询显示器尺寸的间隔：显示器插拔 / 改缩放都不是高频事件，一秒一次足够。 */
 private const val SCREEN_POLL_INTERVAL_MS = 1000L
+
+/** marquee 每滚完一圈停顿多久：要够读完整句，又不至于让人以为卡住了。 */
+private const val MARQUEE_REPEAT_DELAY_MS = 2_500
+
+/** 首次出现时的启动延迟：切歌瞬间文字刚换，立刻滚动会让人看不清开头。 */
+private const val MARQUEE_INITIAL_DELAY_MS = 1_200
+
+/** 滚动速度：每秒平移「字号 × 该系数」dp。18sp 时约 30dp/s，读起来不吃力。 */
+private const val MARQUEE_SPEED_FACTOR = 1.6f
 
 /**
  * 桌面歌词：一个无边框、置顶、不抢占焦点的独立窗口。
@@ -114,6 +126,17 @@ fun DesktopLyricWindow(
         title = "桌面歌词",
         state = windowState,
     ) {
+        // 点击穿透。
+        //
+        // `focusable = false` 只保证「不抢焦点」，**不保证点击漏到下层窗口**：
+        // 窗口本身仍然参与鼠标命中测试，于是歌词覆盖的那一块区域点不动下面的界面。
+        // 真正的穿透要在 Win32 上给原生窗口加 `WS_EX_TRANSPARENT`（见 [ClickThrough]）。
+        //
+        // 放在 `Window` 内容里而不是外面：只有这里能通过 `window` 拿到这个窗口自己的
+        // AWT 实例。句柄要等窗口 displayable 才有，所以传的是取值函数、由它轮询。
+        LaunchedEffect(Unit) {
+            ClickThrough.enableWhenReady(hwndProvider = { window.windowHandle })
+        }
         DesktopLyricContent(text = text, style = style)
     }
 }
@@ -173,12 +196,35 @@ private fun DesktopLyricContent(text: String, style: DesktopLyricStyle) {
             .padding(horizontal = 16.dp, vertical = LYRIC_VERTICAL_PADDING_DP.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // **只显示一行**：`maxLines = 1` 是硬约束，换行会让文字溢出这个单行高度的
+        // 窗口（高度由 `lyricWindowPlacement` 按一行字号算死），表现为上下被裁掉。
+        //
+        // 超出宽度的部分用 marquee 横向滚动，而不是省略号：歌词被截断读不全，
+        // 而滚动能让人读完整句。`basicMarquee` 只在文字真的溢出时才动，
+        // 短句保持静止——这也是它比手写 `Animatable` 偏移更合适的地方。
+        //
+        // **必须 `fillMaxWidth()`**：marquee 靠「文字固有宽度 > 可用宽度」判定要不要
+        // 滚动，而 Text 在 Box 里的默认测量约束是 `min = 0`——不撑满的话它们同宽，
+        // 永远判不出溢出，表现为「长歌词直接被裁掉、不滚」。
         Text(
             text = text,
             color = color,
             fontSize = style.fontSizeSp.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            modifier = Modifier
+                .fillMaxWidth()
+                .basicMarquee(
+                    // 停顿久一点，让人有时间读开头；单圈速度跟字号走，字大字快。
+                    repeatDelayMillis = MARQUEE_REPEAT_DELAY_MS,
+                    initialDelayMillis = MARQUEE_INITIAL_DELAY_MS,
+                    velocity = with(LocalDensity.current) {
+                        (style.fontSizeSp * MARQUEE_SPEED_FACTOR).dp
+                    },
+                ),
             style = MaterialTheme.typography.titleMedium,
         )
     }
