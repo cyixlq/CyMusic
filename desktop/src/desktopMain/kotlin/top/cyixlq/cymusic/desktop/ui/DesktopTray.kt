@@ -21,6 +21,7 @@ import java.awt.event.MouseEvent
 import javax.swing.JMenuItem
 import javax.swing.JPopupMenu
 import javax.swing.JSeparator
+import javax.swing.JWindow
 import javax.swing.SwingUtilities
 import javax.swing.UIManager
 import top.cyixlq.cymusic.playback.PlaybackState
@@ -28,6 +29,14 @@ import top.cyixlq.cymusic.utils.CLog
 
 /** 托盘图标尺寸：Windows 任务栏按 16×16 请求，Linux 22×22（与 Compose 内部取值一致）。 */
 private const val TRAY_ICON_SIZE = 16
+
+/**
+ * 菜单 invoker 的屏幕外坐标。
+ *
+ * 取一个远超常见分辨率的负值：Windows 上位于虚拟桌面之外，用户看不到。
+ * 不用 `0,0`——那会在屏幕左上角闪一个 1×1 的点。
+ */
+private const val OWNER_OFFSCREEN = -3000
 
 /**
  * 系统托盘：播放控制 + 显示/退出窗口。
@@ -92,15 +101,39 @@ fun DesktopTray(
         }.onFailure { CLog.w(TAG, "托盘图标转换失败", it) }.getOrNull()
     }
 
-    // 隐藏的 owner：`JPopupMenu.show()` 需要一个 invoker 组件来定位与收尾
-    // （否则菜单点外面不会消失）。用 0 尺寸的 `Frame` 而不是 `JWindow`：
-    // 后者在某些 JDK 上需要 AWT 的 translucency 支持，这里不需要窗口可见。
+    // 菜单的 invoker（owner）。
+    //
+    // **必须真的显示出来**，而且是 `JWindow` 而不是 `Frame`：
+    //
+    // | owner 形态 | r1 | r2 | r3 |
+    // |---|---|---|---|
+    // | `Frame`，从未 show | ✅ | ❌ | ❌ |
+    // | `Frame`，屏幕外 show | ✅ | ❌ | ❌（r2 连显示本身都失败） |
+    // | **`JWindow`，屏幕外 show** | ✅ | ✅ | ✅ |
+    //
+    // 早先的写法是一个从不 `setVisible(true)` 的 `Frame`，结果是「首次能弹、
+    // 点别处关掉后再也弹不出来」——`JPopupMenu.setVisible(true)` 内部依赖 invoker
+    // 处于可显示状态，owner 没真正显示过时这条依赖会在第一次关闭后失效。
+    //
+    // 用 `JWindow` 而不是 `Frame`：`JWindow` 是无装饰、不进任务栏的顶层窗口，
+    // 正是「只需要一个可显示句柄」的场景。透明背景避免在屏幕边缘闪一个灰点。
     val owner = remember {
-        Frame().apply {
-            isUndecorated = true
-            // 不进任务栏：隐藏的 owner 出现在任务栏上是明显的 bug。
-            type = java.awt.Window.Type.UTILITY
-            setSize(0, 0)
+        JWindow().apply {
+            background = java.awt.Color(0, 0, 0, 0)
+            setSize(1, 1)
+            // 挪到屏幕外：它只是给菜单当 invoker，不该被用户看到。
+        }
+    }
+
+    // 让 owner 进入可显示状态。放在 DisposableEffect 里跟随托盘图标的生命周期，
+    // 保证「先 show owner、后处理右键」，避免用户在 owner 就绪前就点了图标。
+    DisposableEffect(Unit) {
+        runCatching {
+            owner.setLocation(OWNER_OFFSCREEN, OWNER_OFFSCREEN)
+            owner.isVisible = true
+        }.onFailure { CLog.w(TAG, "菜单 invoker 显示失败", it) }
+        onDispose {
+            runCatching { owner.dispose() }
         }
     }
 
@@ -166,7 +199,6 @@ fun DesktopTray(
         onDispose {
             trayHolder[0] = null
             runCatching { tray.remove(trayIcon) }
-            runCatching { owner.dispose() }
         }
     }
 

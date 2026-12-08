@@ -8,6 +8,7 @@ import java.awt.image.BufferedImage
 import javax.swing.JMenuItem
 import javax.swing.JPopupMenu
 import javax.swing.JSeparator
+import javax.swing.MenuSelectionManager
 import javax.swing.UIManager
 
 /**
@@ -117,6 +118,76 @@ class TrayMenuTest {
     }
 
     /**
+     * 菜单可以被**反复弹出**——这是「首次能弹、关掉后再也弹不出来」的直接回归。
+     *
+     * ## 症状与根因
+     *
+     * 早先的实现用一个**从未 `setVisible(true)`** 的 `Frame` 当 `JPopupMenu` 的 invoker，
+     * 于是第一次右键能弹、点别处关掉之后，再右键就没反应了。
+     * `JPopupMenu.setVisible(true)` 内部依赖 invoker 处于可显示（displayable）状态，
+     * owner 从没真正显示过时，这条依赖在第一次关闭后失效。
+     *
+     * ## 实测的 owner 形态对比
+     *
+     * 同一台机器、同样三轮「弹出 → 点别处 → 再弹」：
+     *
+     * | owner 形态 | r1 | r2 | r3 |
+     * |---|---|---|---|
+     * | `Frame`，从未 show | ✅ | ❌ | ❌ |
+     * | `Frame`，屏幕外 show | ✅ | ❌ | ❌（r2 连显示本身都失败） |
+     * | **`JWindow`，屏幕外 show** | ✅ | ✅ | ✅ |
+     *
+     * 「点了别处」用 `MenuSelectionManager.clearSelectedPath()` 模拟——
+     * 这正是 Swing 在鼠标点到弹框外部时的内部动作。
+     *
+     * 断言「每一轮都能弹出**且**能被关掉」，两者缺一不可：
+     * 只断言「能弹」会让「弹出来关不掉」的实现蒙混过关。
+     */
+    @Test
+    fun popupCanBeShownRepeatedly() {
+        assumeTrue("需要图形环境", !GraphicsEnvironment.isHeadless())
+
+        val owner = javax.swing.JWindow().apply {
+            background = java.awt.Color(0, 0, 0, 0)
+            setSize(1, 1)
+            location = java.awt.Point(OWNER_OFFSCREEN_FOR_TEST, OWNER_OFFSCREEN_FOR_TEST)
+            isVisible = true
+        }
+        val popup = JPopupMenu().apply {
+            add(JMenuItem("退出"))
+            add(JMenuItem("播放"))
+        }
+        try {
+            assert(owner.isShowing) {
+                "owner 必须真的显示——从未显示过的 invoker 会导致第二次弹不出来"
+            }
+
+            repeat(SHOW_ROUNDS) { round ->
+                popup.setLocation(400, 400)
+                popup.invoker = owner
+                popup.isVisible = true
+                waitForPopup(popup, expectedVisible = true, what = "第 ${round + 1} 轮弹出")
+
+                MenuSelectionManager.defaultManager().clearSelectedPath()
+                waitForPopup(popup, expectedVisible = false, what = "第 ${round + 1} 轮关闭")
+            }
+        } finally {
+            popup.isVisible = false
+            owner.dispose()
+        }
+    }
+
+    /** 轮询等待弹出菜单达到期望的可见性（UI 事件在 EDT 上异步处理）。 */
+    private fun waitForPopup(popup: JPopupMenu, expectedVisible: Boolean, what: String) {
+        val deadline = System.nanoTime() + 3_000L * 1_000_000
+        while (System.nanoTime() < deadline) {
+            if (popup.isVisible == expectedVisible) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("$what 超时：期望 isVisible=$expectedVisible，实际 ${popup.isVisible}")
+    }
+
+    /**
      * 把单个码点画到位图上，返回**逐像素二值签名**（用于判断两次渲染是否相同）。
      *
      * 用签名而不是像素计数：豆腐块与真字形都「有像素」，只有比较形状才能区分。
@@ -152,5 +223,11 @@ class TrayMenuTest {
          * 因此它渲染出来的必然是「缺字形」占位图（豆腐块），可作为基线。
          */
         const val PRIVATE_USE_CODEPOINT = 0xE000
+
+        /** 与生产 `DesktopTray` 的 `OWNER_OFFSCREEN` 一致：把 invoker 挪出可视区域。 */
+        const val OWNER_OFFSCREEN_FOR_TEST = -3000
+
+        /** 反复弹出的轮数。三轮足以暴露「第二次就失效」这类状态污染。 */
+        const val SHOW_ROUNDS = 3
     }
 }
