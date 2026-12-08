@@ -105,7 +105,18 @@ fun main() {
                 onTogglePlay = playwright::togglePlayState,
                 onPrev = playwright::skipToPrevious,
                 onNext = playwright::skipToNext,
-                onShowWindow = { windowState.isMinimized = false },
+                // 「显示主界面」要真的把窗口带到前台。
+                //
+                // 只写 `isMinimized = false` 是不够的：那只在**最小化**时才有作用。
+                // 窗口处在正常状态但被别的窗口挡住时，那样写不会产生任何可见变化——
+                // 用户点完觉得「没反应」。这里补上置前与聚焦。
+                onShowWindow = {
+                    windowState.isMinimized = false
+                    runCatching { window.toFront() }
+                        .onFailure { CLog.w("Main", "窗口置前失败", it) }
+                    runCatching { window.requestFocus() }
+                        .onFailure { CLog.w("Main", "窗口聚焦失败", it) }
+                },
                 onExit = {
                     host.shutdown()
                     mediaCache.close()

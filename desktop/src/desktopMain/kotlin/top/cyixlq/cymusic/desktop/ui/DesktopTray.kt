@@ -31,14 +31,6 @@ import top.cyixlq.cymusic.utils.CLog
 private const val TRAY_ICON_SIZE = 16
 
 /**
- * 菜单 invoker 的屏幕外坐标。
- *
- * 取一个远超常见分辨率的负值：Windows 上位于虚拟桌面之外，用户看不到。
- * 不用 `0,0`——那会在屏幕左上角闪一个 1×1 的点。
- */
-private const val OWNER_OFFSCREEN = -3000
-
-/**
  * 系统托盘：播放控制 + 显示/退出窗口。
  *
  * ## 为什么不用 Compose 的 `Tray`
@@ -103,35 +95,31 @@ fun DesktopTray(
 
     // 菜单的 invoker（owner）。
     //
-    // **必须真的显示出来**，而且是 `JWindow` 而不是 `Frame`：
+    // `JPopupMenu` 需要它来定位、并注册「点外面就关掉」的事件监听。两条硬要求：
     //
-    // | owner 形态 | r1 | r2 | r3 |
-    // |---|---|---|---|
-    // | `Frame`，从未 show | ✅ | ❌ | ❌ |
-    // | `Frame`，屏幕外 show | ✅ | ❌ | ❌（r2 连显示本身都失败） |
-    // | **`JWindow`，屏幕外 show** | ✅ | ✅ | ✅ |
+    // 1. **必须真的显示过**（`isVisible = true`）。从未显示过的 invoker 会让
+    //    `JPopupMenu` 在第一次关闭后失去可显示状态，表现为「弹一次后再也弹不出来」。
+    // 2. **弹出时位置必须跟着锚点走**。用 `show(owner, x, y)` 时会以 invoker 的
+    //    屏幕坐标为基准换算，invoker 若停在屏幕外（如 -3000），算出的位置被系统
+    //    夹回屏幕边缘，菜单就出现在左上角——这就是「位置不自然」的原因。
     //
-    // 早先的写法是一个从不 `setVisible(true)` 的 `Frame`，结果是「首次能弹、
-    // 点别处关掉后再也弹不出来」——`JPopupMenu.setVisible(true)` 内部依赖 invoker
-    // 处于可显示状态，owner 没真正显示过时这条依赖会在第一次关闭后失效。
+    // 因此每次弹出前把 owner 挪到鼠标锚点，再 `show(owner, 0, 0)`：
+    // 位置精确等于锚点，且 `show()` 会走完整的屏幕边界修正与事件注册路径
+    // （手动 `setInvoker` + `setVisible(true)` 绕过了这些，正是「点空白不消失」的来源）。
     //
-    // 用 `JWindow` 而不是 `Frame`：`JWindow` 是无装饰、不进任务栏的顶层窗口，
-    // 正是「只需要一个可显示句柄」的场景。透明背景避免在屏幕边缘闪一个灰点。
+    // 用 `JWindow` 而不是 `Frame`：无装饰、不进任务栏。透明背景 + 1×1，
+    // 它只会在鼠标处闪一个不可见的点，用户看不到。
     val owner = remember {
         JWindow().apply {
             background = java.awt.Color(0, 0, 0, 0)
             setSize(1, 1)
-            // 挪到屏幕外：它只是给菜单当 invoker，不该被用户看到。
         }
     }
 
-    // 让 owner 进入可显示状态。放在 DisposableEffect 里跟随托盘图标的生命周期，
-    // 保证「先 show owner、后处理右键」，避免用户在 owner 就绪前就点了图标。
+    // owner 进入可显示状态。位置先随便给，每次弹出前会挪到锚点。
     DisposableEffect(Unit) {
-        runCatching {
-            owner.setLocation(OWNER_OFFSCREEN, OWNER_OFFSCREEN)
-            owner.isVisible = true
-        }.onFailure { CLog.w(TAG, "菜单 invoker 显示失败", it) }
+        runCatching { owner.isVisible = true }
+            .onFailure { CLog.w(TAG, "菜单 invoker 显示失败", it) }
         onDispose {
             runCatching { owner.dispose() }
         }
@@ -178,13 +166,24 @@ fun DesktopTray(
                     // 只判 button == 3 会在某些主题下漏掉。
                     if (SwingUtilities.isRightMouseButton(event) || event.isPopupTrigger) {
                         // **不能用 event.x / event.y**：TrayIcon 的 MouseEvent 坐标
-                        // 在 Windows 上不是屏幕绝对坐标（Java 文档明确说不可靠），
-                        // 直接拿来定位会把菜单弹到左上角。取真实的鼠标屏幕位置。
-                        val pointer = java.awt.MouseInfo.getPointerInfo()?.location
+                        // 在 Windows 上不是屏幕绝对坐标（Java 文档明确说不可靠）。
+                        // 取真实的鼠标屏幕位置作为锚点。
+                        val anchor = java.awt.MouseInfo.getPointerInfo()?.location
                             ?: event.locationOnScreen
-                        popupMenu.setLocation(pointer.x, pointer.y)
-                        popupMenu.invoker = owner
-                        popupMenu.isVisible = true
+
+                        // 所有 Swing 操作都回到 EDT：托盘回调跑在 AWT 的系统托盘线程上，
+                        // 在那个线程直接建/显示 Swing 弹窗属于跨线程操作 UI。
+                        // 这也是「菜单项点了没反应」的成因之一——`MenuSelectionManager`
+                        // 的状态更新与事件派发都在 EDT 上，跨线程调用会让它的内部状态错乱。
+                        SwingUtilities.invokeLater {
+                            runCatching {
+                                // owner 挪到锚点，再 show(owner, 0, 0)：
+                                // 位置精确等于锚点，且走 show() 的完整路径
+                                // （屏幕边界修正 + 注册「点外面关闭」的监听）。
+                                owner.setLocation(anchor)
+                                popupMenu.show(owner, 0, 0)
+                            }.onFailure { CLog.w(TAG, "弹出托盘菜单失败", it) }
+                        }
                     }
                 }
             })

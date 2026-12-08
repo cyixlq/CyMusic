@@ -118,30 +118,23 @@ class TrayMenuTest {
     }
 
     /**
-     * 菜单可以被**反复弹出**——这是「首次能弹、关掉后再也弹不出来」的直接回归。
+     * 菜单可以被**反复弹出**，且位置精确落在锚点。
      *
-     * ## 症状与根因
+     * 这三件事一起回归过，且互相纠缠：
      *
-     * 早先的实现用一个**从未 `setVisible(true)`** 的 `Frame` 当 `JPopupMenu` 的 invoker，
-     * 于是第一次右键能弹、点别处关掉之后，再右键就没反应了。
-     * `JPopupMenu.setVisible(true)` 内部依赖 invoker 处于可显示（displayable）状态，
-     * owner 从没真正显示过时，这条依赖在第一次关闭后失效。
+     * 1. **弹一次后再也弹不出来**：owner 从未 `isVisible = true` 时，
+     *    `JPopupMenu` 在第一次关闭后失去可显示状态。
+     * 2. **位置不在锚点附近**：用 `setInvoker` + `setLocation` 手动定位会绕过
+     *    `JPopupMenu.show()` 的坐标换算；owner 若停在屏幕外，算出的位置被系统
+     *    夹回屏幕边缘（实测期望 (2000,2000) 得到 (2000,1414)）。
+     * 3. **点空白处不消失**：手动 `setVisible(true)` 绕过了 `show()` 注册的
+     *    「外部点击」监听，`MenuSelectionManager` 收不到点击就不会清空选中路径。
      *
-     * ## 实测的 owner 形态对比
+     * 正确姿势是每次弹出前把 owner 挪到锚点，再 `show(owner, 0, 0)`——
+     * 位置精确等于锚点，且走完整的边界修正与事件注册路径。
      *
-     * 同一台机器、同样三轮「弹出 → 点别处 → 再弹」：
-     *
-     * | owner 形态 | r1 | r2 | r3 |
-     * |---|---|---|---|
-     * | `Frame`，从未 show | ✅ | ❌ | ❌ |
-     * | `Frame`，屏幕外 show | ✅ | ❌ | ❌（r2 连显示本身都失败） |
-     * | **`JWindow`，屏幕外 show** | ✅ | ✅ | ✅ |
-     *
-     * 「点了别处」用 `MenuSelectionManager.clearSelectedPath()` 模拟——
+     * 「点了别处」用 `MenuSelectionManager.clearSelectedPath()` 模拟，
      * 这正是 Swing 在鼠标点到弹框外部时的内部动作。
-     *
-     * 断言「每一轮都能弹出**且**能被关掉」，两者缺一不可：
-     * 只断言「能弹」会让「弹出来关不掉」的实现蒙混过关。
      */
     @Test
     fun popupCanBeShownRepeatedly() {
@@ -150,7 +143,6 @@ class TrayMenuTest {
         val owner = javax.swing.JWindow().apply {
             background = java.awt.Color(0, 0, 0, 0)
             setSize(1, 1)
-            location = java.awt.Point(OWNER_OFFSCREEN_FOR_TEST, OWNER_OFFSCREEN_FOR_TEST)
             isVisible = true
         }
         val popup = JPopupMenu().apply {
@@ -163,10 +155,21 @@ class TrayMenuTest {
             }
 
             repeat(SHOW_ROUNDS) { round ->
-                popup.setLocation(400, 400)
-                popup.invoker = owner
-                popup.isVisible = true
+                val anchor = java.awt.Point(TEST_ANCHOR_X, TEST_ANCHOR_Y)
+                javax.swing.SwingUtilities.invokeAndWait {
+                    owner.location = anchor
+                    popup.show(owner, 0, 0)
+                }
                 waitForPopup(popup, expectedVisible = true, what = "第 ${round + 1} 轮弹出")
+
+                // 位置必须在锚点上（容差留给多显示器/任务栏吸附带来的偏移）。
+                val onScreen = popup.locationOnScreen
+                assert(
+                    kotlin.math.abs(onScreen.x - anchor.x) < 90 &&
+                        kotlin.math.abs(onScreen.y - anchor.y) < 180,
+                ) {
+                    "第 ${round + 1} 轮位置偏离锚点：期望约 $anchor，实际 $onScreen"
+                }
 
                 MenuSelectionManager.defaultManager().clearSelectedPath()
                 waitForPopup(popup, expectedVisible = false, what = "第 ${round + 1} 轮关闭")
@@ -224,8 +227,9 @@ class TrayMenuTest {
          */
         const val PRIVATE_USE_CODEPOINT = 0xE000
 
-        /** 与生产 `DesktopTray` 的 `OWNER_OFFSCREEN` 一致：把 invoker 挪出可视区域。 */
-        const val OWNER_OFFSCREEN_FOR_TEST = -3000
+        /** 测试用的弹出锚点（屏幕内任意位置）。 */
+        const val TEST_ANCHOR_X = 500
+        const val TEST_ANCHOR_Y = 400
 
         /** 反复弹出的轮数。三轮足以暴露「第二次就失效」这类状态污染。 */
         const val SHOW_ROUNDS = 3
