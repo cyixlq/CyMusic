@@ -137,6 +137,32 @@ class VlcPlayerEngine(
     private var prepared = false
 
     /**
+     * 「起播后立刻暂停」——**只用于快照恢复**。
+     *
+     * 为什么不能直接 `pause()`：VLC 在 `prepare` 之后、真正开始播放之前不会加载媒体，
+     * 此时 `pause()` 得到的是 `STOPPED` + `length = -1`，时长永远是 0，进度也无从 seek。
+     * 实测（bundled VLC 3.0.24）：
+     *
+     * ```
+     * prepare -> pause                    length=-1  state=STOPPED   ← 媒体没加载
+     * prepare -> play（等 length 就绪）-> pause   length=175529 state=PAUSED  ← 正常
+     * ```
+     *
+     * 因此恢复路径要先 `play()` 把媒体拉起来，等 `length` 有效后 `pause()`，
+     * 等到状态真的变成暂停，再 `seek` 到快照里的位置。
+     * 由 `synchronized(this)` 保护。
+     */
+    private var pauseAfterReady = false
+
+    /**
+     * 恢复流程进行中：`play → 等时长 → pause → seek` 这几步还没走完。
+     *
+     * 期间 [seekTo] 只缓冲不下发，否则会在媒体就绪前把 seek 丢掉。
+     * 由 `synchronized(this)` 保护。
+     */
+    private var restoring = false
+
+    /**
      * 已经「处理完」的那一项：prepare 成功或走了空地址分支。
      *
      * 与 [switchEchoItem] 配合，用来识别「换源时同一条目被请求了两次」的第二次：
@@ -310,6 +336,9 @@ class VlcPlayerEngine(
             skipShuffleOrder()
             current = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
             blankSkips = 0
+            // 「设置队列但不起播」只有快照恢复这一条路径。此时必须先 play 把媒体拉起来，
+            // 否则 VLC 不解析时长（见 [pauseAfterReady]）。
+            pauseAfterReady = !playWhenReady
         }
         post { listener?.onQueueChanged() }
         playCurrent(playWhenReady)
@@ -407,7 +436,16 @@ class VlcPlayerEngine(
             // 判据是「解析代数非零 + 还没 prepare」：准备完成的那一刻 `prepared` 才
             // 归 true，因此 `prepare()` 期间到达的 seek 仍会被缓冲并在随后应用——
             // 先清标志再 prepare 会让这一段里的 seek 打到还没换掉的旧媒体上，直接丢掉。
-            if (resolveSeq != 0 && !prepared) {
+            // 两个窗口都要缓冲：
+            // - 解析期间（`resolveSeq != 0 && !prepared`）：媒体还没 prepare；
+            // - 恢复期间（`restoring`）：媒体正在被 play 拉起、还没进到可 seek 的暂停态。
+            //   这一段不看 `resolveSeq`——本地文件不走解析，它的 `resolveSeq` 可能为 0，
+            //   但恢复流程同样在进行，此时直接写 handle 会被 VLC 丢弃。
+            if (restoring) {
+                pendingSeekMs = positionMs
+                return
+            }
+            if (!prepared) {
                 pendingSeekMs = positionMs
                 return
             }
@@ -658,22 +696,76 @@ class VlcPlayerEngine(
      * `setTime` 会被直接丢弃（恢复快照的进度、换源保持位置都依赖这一步）。
      */
     private fun applyPrepared(p: VlcMediaHandle, index: Int, item: PlayerEngine.Item, url: String) {
-        synchronized(this) {
+        val restorePaused = synchronized(this) {
             blankSkips = 0
             handledItem = item
+            val restore = pauseAfterReady
+            pauseAfterReady = false
+            restore
         }
         p.prepare(url)
         val seek = synchronized(this) { pendingSeekMs.also { pendingSeekMs = null } }
-        if (seek != null) p.setTime(seek)
-        // 意图可能在解析期间被 pause()/play() 改过，以此刻的值为准。
-        // 队列内部换源也必须维护意图位，否则 playWhenReady() 与实际不符。
-        val shouldPlay = synchronized(this) {
-            prepared = true
-            pendingPlay
+
+        if (restorePaused) {
+            // 快照恢复：媒体必须以 play 拉起，否则 VLC 不解析时长（见 pauseAfterReady 的实测）。
+            // 顺序固定为 play → 等时长就绪 → pause → 等真的暂停 → seek：
+            // - `setTime` 在媒体就绪前会被丢弃，所以 seek 必须放在 pause 之后；
+            // - `pause` 在起播过渡期会被忽略，所以要等状态真的变成暂停再往下走。
+            synchronized(this) { restoring = true }
+            try {
+                p.play()
+                awaitLength(p, RESTORE_READY_TIMEOUT_MS)
+                p.pause()
+                awaitPaused(p, RESTORE_PAUSE_TIMEOUT_MS)
+            } finally {
+                synchronized(this) { restoring = false }
+            }
+            // 恢复期间缓冲下来的 seek（外部 seekTo 可能在这段窗口里到达）优先于
+            // 开始前记录的那一个：它是用户更新的意图。
+            val finalSeek = synchronized(this) {
+                pendingSeekMs.also { pendingSeekMs = null }
+            } ?: seek
+            if (finalSeek != null) p.setTime(finalSeek)
+            synchronized(this) {
+                // 恢复流程走完 = media 已就绪且处于暂停态：后续的 seekTo 可以直接下发，
+                // 不该再进缓冲分支（否则 pendingSeekMs 永远没人消费）。
+                prepared = true
+                pendingPlay = false
+            }
+        } else {
+            if (seek != null) p.setTime(seek)
+            // 意图可能在解析期间被 pause()/play() 改过，以此刻的值为准。
+            // 队列内部换源也必须维护意图位，否则 playWhenReady() 与实际不符。
+            val shouldPlay = synchronized(this) {
+                prepared = true
+                pendingPlay
+            }
+            if (shouldPlay) p.play() else p.pause()
         }
-        if (shouldPlay) p.play() else p.pause()
         post { listener?.onTrackChanged(index) }
         startProgressUpdates()
+    }
+
+    /** 轮询等待媒体时长就绪（恢复路径专用）。超时后照常继续，不阻塞调用方。 */
+    private fun awaitLength(p: VlcMediaHandle, timeoutMs: Long) {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000
+        while (System.nanoTime() < deadline) {
+            if (p.length() > 0L) return
+            Thread.sleep(AWAIT_POLL_MS)
+        }
+        // 超时只意味着「这一次恢复拿不到精确时长」，不影响播放本身：
+        // 用户点播放时媒体会照常起播并在随后报出真实时长。静默继续，不打断恢复。
+    }
+
+    /** 轮询等待播放器真的进入暂停态（恢复路径专用）。 */
+    private fun awaitPaused(p: VlcMediaHandle, timeoutMs: Long) {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000
+        while (System.nanoTime() < deadline) {
+            if (!p.isPlaying()) return
+            Thread.sleep(AWAIT_POLL_MS)
+        }
+        // 同上：暂停没在预期内生效时继续往下走。下一步的 seek 仍会执行，
+        // 最坏情况是恢复后位置不准，而不是卡死或报错。
     }
 
     /**
@@ -830,6 +922,15 @@ class VlcPlayerEngine(
     private companion object {
         /** 需要懒解析的自定义协议前缀；其余地址一律原样交给 libVLC。 */
         const val PLAY_URI_SCHEME = "cymusic://"
+
+        /** 恢复路径等待媒体时长就绪的上限：网络流可能慢，给足时间但不无限等。 */
+        private const val RESTORE_READY_TIMEOUT_MS = 8_000L
+
+        /** 恢复路径等待暂停生效的上限。 */
+        private const val RESTORE_PAUSE_TIMEOUT_MS = 3_000L
+
+        /** 轮询间隔：足够细以尽快推进，又不至于空转。 */
+        private const val AWAIT_POLL_MS = 50L
     }
 }
 
