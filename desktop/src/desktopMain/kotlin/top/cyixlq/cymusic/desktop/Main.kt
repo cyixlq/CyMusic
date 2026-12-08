@@ -123,10 +123,6 @@ fun main() {
                     appScope.cancel()
                     exitApplication()
                 },
-                // 图标与界面内显示名同源：都取共享模块的 Compose Resources。
-                // 托盘菜单用 Swing 自己建（见 DesktopTray 的说明），所以这两项要显式传。
-                icon = painterResource(Res.drawable.ic_app_logo),
-                appName = stringResource(Res.string.app_name),
             )
             // 桌面下载：直写 ~/Music/CyMusic，与 Android 共用 DownloadCore 的
             // 降级顺序与请求头。用独立的引擎实例，避免与播放抢 JS 线程。

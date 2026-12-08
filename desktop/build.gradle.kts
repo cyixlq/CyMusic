@@ -85,6 +85,34 @@ tasks.matching { it.name == "compileKotlinDesktop" }.configureEach {
     dependsOn(generateChannelSource)
 }
 
+/**
+ * 桌面端 JVM 的默认字符集必须是 GBK（中文 Windows 的 ANSI 代码页）。
+ *
+ * 具体原因见 `compose.desktop.application.jvmArgs` 处的注释：JBR 25 在
+ * `file.encoding=UTF-8` 下把 AWT **原生菜单**的字符串转成 Windows ANSI 时会出错，
+ * 托盘右键菜单全部变成方框。实测 UTF-8 → 方框、GBK → 正常。
+ *
+ * 这必须同时作用于两处，缺一处就会出现「打包正常、开发时不正常」或反过来的漂移：
+ *
+ * 1. **打包产物**：`compose.desktop.application.jvmArgs` 写进 jpackage 的 `--java-options`；
+ * 2. **测试与 `gradlew run`**：这两个不走 jpackage，需要单独给 JVM 参数。
+ *
+ * 不能改成在 `main()` 里 `System.setProperty`：`file.encoding` 只在 JVM 启动时
+ * 读取一次，运行时修改对已建立的原生转换缓存无效（实测仍然显示方框）。
+ */
+val desktopJvmArgs = listOf("-Dfile.encoding=GBK")
+
+tasks.matching { it.name == "desktopTest" }.configureEach {
+    this as org.gradle.api.tasks.testing.Test
+    jvmArgs(desktopJvmArgs)
+}
+
+// `gradlew :desktop:run` 也是开发时最常用的入口，同样要带上。
+tasks.matching { it.name == "run" }.configureEach {
+    this as org.gradle.api.tasks.JavaExec
+    jvmArgs(desktopJvmArgs)
+}
+
 kotlin {
     jvm("desktop")
 
@@ -134,6 +162,29 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "top.cyixlq.cymusic.desktop.MainKt"
+
+        /**
+         * 默认编码跟随 Windows 的 ANSI 代码页（中文系统上是 GBK），**不要**改成 UTF-8。
+         *
+         * 这不是编码洁癖的问题，而是一个具体的渲染 bug：JBR 25 在
+         * `file.encoding=UTF-8` 下把 AWT **原生菜单**的字符串转成 Windows ANSI 时
+         * 会出错，菜单文字全部变成方框。同一份中文实测：
+         *
+         * | `file.encoding` | 托盘菜单文字 |
+         * |---|---|
+         * | UTF-8 | 方框 ❌ |
+         * | **GBK** | 正常 ✅ |
+         *
+         * 字体本身没问题（系统菜单字体就是 `Microsoft YaHei UI`，`canDisplay` 为真，
+         * java2d 也能正常画），`sun.jnu.encoding` 单独设成 GBK 同样无效——
+         * 只有 `file.encoding` 影响 AWT 的那条转换路径。
+         *
+         * 显式写 `-Dfile.encoding=GBK` 而不是「什么都不设」：打包产物的默认值
+         * 取决于构建机/运行时，写死才能保证在任何机器上都是同一个行为。
+         * 项目里没有代码依赖默认字符集：文件读写要么显式 UTF-8，要么走
+         * `Properties`（它按 ISO-8859-1 规范处理，与 `file.encoding` 无关）。
+         */
+        jvmArgs(*desktopJvmArgs.toTypedArray())
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Exe)
