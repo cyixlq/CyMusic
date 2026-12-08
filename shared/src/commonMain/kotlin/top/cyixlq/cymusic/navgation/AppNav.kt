@@ -337,6 +337,18 @@ private fun AppNavContent(hooks: AppNavPlatformHooks) {
                                 when(key) {
                                     is Route.Home -> NavEntry(
                                         key = key,
+                                        // **contentKey 必须与页签无关**。
+                                        //
+                                        // 切页签是把 `Route.Home(tab)` 换成一个新实例；默认的
+                                        // contentKey 由 key 推导，`Home(0)` 与 `Home(2)` 不相等，
+                                        // 于是 NavDisplay 当成「新页面」播放下面的全局转场
+                                        // （滑入 + 缩小），两层同时绘制就出现画面重叠。
+                                        //
+                                        // 手机窄屏走 `SinglePaneScene`，它的 scene.key 正是
+                                        // `entries.last().contentKey`，所以这个问题只在窄屏可见。
+                                        // 固定成常量后，换页签被识别为「同一个页面换了内容」，
+                                        // 转场交给 HomeScreen 内部的 HorizontalPager。
+                                        contentKey = HOME_CONTENT_KEY,
                                         // 列表窗格。`detailPlaceholder` 是**兜底**：宽屏下若栈里
                                         // 一时没有 detail 条目（例如返回把哨兵弹掉了），
                                         // 第三栏仍然渲染占位而不是塌陷。
@@ -553,3 +565,11 @@ private fun HomeTabItem(
     )
 }
 
+/**
+ * 首页的 `contentKey`：四个页签共用同一个值。
+ *
+ * 不随 `Route.Home(tab)` 变化的页签变化而变化——否则每次切页签都会被 NavDisplay
+ * 当作新页面，播放全局转场（滑入 + 缩小）并让两层内容重叠。
+ * 页签之间的横向切换由 `HomeScreen` 的 `HorizontalPager` 负责。
+ */
+private const val HOME_CONTENT_KEY = "home"

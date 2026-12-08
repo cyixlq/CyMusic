@@ -1,5 +1,6 @@
 package top.cyixlq.cymusic.ui.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
@@ -96,6 +97,14 @@ fun HomeScreen(
             key = { it },
             modifier = Modifier.fillMaxSize(),
         ) { page ->
+            // 每页自己铺一层不透明底：HorizontalPager 滑动时两页会同时绘制，
+            // 只要其中一页（如搜索页）没有背景色，就会透出另一页的内容，
+            // 看上去像「两个界面重叠」。背景由壳层主题提供，各页不必各自重复。
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.background),
+            ) {
             when (page) {
                 HomeTab.PLAYLISTS -> PlaylistsPage(
                     onOpenPlaylist = onOpenPlaylist,
@@ -112,6 +121,7 @@ fun HomeScreen(
                     onOpenLocalMusic = { LocalNavController.openAsDetail(Route.LocalMusic) },
                     bottomContentPadding = bottomBarHeight,
                 )
+            }
             }
         }
     }
