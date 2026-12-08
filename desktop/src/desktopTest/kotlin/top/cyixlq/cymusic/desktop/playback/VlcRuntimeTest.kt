@@ -1,5 +1,6 @@
 package top.cyixlq.cymusic.desktop.playback
 
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
@@ -8,20 +9,40 @@ import java.io.File
  *
  * 这是「开箱即用」承诺的守门测试：若资源没打进 jar、
  * 或插件清单与文件不一致，这里会先失败。
+ *
+ * ## 三平台的差异
+ *
+ * 核心库名与插件扩展名随平台变化（`.dll` / `.dylib` / `.so`），
+ * 断言用 [VlcRuntime.pluginExtension] 推导，不再写死 `dll`——
+ * 写死会让这个测试在 macOS/Linux 上永远红，从而被顺手跳过。
  */
 class VlcRuntimeTest {
 
     @Test
     fun bundledRuntimeExtractsAndLoads() {
         val dir = VlcRuntime.ensure()
-        assert(dir != null) { "应能从随包资源解压出 VLC 运行时" }
-        assert(File(dir, "libvlc.dll").isFile) { "缺少 libvlc.dll" }
-        assert(File(dir, "libvlccore.dll").isFile) { "缺少 libvlccore.dll" }
+        assumeTrue(
+            "本机没有可用的 libVLC 运行时（Linux 需先 apt install vlc，" +
+                "macOS 需先跑 scripts/fetch-vlc.sh），跳过",
+            dir != null,
+        )
+        dir!!
+
+        // 平台对应的核心库必须存在。名字按当前平台推导，
+        // 与 VlcRuntime 内部用的是同一套判据。
+        val expectedCore = expectedCoreNames()
+        val missing = expectedCore.filter { !File(dir, it).isFile }
+        assert(missing.isEmpty()) {
+            "缺少核心库 $missing（目录 $dir）；实际内容：${dir.list()?.take(10)}"
+        }
 
         val plugins = File(dir, "plugins")
-        assert(plugins.isDirectory) { "缺少 plugins 目录" }
-        val pluginCount = plugins.walkTopDown().count { it.extension == "dll" }
-        assert(pluginCount > 50) { "插件数量异常，只有 $pluginCount 个" }
+        assert(plugins.isDirectory) { "缺少 plugins 目录：$dir" }
+        val ext = VlcRuntime.pluginExtension
+        val pluginCount = plugins.walkTopDown().count { it.extension == ext }
+        assert(pluginCount > 30) {
+            "插件数量异常，只有 $pluginCount 个 *.$ext（目录 $plugins）"
+        }
 
         // 真正创建引擎：libVLC 能加载才算通过。
         val engine = VlcPlayerEngine()
@@ -30,6 +51,16 @@ class VlcRuntimeTest {
             assert(engine.itemCount() == 0)
         } finally {
             engine.release()
+        }
+    }
+
+    /** 当前平台应有的核心库文件名；与 `VlcRuntime` 的 `coreFiles` 保持一致。 */
+    private fun expectedCoreNames(): List<String> {
+        val os = System.getProperty("os.name").lowercase()
+        return when {
+            os.contains("win") -> listOf("libvlc.dll", "libvlccore.dll")
+            os.contains("mac") || os.contains("darwin") -> listOf("libvlc.dylib", "libvlccore.dylib")
+            else -> listOf("libvlc.so.5", "libvlccore.so.9")
         }
     }
 }

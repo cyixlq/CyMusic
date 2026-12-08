@@ -226,8 +226,12 @@ class VlcPlayerEngine(
             // 优先用随包分发的运行时；找不到再退回系统安装的 VLC。
             val runtimeDir = VlcRuntime.ensure()
             if (runtimeDir != null) {
-                // libVLC 的 dll 必须能被 loader 找到：临时把运行时目录放到
+                // libVLC 的库必须能被 loader 找到：临时把运行时目录放到
                 // java.library.path 最前面，同时显式指定 plugins 路径。
+                //
+                // 名字用**不带平台后缀**的基名（`libvlc` / `libvlccore`），
+                // JNA 会按当前平台自动补 `.dll` / `.dylib` / `.so`——
+                // 写死 `libvlc.dll` 在 macOS/Linux 上必然找不到。
                 NativeLibrary.addSearchPath("libvlc", runtimeDir.absolutePath)
                 NativeLibrary.addSearchPath("libvlccore", runtimeDir.absolutePath)
                 System.setProperty(
@@ -236,10 +240,11 @@ class VlcPlayerEngine(
                         (System.getProperty("jna.library.path") ?: ""),
                 )
             }
-            val f = if (runtimeDir != null) {
-                MediaPlayerFactory(
-                    "--plugin-path=${File(runtimeDir, "plugins").absolutePath}",
-                )
+            // plugins 目录存在才传 `--plugin-path`：Linux 依赖系统装的 VLC 时，
+            // 它的插件在系统路径下，多传一个空目录反而会覆盖掉那边的搜索。
+            val pluginsDir = runtimeDir?.let { File(it, "plugins") }
+            val f = if (pluginsDir != null && pluginsDir.isDirectory) {
+                MediaPlayerFactory("--plugin-path=${pluginsDir.absolutePath}")
             } else {
                 MediaPlayerFactory()
             }
