@@ -3,6 +3,10 @@ package top.cyixlq.cymusic.desktop
 import top.cyixlq.cymusic.data.repository.StringStore
 import top.cyixlq.cymusic.utils.CLog
 import java.io.File
+import java.io.FileDescriptor
+import java.io.FileOutputStream
+import java.io.PrintStream
+import java.nio.charset.Charset
 import java.util.Properties
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -28,11 +32,17 @@ internal object DesktopLogSink : CLog.Sink {
      *
      * 不在这里 `dispose`：它是进程级输出流，进程退出时由 JVM 回收。
      */
-    private val out = java.io.PrintStream(
-        java.io.FileOutputStream(java.io.FileDescriptor.err),
-        true,
-        "UTF-8",
-    )
+    private val out = run {
+        // JDK 17+ 自动检测标准错误的真实终端编码（IDE 为 UTF-8，Win 终端为 GBK）
+        val encoding = System.getProperty("stderr.encoding")
+            ?: System.getProperty("native.encoding")
+            ?: Charset.defaultCharset().name()
+        PrintStream(
+            FileOutputStream(FileDescriptor.err),
+            true,
+            encoding,
+        )
+    }
 
     override fun write(priority: Int, tag: String, line: String) {
         out.println("${levelNames[priority] ?: "?"}/$tag: $line")

@@ -155,3 +155,7 @@ compose.resources {
     packageOfResClass = "top.cyixlq.cymusic.resources"
     generateResClass = auto
 }
+
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+}
