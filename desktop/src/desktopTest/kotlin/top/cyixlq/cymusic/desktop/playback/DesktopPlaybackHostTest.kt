@@ -621,6 +621,101 @@ class DesktopPlaybackHostTest {
     }
 
     /**
+     * 7b. **断网也能播缓存过的歌**：盘上有整首时，解析器一次都不该被调用。
+     *
+     * 回归的是「缓存看起来生效、断网却放不出来」这个 bug。旧实现先 `resolve()` 再
+     * `proxyUrlOr()`，解析要联网、失败就返回空串，于是缓存**从头到尾没被问过**。
+     * Android 的 `CacheDataSource` 在数据源层介入，天然是「先缓存后解析」，桌面端
+     * 的代理必须显式把这个顺序补上。
+     *
+     * 断言三点：引擎拿到回环地址、解析器 0 次调用、没有错误文案。
+     */
+    @Test
+    fun cachedSongPlaysWhenResolutionFails() = runBlocking {
+        val cacheDir = java.nio.file.Files.createTempDirectory("cymusic-cache").toFile()
+        // 预置整首字节，模拟「上次联网时缓存过」。
+        val cacheKey = MediaCacheKey.of(TestSong.platform.id, TestSong.id, Quality.FLAC.id)
+        File(cacheDir, MediaCacheKey.fileName(cacheKey)).writeBytes(ByteArray(4096) { it.toByte() })
+        try {
+            top.cyixlq.cymusic.desktop.cache.DesktopMediaCache(cacheDir = cacheDir).use { cache ->
+                val engine = RecordingEngine()
+                // 断网：解析一律失败。缓存命中时这个解析器根本不该被调用。
+                val source = StubSource(PlayUrlResult.Failed("network unreachable"))
+                val host = DesktopPlaybackHost(
+                    sourceHost = DesktopSourcePlatform(),
+                    scope = scope,
+                    engineProvider = providerFor(engine),
+                    playUrlSource = source,
+                    snapshots = PlaybackSnapshotStore(memoryStore()),
+                    mediaCache = cache,
+                    cacheEnabledProvider = { true },
+                )
+                try {
+                    host.playSong(TestSong)
+                    val resolved = awaitUntilValue("引擎拿到缓存代理地址") {
+                        engine.resolvedUris.firstOrNull()
+                    }
+                    assert(resolved.startsWith("http://127.0.0.1:")) {
+                        "缓存命中时应直接交给回环代理，实际 $resolved"
+                    }
+                    assert(source.calls.get() == 0) {
+                        "缓存命中时不该联网解析，实际被调用 ${source.calls.get()} 次"
+                    }
+                    assert(host.coordinator.state.value.errorMessage == null) {
+                        "离线命中不应产生错误文案，实际 ${host.coordinator.state.value.errorMessage}"
+                    }
+                } finally {
+                    host.shutdown()
+                }
+            }
+        } finally {
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    /**
+     * 7c. 缓存里没有这一首时，仍走正常解析——不能因为加了缓存查询就吞掉解析路径。
+     *
+     * 与 7b 配对：两条合起来才说明「缓存优先」而非「缓存替代」。
+     */
+    @Test
+    fun cacheMissStillResolvesNormally() = runBlocking {
+        val cacheDir = java.nio.file.Files.createTempDirectory("cymusic-cache").toFile()
+        val realUrl = "https://cdn.example.com/song-228908.flac"
+        try {
+            top.cyixlq.cymusic.desktop.cache.DesktopMediaCache(cacheDir = cacheDir).use { cache ->
+                val engine = RecordingEngine()
+                val source = StubSource(PlayUrlResult.Success(realUrl))
+                val host = DesktopPlaybackHost(
+                    sourceHost = DesktopSourcePlatform(),
+                    scope = scope,
+                    engineProvider = providerFor(engine),
+                    playUrlSource = source,
+                    snapshots = PlaybackSnapshotStore(memoryStore()),
+                    mediaCache = cache,
+                    cacheEnabledProvider = { true },
+                )
+                try {
+                    host.playSong(TestSong)
+                    val resolved = awaitUntilValue("引擎拿到代理地址") {
+                        engine.resolvedUris.firstOrNull()
+                    }
+                    assert(source.calls.get() == 1) {
+                        "缓存未命中时应该解析一次，实际 ${source.calls.get()} 次"
+                    }
+                    assert(resolved.startsWith("http://127.0.0.1:")) {
+                        "解析成功后仍应改写成代理地址（由它负责落盘），实际 $resolved"
+                    }
+                } finally {
+                    host.shutdown()
+                }
+            }
+        } finally {
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    /**
      * 8. 切歌观察者把当前播放的缓存键交给淘汰器：调低上限后，正在播的那一首不被删。
      *
      * 缓存文件由测试直接按 sha1 命名预置（`DesktopMediaCache` 启动时会扫盘收录），

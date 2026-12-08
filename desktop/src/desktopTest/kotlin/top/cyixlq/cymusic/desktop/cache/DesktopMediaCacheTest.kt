@@ -315,6 +315,57 @@ class DesktopMediaCacheTest {
 
     // ---- 辅助 ----
 
+    /**
+     * 「盘上已经有这一整首」→ 不经过上游就能拿到可播放地址。
+     *
+     * 这是离线播放唯一的入口：断网时解析必定失败，只有完全不依赖上游地址才能命中。
+     * 断言的落点是「能读到字节且上游一次都没被调用」。
+     */
+    @Test
+    fun localUrlIfCachedServesFileWithoutUpstream() {
+        val key = MediaCacheKey.of("kw", "offline-1", "flac")
+        upstream.close() // 上游从一开始就不在：模拟断网，任何回源都会失败。
+        DesktopMediaCache(cacheDir = cacheDir()).use { cache ->
+            // 冷启动时盘上还没有字节。
+            assert(cache.localUrlIfCached(key) == null) { "盘上没有文件时不该给出地址" }
+
+            // 按 sha1 预置字节，模拟「上次运行缓存过」。
+            File(cacheDir(), MediaCacheKey.fileName(key)).writeBytes(payload)
+
+            val url = cache.localUrlIfCached(key)
+            assert(url != null) { "盘上有整首时应给出代理地址" }
+            assert(url!!.startsWith("http://127.0.0.1:")) { "应是回环地址，实际 $url" }
+            assert(url.endsWith("/media/${MediaCacheKey.fileName(key)}")) {
+                "地址里应是 平台:ID:音质 的 sha1，实际 $url"
+            }
+            // 这个地址必须真的能读出字节（而不是只拼了个字符串）。
+            val response = get(url)
+            assert(response.statusCode() == 200) { "离线命中应回 200，实际 ${response.statusCode()}" }
+            assert(response.body().contentEquals(payload)) { "离线命中应拿到完整字节" }
+        }
+    }
+
+    /**
+     * [DesktopMediaCache.clear] 只删字节不删登记，所以「索引里有」不等于「盘上有」。
+     *
+     * 这一条钉住 [localUrlIfCached] 的第三个条件：清空缓存之后必须回到联网解析，
+     * 否则会给出一个只能回 502 的地址，表现为「点了清空缓存，歌放不出来了」。
+     */
+    @Test
+    fun localUrlIfCachedMissesAfterClear() {
+        val key = MediaCacheKey.of("kw", "offline-2", "flac")
+        DesktopMediaCache(cacheDir = cacheDir()).use { cache ->
+            val url = cache.register(key, upstream.url("g.flac")) ?: error("代理没起来")
+            assert(get(url).statusCode() == 200) // 落盘
+            assert(cache.localUrlIfCached(key) != null) { "落盘后应命中" }
+
+            cache.clear()
+            assert(cache.localUrlIfCached(key) == null) {
+                "清空字节后必须回到「未命中」——登记还在，但文件已经没了"
+            }
+        }
+    }
+
     /** 每个用例一份临时缓存目录；同一用例里多次调用拿到的是同一个（淘汰用例要复查）。 */
     private fun cacheDir(): File =
         temp.root.resolve("media").apply { mkdirs() }

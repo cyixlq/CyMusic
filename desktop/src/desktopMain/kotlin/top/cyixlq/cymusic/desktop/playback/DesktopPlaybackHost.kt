@@ -259,6 +259,19 @@ class DesktopPlaybackHost(
             coordinator.reportError(message)
             return ""
         }
+        // 先查缓存，**再**解析。
+        //
+        // 顺序是这里唯一要紧的事：断网时 `resolve()` 必定失败（插件要走网络拿最终地址），
+        // 而缓存命中根本不需要上游地址。Android 的 `CacheDataSource` 在数据源层介入，
+        // 天然就是「先缓存后解析」；桌面的代理却要在解析之后才拿到地址，
+        // 于是断网必挂——即使整首字节就躺在盘上。
+        //
+        // 缓存键与 `proxyUrlOr` 用同一个函数构造，两条路径命中同一份文件。
+        val cacheKey = MediaCacheKey.of(platform, songId, qualityId)
+        mediaCache?.localUrlIfCached(cacheKey)?.let { cached ->
+            CLog.i(TAG, "cache hit, play offline: $platform:$songId at $qualityId")
+            return cached
+        }
         // 地址解析要用 `Song` 而不是条目里的 `extras`：插件要读平台的 `extra` 字段
         // （kg 的 hash、tx 的 songmid 等），那部分只在原始 Song 上。
         val result = runCatching {
@@ -274,7 +287,7 @@ class DesktopPlaybackHost(
         return when (result) {
             is PlayUrlResult.Success -> {
                 CLog.i(TAG, "resolved $platform:$songId at $qualityId: ${result.url.take(100)}")
-                proxyUrlOr(result.url, MediaCacheKey.of(platform, songId, qualityId))
+                proxyUrlOr(result.url, cacheKey)
             }
             PlayUrlResult.Timeout -> {
                 val message = "解析播放地址超时：${item.title}（音质 $qualityId）"

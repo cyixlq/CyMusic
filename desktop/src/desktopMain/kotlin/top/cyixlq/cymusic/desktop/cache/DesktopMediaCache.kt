@@ -134,6 +134,43 @@ class DesktopMediaCache(
     }
 
     /**
+     * 「盘上已经有这一整首」时返回代理地址，否则 null。
+     *
+     * 与 [register] 的分工：那个是「解析出了上游地址，登记一下顺便走代理」，
+     * 这个是「**还没解析**，先看看盘上有没有」。后者是离线播放唯一的入口——
+     * 断网时解析必定失败，只有完全不依赖上游地址才能命中缓存。
+     *
+     * 判据**以磁盘为准**，不看索引：缓存的语义就是「盘上有没有字节」。
+     * 索引只是 [restoreIndex] 在启动时的一次快照，之后才落盘的文件（外部拷入、
+     * 或者构造之后才写入）索引里没有，但那首照样应该能播。
+     *
+     * 因此两个条件缺一不可，任一条不成立都返回 null、让调用方回到联网解析：
+     * - 代理起来了（[baseUrl] 非 null）；
+     * - 文件**存在且非空**（[clear] 只删字节不删登记，所以登记在也不代表有字节）。
+     *
+     * 有意**不看** `SettingsStore.cacheWritesEnabled()`：那个开关管的是「允许写入」，
+     * 读取缓存从来不受它限制（见 AGENTS.md「是否走缓存由 settings 现读」）。
+     * 用户关了缓存但盘上还有字节时，断网仍然应该能播出来。
+     */
+    fun localUrlIfCached(cacheKey: String): String? {
+        if (server == null || closed.get()) return null
+        val base = baseUrl ?: return null
+        val hash = MediaCacheKey.fileName(cacheKey)
+        val entry = entries[hash] ?: run {
+            val file = File(cacheDir, hash)
+            if (!file.isFile || file.length() <= 0L) return null
+            entries.computeIfAbsent(hash) { Entry(null, null, file) }
+        }
+        if (!entry.file.isFile || entry.file.length() <= 0L) return null
+        // 补登记：上次运行留下的条目 key 为 null，补上之后 `contentTypeOf` 才能
+        // 按真实音质给出 `audio/flac` 之类的类型（不再一律回落到 audio/mpeg）。
+        entry.key = cacheKey
+        // 命中即算「用过」，参与 LRU 排序；否则反复离线播的这首会被当成最旧的先淘汰。
+        touch(entry)
+        return "$base$PATH_PREFIX$hash"
+    }
+
+    /**
      * 告知「当前正在播放哪首」，淘汰器跳过它。
      *
      * 由播放宿主在切歌观察者里调用（与 Android 的 `MediaCache.protectCurrentSong` 对齐）。
