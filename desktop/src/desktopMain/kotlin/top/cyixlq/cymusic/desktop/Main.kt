@@ -124,6 +124,22 @@ fun main() {
             onExit = quitApp,
         )
 
+        // 桌面歌词：设置里开启后才显示，独立的置顶透明窗口。
+        //
+        // **必须放在主 `Window` 外面**。它是第二个顶层窗口，与主窗口互不隶属；
+        // 曾放在主窗口的内容作用域里，结果主窗口 `visible = false` 后内容组合停止
+        // 调度，歌词窗口跟着不再重组——表现为「关掉主窗口后歌词卡住不动」。
+        //
+        // 它只用到 `LocalDensity`（由 `Window` 自己提供）与 `MaterialTheme`，
+        // 后者需要在外面补上，否则排版会读到默认的 Material3 值。
+        DesktopTheme {
+            DesktopLyricWindow(
+                state = playback,
+                visible = true,
+                onCloseRequest = { /* 由设置页控制显隐，这里不做处理 */ },
+            )
+        }
+
         Window(
             onCloseRequest = {
                 // 关闭按钮 = 隐藏窗口，不退出进程。
@@ -210,12 +226,6 @@ fun main() {
                 )
                 onDispose { MediaKeyHandler.unregister() }
             }
-            // 桌面歌词：设置里开启后才显示，独立的置顶透明窗口。
-            DesktopLyricWindow(
-                state = playback,
-                visible = true,
-                onCloseRequest = { /* 由设置页控制显隐，这里不做处理 */ },
-            )
             DesktopApp(host, dependencies)
             }
         }
