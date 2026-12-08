@@ -1513,7 +1513,7 @@ class PlaybackCoordinatorTest {
      * 9f. 切歌后恢复兜底值必须作废，否则下一首的进度会停在上一首恢复出来的秒数。
      */
     @Test
-    fun restoredPositionGuardIsClearedOnTrackChange() = runTest {
+    fun restoredPositionGuardSurvivesTheInitialTrackChange() = runTest {
         val store = PlaybackSnapshotStore(MemoryStringStore())
         val seedEngine = AsyncSeekEngine()
         val seed = coordinator(seedEngine, scope = this, snapshots = store)
@@ -1526,10 +1526,24 @@ class PlaybackCoordinatorTest {
         val restored = coordinator(engine, scope = this, snapshots = store)
         restored.restoreFromSnapshot()
 
-        // 切到另一首：引擎位置是 0（新歌从头开始）。
-        engine.listener?.onTrackChanged(1)
+        // 恢复时引擎会先报 onTrackChanged（setQueue），紧跟着写盘一次。
+        // 此刻 seek 还没落地、引擎报 0——**不能**因此把 42s 写丢。
+        // 这正是「重启后进度不恢复」的直接原因（实测日志里
+        // positionMs=154567 紧跟着 positionMs=0）。
+        engine.listener?.onTrackChanged(0)
         engine.listener?.onSnapshot(engine.snapshot())
-        assertEquals(0L, restored.state.value.position, "切歌后不能还显示上一首恢复出来的 42s")
+        assertEquals(42_000L, restored.state.value.position, "seek 未落地时仍应显示恢复值")
+
+        // 引擎真正报出位置之后，兜底值才作废；此时跟随后者是正确行为。
+        engine.finishSeek()
+        engine.listener?.onSnapshot(engine.snapshot())
+        assertEquals(42_000L, restored.state.value.position, "seek 落地后应与引擎一致")
+
+        // 再切一首（用户主动换歌）：此时应显示新歌的真实位置，而不是旧的兜底值。
+        engine.setQueue(listOf(PlayerEngine.Item("kw:3:320k", "cymusic://kw/3", "歌3", "", null, null)), 0, true)
+        engine.listener?.onTrackChanged(0)
+        engine.listener?.onSnapshot(engine.snapshot())
+        assertEquals(0L, restored.state.value.position, "主动切歌后不应残留上一首的恢复值")
     }
     /**
      * 本地歌必须把 `localUri` 原样写进引擎条目，不能走 `playUri` 解析。
@@ -1600,6 +1614,10 @@ private class AsyncSeekEngine : PlayerEngine {
     override fun setQueue(items: List<PlayerEngine.Item>, startIndex: Int, playWhenReady: Boolean) {
         this.items.clear(); this.items.addAll(items)
         index = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        // 换队列 = 从新歌开头起播，位置必须归零。
+        // 不重置会让上一条用例留下的位置串到这一首上。
+        reportedPosition = 0L
+        realPosition = 0L
     }
     override fun replaceItem(index: Int, item: PlayerEngine.Item) { if (index in items.indices) items[index] = item }
     override fun append(items: List<PlayerEngine.Item>) { this.items.addAll(items) }

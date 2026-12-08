@@ -128,6 +128,15 @@ class PlaybackCoordinator(
     private var pendingRestoredPositionMs: Long? = null
 
     /**
+     * [pendingRestoredPositionMs] 属于哪一条（引擎条目的 `key`）。
+     *
+     * 用它区分两种切歌：**恢复自身**导致的条目切换（setQueue 后引擎先报
+     * onTrackChanged、位置还是 0）必须继续兜住；而用户主动换到别的歌时，
+     * 旧兜底值立刻作废，否则新歌会显示上一首恢复出来的秒数。
+     */
+    private var pendingRestoredItemKey: String? = null
+
+    /**
      * 当前这条曲目的引擎失败是否已经计过数。
      *
      * libVLC 对同一个坏媒体可能连发多次 `error`（解析一次、解码一次），
@@ -160,9 +169,12 @@ class PlaybackCoordinator(
             applySnapshot(snapshot)
         }
         override fun onTrackChanged(index: Int) {
-            // 切歌意味着「恢复位置」这件事结束了，兜底值必须作废，
-            // 否则下一首的进度会一直停在上一首恢复出来的秒数。
-            pendingRestoredPositionMs = null
+            // **不要在这里清 `pendingRestoredPositionMs`**。
+            //
+            // 恢复快照时引擎会先报一次 `onTrackChanged`（setQueue），随后才 `seekTo`；
+            // 而 seek 是异步的，这一刻引擎报的位置还是 0。若在这里作废兜底值，
+            // 紧接着的写盘就会把「恢复出来的 154567」覆盖成 0——重启后进度就丢了。
+            // 兜底值由 `applySnapshot` 在引擎报出**非零**位置时清除，那才是真的到位了。
             // 换歌先清空/重对齐歌词：当前曲目往往还没有歌词（异步加载），
             // 此时必须清空而不是留着上一首的——继续显示会与音频对不上。
             //
@@ -256,11 +268,23 @@ class PlaybackCoordinator(
     private fun applySnapshot(snapshot: PlayerEngine.Snapshot) {
         // 恢复快照后引擎的 seek 还没落地，它报的位置是 0。在引擎真正报出位置之前，
         // 用恢复值兜住，避免进度条从 0 开始、也避免心跳把它写回快照。
+        // 只有当引擎当前条目**仍是恢复的那一条**时，兜底值才有效。
+        // 用户切到别的歌（条目变了）就立即作废。
+        if (pendingRestoredPositionMs != null &&
+            pendingRestoredItemKey != engine.currentItem()?.key
+        ) {
+            pendingRestoredPositionMs = null
+            pendingRestoredItemKey = null
+        }
         val restored = pendingRestoredPositionMs
         val effectivePosition = if (restored != null && snapshot.positionMs <= 0L) {
             restored
         } else {
-            if (restored != null) pendingRestoredPositionMs = null
+            // 引擎报出非零位置 = seek 已落地，兜底值功成身退。
+            if (restored != null) {
+                pendingRestoredPositionMs = null
+                pendingRestoredItemKey = null
+            }
             snapshot.positionMs
         }
         _state.update {
@@ -804,6 +828,7 @@ class PlaybackCoordinator(
         // `time()` 都要等一次 seek 完成才更新），紧接着的 `syncFromEngine()` 会把
         // 引擎此刻读到的 0 覆盖上来，播放页进度条于是从 0 开始。
         pendingRestoredPositionMs = restoredPosition
+        pendingRestoredItemKey = engine.currentItem()?.key
         // 状态里也要立刻落位：`syncQueueState` 只更新队列字段，不会带上位置；
         // 不在这里写的话，播放页进度条会一直停在 0 直到引擎报出真实位置。
         _state.update { it.copy(position = restoredPosition) }
@@ -904,6 +929,9 @@ class PlaybackCoordinator(
             songs = songs,
             currentIndex = if (itemCount == 0) 0 else engine.currentIndex().coerceIn(0, itemCount - 1),
             position = positionOverrideMs
+                // 恢复后引擎还没 seek 到位（报 0）时，用恢复值兜住，别把 0 写进快照。
+                // 只在当前条目仍是「恢复的那一条」时生效：用户切歌后不该再沿用。
+                ?: pendingRestoredPositionMs?.takeIf { pendingRestoredItemKey == engine.currentItem()?.key }
                 ?: if (itemCount == 0) 0L else engine.snapshot().positionMs.coerceAtLeast(0L),
             mode = persistedModeOf(state.value.playMode),
             shuffleEnabled = state.value.playMode == PlayMode.SHUFFLE_ORDER,
