@@ -240,10 +240,13 @@ class VlcPlayerEngine(
                         (System.getProperty("jna.library.path") ?: ""),
                 )
             }
-            // plugins 目录存在才传 `--plugin-path`：Linux 依赖系统装的 VLC 时，
+            // plugins 目录由 `VlcRuntime` 给出，不从库目录推：macOS 的库在 `<root>/lib`、
+            // 插件在 `<root>/plugins`，两者不是兄弟关系。
+            //
+            // 只有插件目录存在才传 `--plugin-path`：Linux 依赖系统装的 VLC 时，
             // 它的插件在系统路径下，多传一个空目录反而会覆盖掉那边的搜索。
-            val pluginsDir = runtimeDir?.let { File(it, "plugins") }
-            val f = if (pluginsDir != null && pluginsDir.isDirectory) {
+            val pluginsDir = VlcRuntime.pluginsDir()
+            val f = if (pluginsDir != null) {
                 MediaPlayerFactory("--plugin-path=${pluginsDir.absolutePath}")
             } else {
                 MediaPlayerFactory()

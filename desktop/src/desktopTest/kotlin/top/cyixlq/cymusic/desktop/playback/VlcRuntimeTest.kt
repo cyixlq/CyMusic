@@ -36,8 +36,11 @@ class VlcRuntimeTest {
             "缺少核心库 $missing（目录 $dir）；实际内容：${dir.list()?.take(10)}"
         }
 
-        val plugins = File(dir, "plugins")
-        assert(plugins.isDirectory) { "缺少 plugins 目录：$dir" }
+        // 插件目录**必须**通过 `pluginsDir()` 取，不能从库目录推：
+        // macOS 的库在 `<root>/lib`、插件在 `<root>/plugins`，不是兄弟关系。
+        val plugins = VlcRuntime.pluginsDir()
+        assert(plugins != null) { "缺少 plugins 目录（库目录 $dir）" }
+        plugins!!
         val ext = VlcRuntime.pluginExtension
         val pluginCount = plugins.walkTopDown().count { it.extension == ext }
         assert(pluginCount > 30) {

@@ -34,6 +34,11 @@ KEEP_DIRS="codec access demux audio_filter audio_mixer audio_output misc packeti
 # 视频专用编解码器即使在这些目录里也剔除（本项目只播音频）。
 DROP_PATTERN="x265|x264|dav1d|aom|libass|zvbi|qsv|theora|vpx|mpeg2|schroedinger|svcdsub|spu"
 
+# macOS 的插件平铺在 plugins/ 下，没有目录可以筛选，只能按文件名排除。
+# **不能用白名单前缀**：实测解码器叫 libavcodec_plugin.dylib，不以 libcodec_ 开头，
+# 白名单会把它和绝大多数解码器一起漏掉（表现为能加载 libVLC 但没声音）。
+MACOS_DROP_PATTERN="^(lib)?(video|vout|visual|skins2?|qt_|ncurses|lua_|gl_|egl_|libplacebo_|d3d|yuv|i420|i422|yuy2|yv12|yuvp|scene_|spu|subsdec|substext|zvbi|svcdsub|x265|x264|dav1d|aom|theora|vpx|daala|schroedinger|mpeg2)"
+
 # -----------------------------------------------------------------------------
 # macOS：从官方 dmg 里取出 VLC.app 的 lib 目录与 plugins
 # -----------------------------------------------------------------------------
@@ -68,27 +73,43 @@ prepare_macos() {
         exit 1
     fi
 
-    mkdir -p "$TARGET"
-    echo "复制核心库"
-    cp -f "$APP_LIB/libvlc.dylib" "$APP_LIB/libvlccore.dylib" "$TARGET/"
+    mkdir -p "$TARGET/lib"
+    echo "复制核心库到 lib/"
+    # 官方 dmg 里 libvlc.dylib 是指向 libvlc.5.dylib 的软链。
+    # 用 cp -L 解引用，避免在非 HFS+ 文件系统上拷成 0 字节的坏文件。
+    cp -fL "$APP_LIB/libvlc.5.dylib"     "$TARGET/lib/libvlc.dylib"
+    cp -fL "$APP_LIB/libvlccore.9.dylib" "$TARGET/lib/libvlccore.dylib"
 
-    echo "复制插件（仅音频相关目录）"
+    # 官方 dmg 的插件**平铺**在 plugins/ 下（不像 Windows 分 codec/access 子目录）。
+    # 只能按文件名排除，不能用白名单前缀——解码器叫 libavcodec_plugin.dylib，
+    # 并不以 libcodec_ 开头。
+    echo "复制插件（排除视频/界面类）"
     MANIFEST="$TARGET/plugins.list"
     : > "$MANIFEST"
-    for dir in $KEEP_DIRS; do
-        [ -d "$APP_PLUGINS/$dir" ] || continue
-        mkdir -p "$TARGET/plugins/$dir"
-        for f in "$APP_PLUGINS/$dir"/*.dylib; do
-            [ -f "$f" ] || continue
-            base="$(basename "$f")"
-            # 用 grep -Ei，兼容 macOS 的 BSD grep。
-            if printf '%s' "$base" | grep -Eiq "$DROP_PATTERN"; then continue; fi
-            cp -f "$f" "$TARGET/plugins/$dir/"
-            printf '%s/%s\n' "$dir" "$base" >> "$MANIFEST"
-        done
+    mkdir -p "$TARGET/plugins"
+    for f in "$APP_PLUGINS"/*.dylib; do
+        [ -f "$f" ] || continue
+        base="$(basename "$f")"
+        # 用 grep -Ei，兼容 macOS 的 BSD grep。
+        if printf '%s' "$base" | grep -Eiq "$MACOS_DROP_PATTERN"; then continue; fi
+        cp -f "$f" "$TARGET/plugins/"
+        printf '%s\n' "$base" >> "$MANIFEST"
     done
     # 排序让产物可复现（同样的输入得到同样的清单）。
     sort -o "$MANIFEST" "$MANIFEST"
+
+    # @rpath → @loader_path：VLC.app 的主程序里写了 LC_RPATH，我们的 Java 应用没有。
+    # 不改的话，库即使都在同一目录，dyld 也解析不到。
+    if command -v install_name_tool >/dev/null 2>&1; then
+        for f in "$TARGET/lib"/*.dylib "$TARGET/plugins"/*.dylib; do
+            [ -f "$f" ] || continue
+            install_name_tool -change @rpath/libvlccore.dylib @loader_path/libvlccore.dylib "$f" 2>/dev/null || true
+            install_name_tool -change @rpath/libvlc.dylib @loader_path/libvlc.dylib "$f" 2>/dev/null || true
+        done
+        install_name_tool -id @loader_path/libvlc.dylib     "$TARGET/lib/libvlc.dylib" 2>/dev/null || true
+        install_name_tool -id @loader_path/libvlccore.dylib "$TARGET/lib/libvlccore.dylib" 2>/dev/null || true
+        echo "已把 @rpath 修正为 @loader_path"
+    fi
 
     echo "完成：$(wc -l < "$MANIFEST" | tr -d ' ') 个插件 → $TARGET"
 }

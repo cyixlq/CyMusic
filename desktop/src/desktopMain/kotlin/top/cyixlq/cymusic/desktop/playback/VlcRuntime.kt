@@ -55,13 +55,25 @@ object VlcRuntime {
     /**
      * 核心库文件（相对资源根）。
      *
+     * 各平台的资源布局不同，这一点必须与提取脚本产出的结构严格一致：
+     *
+     * | 平台 | 资源内路径 |
+     * |---|---|
+     * | Windows | `vlc/libvlc.dll`（放在根） |
+     * | macOS | `vlc/lib/libvlc.dylib`（放 `lib/` 子目录） |
+     * | Linux | `vlc/libvlc.so.5`（放在根） |
+     *
+     * macOS 用 `lib/` 是因为官方 VLC.app 就是这个布局，且 `install_name_tool`
+     * 把依赖改成了 `@loader_path/...`——它按**加载者自身所在目录**解析，
+     * 所以核心库与插件必须保持提取时的相对关系。
+     *
      * Linux 的 `libvlc.so.5` 是 soname，`libvlc.so` 通常是指向它的软链；
      * 两者都要带上——loader 找 soname，而部分插件按不带版本的名字找。
      * 缺失的条目会被 [copyResource] 跳过，不会让整个解压失败。
      */
     private val coreFiles: List<String> = when (platform) {
         Platform.WINDOWS -> listOf("libvlc.dll", "libvlccore.dll")
-        Platform.MACOS -> listOf("libvlc.dylib", "libvlccore.dylib")
+        Platform.MACOS -> listOf("lib/libvlc.dylib", "lib/libvlccore.dylib")
         // Linux 的 .so 版本号随 VLC 版本变（3.0.x 均为 .so.5），两种名字都试。
         Platform.LINUX -> listOf("libvlc.so.5", "libvlc.so", "libvlccore.so.9", "libvlccore.so")
         Platform.UNKNOWN -> emptyList()
@@ -75,19 +87,46 @@ object VlcRuntime {
         Platform.UNKNOWN -> ""
     }
 
-    /** 主核心库名（存在性判据）。 */
+    /** 主核心库**相对资源根**的路径（存在性判据）。 */
     private val primaryCore: String = when (platform) {
         Platform.WINDOWS -> "libvlc.dll"
-        Platform.MACOS -> "libvlc.dylib"
+        Platform.MACOS -> "lib/libvlc.dylib"
         Platform.LINUX -> "libvlc.so.5"
         Platform.UNKNOWN -> ""
     }
+
+    /**
+     * 动态库实际所在目录（相对解压根）。
+     *
+     * `NativeLibrary.addSearchPath` 与 `jna.library.path` 都要指向**库所在的**
+     * 那个目录，而不是解压根：macOS 的库在 `lib/` 下，指到根会找不到。
+     */
+    internal val libraryDirName: String = if (platform == Platform.MACOS) "lib" else ""
 
     @Volatile
     private var installedDir: File? = null
 
     /**
-     * 确保运行时可用，返回含核心库的目录；失败返回 null。
+     * 插件目录；不存在时返回 null。
+     *
+     * **必须由这里给出，不能让调用方从库目录推**：macOS 的库在 `<root>/lib`、
+     * 插件在 `<root>/plugins`，两者不是兄弟关系，用 `File(库目录, "plugins")`
+     * 会算成 `<root>/lib/plugins`（不存在），表现为「能加载 libVLC 但解不出音频」。
+     */
+    fun pluginsDir(): File? {
+        val libDir = ensure() ?: return null
+        // 解压根 = 库目录去掉 `lib/` 那一层（macOS），其余平台就是库目录本身。
+        val root = if (libraryDirName.isEmpty()) libDir else libDir.parentFile ?: return null
+        return File(root, "plugins").takeIf { it.isDirectory }
+    }
+
+    /**
+     * 确保运行时可用，返回**库文件所在目录**；失败返回 null。
+     *
+     * 返回的目录直接用于 `NativeLibrary.addSearchPath` 与 `jna.library.path`，
+     * 因此必须是「`libvlc` 就在这一层」的目录：
+     * - Windows / Linux：解压根（`vlc/`）
+     * - macOS：解压根下的 `lib/`
      *
      * 查找顺序：
      * 1. 已解压过的版本化目录（复用）
@@ -105,15 +144,16 @@ object VlcRuntime {
 
         // 1. 复用已解压的
         val target = installDir()
-        if (File(target, primaryCore).isFile) {
-            installedDir = target
-            return target
+        libDirOf(target)?.let {
+            installedDir = it
+            return it
         }
 
-        // 2. 环境变量覆盖（开发机已装 VLC 时省去解压）
+        // 2. 环境变量覆盖（开发机已装 VLC 时省去解压）。
+        //    这里给的是**库目录本身**（用户按 `VLCJ_LIBVLC_PATH` 的惯例指向库所在处）。
         System.getenv("VLCJ_LIBVLC_PATH")?.takeIf { it.isNotBlank() }?.let { path ->
             val dir = File(path)
-            if (File(dir, primaryCore).isFile) {
+            if (File(dir, libFileName).isFile) {
                 installedDir = dir
                 return dir
             }
@@ -121,14 +161,27 @@ object VlcRuntime {
 
         // 3. 从 classpath 解压
         runCatching { extract(target) }.getOrNull()?.let { extracted ->
-            if (File(extracted, primaryCore).isFile) {
-                installedDir = extracted
-                return extracted
+            libDirOf(extracted)?.let {
+                installedDir = it
+                return it
             }
         }
 
         // 4. 系统安装的 VLC
         return systemVlcDir()?.also { installedDir = it }
+    }
+
+    /** 库文件名（不带目录）。 */
+    private val libFileName: String = primaryCore.substringAfterLast('/')
+
+    /**
+     * 解压根 → 库所在目录；该目录里没有核心库时返回 null。
+     *
+     * macOS 的库在 `lib/` 子目录，其余平台直接在根。
+     */
+    private fun libDirOf(root: File): File? {
+        val dir = if (libraryDirName.isEmpty()) root else File(root, libraryDirName)
+        return dir.takeIf { File(it, libFileName).isFile }
     }
 
     /** 解压目标目录。Windows 放 `%LOCALAPPDATA%`，其他平台放 `~/.cache`。 */
@@ -142,7 +195,8 @@ object VlcRuntime {
 
     private fun extract(target: File): File {
         target.mkdirs()
-        if (!File(target, primaryCore).isFile) {
+        // 解压根下还没有核心库时才解压（`libDirOf` 处理 macOS 的 lib/ 子目录）。
+        if (libDirOf(target) == null) {
             coreFiles.forEach { copyResource(it, File(target, it)) }
             copyPlugins(target)
         }
@@ -210,6 +264,6 @@ object VlcRuntime {
         }
         return candidates
             .map(::File)
-            .firstOrNull { File(it, primaryCore).isFile }
+            .firstOrNull { File(it, libFileName).isFile }
     }
 }
