@@ -1,51 +1,57 @@
 package top.cyixlq.cymusic.desktop
 
 import java.io.File
+import java.net.URLEncoder
 
 /**
  * 本地文件 → 可以交给 libVLC / Coil 的 `file://` URI。
  *
- * **不要直接用 `File.toURI()`**：在 Windows 上它给出的是**单斜杠** `file:/D:/a.mp3`。
- * 这条地址有两处会坏：
- * - vlcj（4.12.1）用 `MediaResourceLocator.MRL_LOCATION_PATTERN = ".+://.*"` 判断
- *   这是不是网络地址，单斜杠不匹配 → 落到 `libvlc_media_new_path("file:/D:/a.mp3")`，
- *   libVLC 把 `file:` 当成相对路径的一部分，播不出来；
- * - Coil 解析 `file:/D:/…` 时会把 scheme 认成 `file:/D`，`isFileUri()` 为 false，
- *   封面静默加载失败。
+ * 三个坑叠在一起，缺一个都播不出来（都用 bundled libVLC 3.0.24 实测过）：
  *
- * 注意这不止 Windows：Unix 上 `File.toURI()` 同样给 `file:/home/...`，一样落到
- * `new_path`。三斜杠 `file:///D:/a.mp3` 两端都正常。
+ * **1. 单斜杠**。`File.toURI()` 在 Windows 上给 `file:/D:/a.mp3`。vlcj 用
+ * `MediaResourceLocator.MRL_LOCATION_PATTERN = ".+://.*"` 判断这是不是网络地址，
+ * 单斜杠不匹配 → 落到 `libvlc_media_new_path("file:/D:/a.mp3")`，播不出来。
+ * Coil 也会把 scheme 认成 `file:/D`，封面静默加载失败。Unix 上同样给单斜杠。
+ *
+ * **2. 非 ASCII 必须百分号编码**。`Path.toUri()` 只编码空格这类「必须」编码的字符，
+ * **中文原样保留**；而 vlcj 的 `NativeUri.encodeUri` 只处理「无 scheme」的路径——
+ * `file:` 开头会让它直接放行。中文路径进 `libvlc_media_new_location` 就失败：
+ *
+ * ```
+ * file:///D:/Music/太阳之子/I_Do.flac        prepare=true  state=ERROR
+ * file:///D:/Music/%E5%A4%AA%E9%98%B3...    prepare=true  state=PLAYING
+ * ```
+ *
+ * 这一条最隐蔽：文件存在、路径正确、日志看着也对，只有真正交给 libVLC 才失败。
+ *
+ * **3. UNC 要 5 个斜杠**。`Path.toUri()` 与 `File.toURI()` 分别给 2 / 4 个斜杠，
+ * 而 libVLC 的 `vlc_uri2path` 对 4 斜杠会丢主机名（`\NAS\...`），可能播到同名本地文件。
+ * 只有 5 个斜杠同时满足「`File(URI)` 能还原」「匹配 `.+://.*`」「libVLC 解码一致」。
  *
  * 更早还修过「空地址」：空串同样落到 `new_path`，libVLC 会把当前工作目录当媒体
- * 播放（见 `VlcPlayerEngine.playCurrent` 的长注释）。单斜杠是同一个兜底函数的
- * 另一种触发方式。
- *
- * **UNC 路径要用 5 个斜杠**，这是唯一同时满足三个条件的写法：
- * - `File(URI)` 能还原（删除文件、读内嵌歌词都靠它）；
- * - 匹配 `.+://.*`（vlcj 才会走 `libvlc_media_new_location`）；
- * - **libVLC 的 `vlc_uri2path` 解出来的路径与 `File(URI)` 一致**。
- *
- * 实测（直接调 bundled libVLC 3.0.24 的 `vlc_uri2path`，目标 `\\NAS\Music\song.mp3`）：
- *
- * ```
- * file:////NAS/Music/song.mp3   File=\\NAS\Music\song.mp3   vlc=\NAS\Music\song.mp3   主机名被当成相对路径（错）
- * file://///NAS/Music/song.mp3  File=\\NAS\Music\song.mp3   vlc=\\NAS\Music\song.mp3  正确
- * file://NAS/Music/song.mp3     File 抛异常                  vlc=\\NAS\Music\song.mp3  删除/歌词失效
- * ```
- *
- * `Path.toUri()` 给 2 斜杠（authority 形式），`File.toURI()` 给 4 斜杠——两者都不满足，
- * 因此 UNC 这里手工补成 5 斜杠。
+ * 播放（见 `VlcPlayerEngine.playCurrent` 的长注释）。
  *
  * @param file 本地文件（存在与否都行，这里只做路径格式化）
  */
 fun File.toPlayableUri(): String {
     val path = absolutePath
     val isUnc = path.startsWith("\\\\") || path.startsWith("//")
-    // 非 UNC：Path.toUri() 给出 file:///D:/...（三斜杠）。
-    val uri = toPath().toUri().toString()
-    if (!isUnc) return uri
-    // UNC：Path.toUri() 给出 file://NAS/...（authority=NAS）。把 scheme 后面统一补到
-    // 5 个斜杠，得到 file://///NAS/...：authority 为空（File(URI) 能还原），
-    // 且 libVLC 的 vlc_uri2path 解出 \\NAS\... 与 File(URI) 一致。
-    return "file:" + "///" + uri.removePrefix("file:")
+    // 统一成正斜杠后再逐段编码。驱动器冒号（`D:`）是 URI 里合法的，
+    // 所以整段编码后要还原 `%3A`，否则 `file:///D%3A/...` 反解不回来。
+    val normalized = path.replace('\\', '/')
+    val encoded = normalized.split('/').joinToString("/") { segment ->
+        if (segment.isEmpty()) segment
+        else URLEncoder.encode(segment, "UTF-8")
+            .replace("+", "%20")   // URLEncoder 把空格编成 +，URI 里必须是 %20
+            .replace("%3A", ":")   // 驱动器冒号保留
+    }
+    return if (isUnc) {
+        // file://///NAS/...（scheme 后 5 个斜杠）：authority 为空，File(URI) 能还原，
+        // libVLC 也解得出 \\NAS\...
+        "file:" + "////" + encoded
+    } else {
+        // 归一化后 `absolutePath` 以 `D:` 开头（Windows）或 `/` 开头（Unix），
+        // 统一补成 `file:///` + 去开头的路径，得到三斜杠形式。
+        "file:///" + encoded.trimStart('/')
+    }
 }

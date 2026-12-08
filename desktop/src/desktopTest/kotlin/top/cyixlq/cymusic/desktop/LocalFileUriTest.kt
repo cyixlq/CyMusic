@@ -92,4 +92,47 @@ class LocalFileUriTest {
         assertTrue("空格应编码成 %20，实际：$uri", uri.contains("%20"))
         assertEquals("仍应是一个可解析的 file URI", "file", java.net.URI(uri).scheme)
     }
+
+    /**
+     * **非 ASCII 路径必须百分号编码**——这是「本地歌播放失败」的真正根因。
+     *
+     * 实测 bundled libVLC 3.0.24：
+     * ```
+     * file:///D:/Music/太阳之子/I_Do.flac      prepare=true  state=ERROR
+     * file:///D:/Music/%E5%A4%AA%E9%98%B3...   prepare=true  state=PLAYING
+     * ```
+     * `Path.toUri()` 不编码中文，而 vlcj 的 `NativeUri.encodeUri` 只处理无 scheme 的
+     * 路径——`file:` 开头直接放行。所以必须在生成时就编码好。
+     */
+    @Test
+    fun nonAsciiPathIsPercentEncoded() {
+        val uri = File("D:/Music/周杰伦/太阳之子/I_Do-周杰伦.flac").toPlayableUri()
+
+        assertFalse("中文必须被编码，实际 $uri", uri.any { it.code > 127 })
+        assertTrue("应含 UTF-8 百分号编码，实际 $uri", uri.contains("%E5%91%A8%E6%9D%B0%E4%BC%A6"))
+        // 编码后仍要能被 File(URI) 还原（删除文件、读内嵌歌词依赖它）。
+        val restored = runCatching { java.io.File(java.net.URI(uri)) }
+        assertTrue("File(URI) 必须能还原，实际 $restored", restored.isSuccess)
+        assertEquals(
+            "还原回来必须是原路径",
+            File("D:/Music/周杰伦/太阳之子/I_Do-周杰伦.flac").absolutePath,
+            restored.getOrNull()?.absolutePath,
+        )
+    }
+
+    /** 驱动器冒号不能被编码成 %3A，否则 File(URI) 认不出盘符。 */
+    @Test
+    fun driveLetterColonIsPreserved() {
+        val uri = File("D:/Music/plain.mp3").toPlayableUri()
+        assertTrue("盘符冒号应保留，实际 $uri", uri.contains("/D:/"))
+        assertFalse("盘符冒号不应被编码，实际 $uri", uri.contains("%3A"))
+    }
+
+    /** 空格编成 %20 而不是 +（URLEncoder 的默认输出）。 */
+    @Test
+    fun spaceUsesPercentTwentyNotPlus() {
+        val uri = File("D:/Music/a b.mp3").toPlayableUri()
+        assertTrue("空格应为 %20，实际 $uri", uri.contains("%20"))
+        assertFalse("不能出现 +，实际 $uri", uri.contains("+"))
+    }
 }
