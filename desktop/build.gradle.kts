@@ -219,6 +219,8 @@ kotlin {
                 implementation(libs.compose.multiplatform.components.resources)
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.vlcj)
+                // 跨平台播放器抽象（暂与 vlcj 并存，第 2 步替换后再删 vlcj）。
+                implementation(libs.mediamp.all)
                 // 本地扫描读 ID3/FLAC 标签与内嵌封面（Android 侧走 MediaMetadataRetriever，
                 // 桌面没有等价物）。LGPL-2.1，只在这一处引入。
                 implementation(libs.jaudiotagger)
