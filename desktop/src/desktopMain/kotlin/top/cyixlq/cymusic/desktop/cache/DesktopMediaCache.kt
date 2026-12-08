@@ -2,6 +2,12 @@ package top.cyixlq.cymusic.desktop.cache
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import top.cyixlq.cymusic.download.DownloadCore
@@ -13,7 +19,6 @@ import java.io.RandomAccessFile
 import java.net.InetSocketAddress
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantReadWriteLock
@@ -89,11 +94,26 @@ class DesktopMediaCache(
 
     private val closed = AtomicBoolean(false)
 
+    /**
+     * 处理 HTTP 请求的作用域。
+     *
+     * `HttpServer` 只接受 `java.util.concurrent.Executor`，所以不能直接给它协程调度器。
+     * 这里包一层：用 `limitedParallelism(N)` 保留「最多 N 个并发请求」的语义，
+     * 同时把任务生命周期纳入协程——`close()` 时 `cancel()` 一次即可，
+     * 不需要再持有 `ExecutorService` 并 `shutdownNow()`。
+     */
+    private val httpScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO.limitedParallelism(THREADS) + CoroutineName("media-cache"),
+    )
+
+    /** `HttpServer.Executor` 适配器：把每个请求交给 [httpScope]。 */
+    private val httpExecutor = java.util.concurrent.Executor { command ->
+        httpScope.launch { runCatching { command.run() } }
+    }
+
     private val server: HttpServer? = runCatching {
         bind().also { created ->
-            created.executor = Executors.newFixedThreadPool(THREADS) { runnable ->
-                Thread(runnable, "cymusic-media-cache").apply { isDaemon = true }
-            }
+            created.executor = httpExecutor
             created.createContext(PATH_PREFIX, ::handle)
             created.start()
         }
@@ -289,7 +309,8 @@ class DesktopMediaCache(
         if (!closed.compareAndSet(false, true)) return
         runCatching { server?.stop(0) }
             .onFailure { CLog.w(TAG, "媒体缓存代理停止失败", it) }
-        (server?.executor as? java.util.concurrent.ExecutorService)?.shutdownNow()
+        // 取消整个请求作用域：在途请求被中断，排队中的直接丢弃。
+        httpScope.cancel()
         downloads.values.forEach { it.completeExceptionally(IllegalStateException("cache closed")) }
         downloads.clear()
     }

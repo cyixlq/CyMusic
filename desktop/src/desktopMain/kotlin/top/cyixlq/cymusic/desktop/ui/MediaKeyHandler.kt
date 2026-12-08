@@ -84,6 +84,15 @@ private object WindowsMediaKeys {
             ID_PREV to onPrev,
             ID_NEXT to onNext,
         )
+        // **必须保留专用线程，不能换成协程。**
+        //
+        // Win32 的 `RegisterHotKey` 把热键绑定到「调用它的那个线程的消息队列」：
+        // - `messageLoop` 里 `GetCurrentThreadId()` 拿到的 id 就是热键所属线程；
+        // - `uninstall()` 用 `PostThreadMessage(id, WM_QUIT)` 往**同一个**线程投退出信号。
+        //
+        // 协程调度器不保证线程固定（`limitedParallelism(1)` 只限并发数），
+        // 换过去会出现「注册在 A 线程、退出发往 B 线程」，表现为热键永久残留、
+        // 下次注册失败。这与 QuickJS 的线程绑定是同一类约束。
         thread = Thread(::messageLoop, "media-keys").apply {
             isDaemon = true
             start()

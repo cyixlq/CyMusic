@@ -27,6 +27,12 @@ import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.util.Random
 import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
@@ -66,6 +72,18 @@ class MusicPlayerService : MediaSessionService() {
     }
 
     private var sourceEngine: SourceEngine? = null
+
+    /**
+     * 服务级协程作用域。
+     *
+     * `SourceEngine.start()` 是**阻塞**的（最长等 10s 初始化），不能在主线程跑；
+     * 之前用裸 `Thread { }.start()`，换成协程后：
+     * - `onDestroy` 里 `cancel()` 一次即可，不需要再管理 Thread 引用；
+     * - 服务销毁时未完成的启动会被结构化取消。
+     */
+    private val serviceScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineName("MusicPlayerService"),
+    )
     private var mediaSession: MediaSession? = null
     private var player: Player? = null
     private val resolvedPlayUrlByRid = ConcurrentHashMap<String, String>()
@@ -75,7 +93,8 @@ class MusicPlayerService : MediaSessionService() {
         super.onCreate()
         val engine = SourceEngine(AndroidSourcePlatform(applicationContext))
         sourceEngine = engine
-        Thread({ engine.start() }, "SourceEngineBoot").start()
+        // 启动音源引擎（阻塞，最长 10s）：必须离开主线程。
+        serviceScope.launch { runCatching { engine.start() } }
         val httpDataSource = DefaultHttpDataSource.Factory()
             .setUserAgent(USER_AGENT)
             .setDefaultRequestProperties(
@@ -343,6 +362,7 @@ class MusicPlayerService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        serviceScope.cancel()
         sourceEngine?.shutdown()
         sourceEngine = null
         resolvedPlayUrlByRid.clear()

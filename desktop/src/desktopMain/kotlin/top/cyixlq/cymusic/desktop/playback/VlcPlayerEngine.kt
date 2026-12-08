@@ -8,9 +8,17 @@ import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
 import uk.co.caprica.vlcj.player.base.State
 import uk.co.caprica.vlcj.player.embedded.EmbeddedMediaPlayer
 import com.sun.jna.NativeLibrary
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
@@ -76,19 +84,28 @@ class VlcPlayerEngine(
     private val resolveUrl: ((PlayerEngine.Item) -> String)? = null,
 ) : PlayerEngine {
 
-    private val callbackExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "vlc-callback").apply { isDaemon = true }
-    }
+    /**
+     * 回调线程：libVLC 的事件回调不能直接在 VLC 的原生线程上碰应用状态
+     * （那里的调用约定不受我们控制），必须切回一个我们自己的单线程。
+     *
+     * 用协程 `limitedParallelism(1)` 而不是 `newSingleThreadExecutor`：
+     * 语义同样是「串行、先进先出」，但取消是**结构化**的——
+     * 释放时 `cancel()` 一次就把整个作用域连同在途任务一起作废，
+     * 不需要再逐个 `shutdownNow()` 并担心漏掉哪个执行器。
+     */
+    private val callbackScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO.limitedParallelism(1) + CoroutineName("vlc-callback"),
+    )
 
     /**
-     * 解析专用单线程。
+     * 解析专用串行作用域。
      *
-     * 为什么是单线程：解析要跑 QuickJS 插件，而插件运行时本身是单线程的；并发提交
+     * 为什么必须串行：解析要跑 QuickJS 插件，而插件运行时本身是单线程的；并发提交
      * 只会在它内部排队，反而多一层不可控的堆积。串行还让「先点 A 后点 B」的顺序稳定。
      */
-    private val resolverExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "vlc-resolver").apply { isDaemon = true }
-    }
+    private val resolverScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO.limitedParallelism(1) + CoroutineName("vlc-resolver"),
+    )
 
     private var factory: MediaPlayerFactory? = null
     private var player: EmbeddedMediaPlayer? = null
@@ -105,7 +122,7 @@ class VlcPlayerEngine(
     /** 播放模式为 SHUFFLE 时的随机顺序；null 表示按原序。 */
     private var shuffleOrder: IntArray? = null
 
-    private var progressTask: ScheduledFuture<*>? = null
+    private var progressJob: Job? = null
     private var lastSnapshot = PlayerEngine.Snapshot()
 
     /**
@@ -501,8 +518,8 @@ class VlcPlayerEngine(
     }
 
     override fun release() {
-        progressTask?.cancel(false)
-        progressTask = null
+        progressJob?.cancel()
+        progressJob = null
         // 解析线程可能正卡在一次网络请求里；shutdownNow 只是打断它，结果一律作废
         // （回调里还会再查一次 callbackExecutor 是否已关闭）。
         synchronized(this) {
@@ -512,7 +529,9 @@ class VlcPlayerEngine(
             resolving = false
             resolvingItem = null
         }
-        resolverExecutor.shutdownNow()
+        // 取消两个作用域：结构化取消会连带丢弃排队中的任务，
+        // 与旧实现 `shutdownNow()` 的语义一致（在途的网络解析被打断、结果作废）。
+        resolverScope.cancel()
         try {
             player?.release()
             factory?.release()
@@ -521,7 +540,7 @@ class VlcPlayerEngine(
         player = null
         factory = null
         handle = null
-        callbackExecutor.shutdownNow()
+        callbackScope.cancel()
     }
 
     // ---- 内部 ----
@@ -648,17 +667,19 @@ class VlcPlayerEngine(
         // 先把「切到这首了」报上去：解析要联网，期间 UI 必须已经显示这一首而不是上一首。
         post { listener?.onTrackChanged(index) }
         emitSnapshot()
-        resolverExecutor.execute {
+        resolverScope.launch {
             // 排队期间用户可能已经连点了几首：那些任务在这里就作废，别真的去联网解析。
             // 解析最长 30s，一条过期任务就会把它后面所有点歌一起拖住。
-            val stillWanted = synchronized(this) { mySeq == resolveSeq }
-            if (!stillWanted) return@execute
+            val stillWanted = synchronized(this@VlcPlayerEngine) { mySeq == resolveSeq }
+            if (!stillWanted) return@launch
             val url = runCatching { resolve(item) }.getOrNull().orEmpty()
-            if (callbackExecutor.isShutdown) return@execute
-            callbackExecutor.execute {
+            // 切到回调作用域执行 prepare。`isActive` 让「作用域已取消」这条早退
+            // 与旧实现的 `callbackExecutor.isShutdown` 等价。
+            if (!callbackScope.coroutineContext.isActive) return@launch
+            withContext(callbackScope.coroutineContext) {
                 // 结果回来时用户可能已经切歌：只有「还是同一次解析、且队列里这一项
                 // 没被换掉」才允许 prepare。否则晚到的地址会把用户刚点的那首顶掉。
-                val stillMine = synchronized(this) {
+                val stillMine = synchronized(this@VlcPlayerEngine) {
                     if (mySeq == resolveSeq && items.getOrNull(current) === item) {
                         resolving = false
                         resolvingItem = null
@@ -667,21 +688,21 @@ class VlcPlayerEngine(
                         false
                     }
                 }
-                if (!stillMine) return@execute
-                val ap = handle ?: return@execute
+                if (!stillMine) return@withContext
+                val ap = handle ?: return@withContext
                 val idx: Int
                 val intent: Boolean
                 val advanceOnBlank: Boolean
-                synchronized(this) {
+                synchronized(this@VlcPlayerEngine) {
                     idx = current
                     intent = pendingPlay
                     advanceOnBlank = resolvingAutoAdvanceOnBlank
                 }
                 if (url.isBlank()) {
                     // 解析侧已经用 `reportError` 记过文案与失败次数，这里只负责不交给 libVLC。
-                    synchronized(this) { handledItem = item }
+                    synchronized(this@VlcPlayerEngine) { handledItem = item }
                     handleBlankItem(ap, idx, intent, advanceOnBlank)
-                    return@execute
+                    return@withContext
                 }
                 applyPrepared(ap, idx, item, url)
             }
@@ -874,15 +895,21 @@ class VlcPlayerEngine(
         shuffleOrder = null
     }
 
+    /**
+     * 起一个 500ms 的进度心跳，替换上一轮。
+     *
+     * 用协程循环 + `delay` 而不是 `scheduleAtFixedRate`：取消就是 `cancel()` 一下，
+     * 不需要持有并管理 `ScheduledFuture`。放在 [callbackScope] 上还有一个好处——
+     * 释放时它随作用域一起停，不会出现「引擎已释放但心跳还在跑」的窗口。
+     */
     private fun startProgressUpdates() {
-        progressTask?.cancel(false)
-        progressTask = progressExecutor.scheduleAtFixedRate(
-            { emitSnapshot() }, 0, 500, TimeUnit.MILLISECONDS,
-        )
-    }
-
-    private val progressExecutor = Executors.newSingleThreadScheduledExecutor { r ->
-        Thread(r, "vlc-progress").apply { isDaemon = true }
+        progressJob?.cancel()
+        progressJob = callbackScope.launch {
+            while (isActive) {
+                emitSnapshot()
+                delay(PROGRESS_INTERVAL_MS)
+            }
+        }
     }
 
     private fun emitSnapshot() {
@@ -906,8 +933,9 @@ class VlcPlayerEngine(
     }
 
     private fun post(block: () -> Unit) {
-        if (callbackExecutor.isShutdown) return
-        callbackExecutor.execute { runCatching(block) }
+        // 作用域取消后 `launch` 会直接丢弃（不再执行），与旧的 `isShutdown` 早退等价，
+        // 但少了「先查状态再投递」这段本身就有竞态的两步。
+        callbackScope.launch { runCatching(block) }
     }
 
     private companion object {
@@ -919,6 +947,9 @@ class VlcPlayerEngine(
 
         /** 轮询间隔：足够细以尽快推进，又不至于空转。 */
         private const val AWAIT_POLL_MS = 50L
+
+        /** 进度心跳间隔：UI 进度条与歌词都按它刷新。 */
+        private const val PROGRESS_INTERVAL_MS = 500L
     }
 }
 

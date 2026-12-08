@@ -10,7 +10,6 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
-import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -183,6 +182,9 @@ object AndroidPlaybackHost {
             return
         }
         controllerFuture = future
+        // `addListener` 的第二个参数是 Guava 的 `Executor`（`ListenableFuture` 接口要求），
+        // 不能换成协程调度器。这里用「立即在当前线程执行」的 lambda——
+        // 真正的线程切换靠里面的 `scope.launch`，所以不需要 Guava 的 `directExecutor()`。
         future.addListener({
             scope.launch {
                 if (controllerFuture !== future) return@launch
@@ -196,7 +198,7 @@ object AndroidPlaybackHost {
                     pendingActions.clear()
                 }
             }
-        }, MoreExecutors.directExecutor())
+        }, Runnable::run)
     }
 
     /**

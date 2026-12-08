@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import top.cyixlq.cymusic.utils.CLog
@@ -48,7 +49,23 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlResolver {
      */
     private val jsThreadMarker = ThreadLocal<Boolean>()
 
-    /** JS 引擎专用单线程调度器：JS 对象不能跨线程访问。 */
+    /**
+     * JS 引擎专用**单线程**执行器。
+     *
+     * ## 为什么这里必须保留专用线程，不能换成协程调度器
+     *
+     * QuickJS 的 native runtime/context 与创建它的线程**绑定**，跨线程访问会直接崩溃。
+     * 协程里表达「单线程」的常用写法 `Dispatchers.IO.limitedParallelism(1)`
+     * 只保证**并发数为 1**，不保证**线程固定**——线程池会在不同调用间换线程，
+     * 对 QuickJS 是致命的。
+     *
+     * 另外 [shutdown] 需要「投递 close 并等它完成，超时就放弃」这种精确控制，
+     * 依赖 `ExecutorService.submit` 返回的 `Future`。协程的 `join` 没有对应的超时放弃语义
+     * （`withTimeout` 会取消任务，而 close 必须被执行）。
+     *
+     * 真正被协程取代的是**定时器**（`set_timeout` 改成了 `jsScope.launch { delay() }`）
+     * 和桌面端播放器的三个执行器——那些没有线程绑定的约束。
+     */
     private val jsExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(
             {
@@ -63,17 +80,6 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlResolver {
         ).apply { isDaemon = true }
     }
     private val jsDispatcher = jsExecutor.asCoroutineDispatcher()
-
-    /**
-     * 插件 `set_timeout` 的定时器。
-     *
-     * 用单个 `ScheduledExecutorService` 而不是每个定时器新建 `java.util.Timer`：
-     * fish 插件会反复发起轮询（15 分钟一次 + 失败重试），旧实现每条定时器一个线程、
-     * 且从不 cancel，长时间运行会累积 daemon 线程。
-     */
-    private val timerExecutor = Executors.newSingleThreadScheduledExecutor { r ->
-        Thread(r, "SourceEngine-Timer").apply { isDaemon = true }
-    }
 
     /**
      * 兜底异常处理器：任何漏网的协程异常只记录，不落到线程默认 uncaught handler
@@ -162,8 +168,9 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlResolver {
         // （那样的评估会撞上 ensureNotClosed 抛 "Already closed."）。
         // 顺带叫醒可能仍在 start() 里等 latch 的调用方。
         finishInit(succeeded = false)
-        // 定时器先停：shutdown 有多条 return 分支，放在这里保证每条路径都执行到。
-        timerExecutor.shutdownNow()
+        // `jsScope.cancel()` 会连带作废所有待触发的 set_timeout 定时器
+        // （它们现在是该作用域上的 `launch { delay(...) }`），
+        // 不再需要单独的定时器执行器。
         jsScope.cancel()
 
         val close = Runnable {
@@ -365,14 +372,17 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlResolver {
         }
         js.function("__lx_native_call__set_timeout") { args ->
             val id = args[0]
-            val delay = (args[1] as Number).toLong()
-            // 单个调度器复用线程；超时回调仍投回 JS 线程，保证 QuickJs 单线程所有权。
+            val delayMillis = (args[1] as Number).toLong()
+            // 直接在这个 JS 作用域上 `launch { delay(...) }`：
+            // - 超时回调天然回到 JS 线程，保证 QuickJS 的单线程所有权；
+            // - 不需要额外的定时器线程池，也不需要持有/管理 `ScheduledFuture`；
+            // - `shutdown()` 里 `jsScope.cancel()` 会把所有待触发的定时器一起作废，
+            //   不会出现「引擎已停但定时器还在排队」的窗口。
             runCatching {
-                timerExecutor.schedule({
-                    jsScope.launch {
-                        runCatching { callJsNative("__set_timeout__", id.toString()) }
-                    }
-                }, delay, TimeUnit.MILLISECONDS)
+                jsScope.launch {
+                    delay(delayMillis)
+                    runCatching { callJsNative("__set_timeout__", id.toString()) }
+                }
             }.onFailure { CLog.w(TAG, "set_timeout: schedule failed", it) }
             null
         }
