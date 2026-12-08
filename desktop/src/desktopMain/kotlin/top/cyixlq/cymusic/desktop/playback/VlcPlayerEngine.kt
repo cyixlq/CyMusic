@@ -24,6 +24,14 @@ import java.util.concurrent.TimeUnit
  */
 internal interface VlcMediaHandle {
     fun prepare(uri: String)
+
+    /**
+     * 启动媒体但**保持暂停**：VLC 会加载并解析出时长，状态停在 `PAUSED`，
+     * 不会进入播放。这是 vlcj 为「预加载」提供的原生能力
+     * （`MediaApi.startPaused`），比 `prepare` 强——后者不会解析时长。
+     */
+    fun preparePaused(uri: String): Boolean
+
     fun resetMedia()
     fun play()
     fun pause()
@@ -153,34 +161,6 @@ class VlcPlayerEngine(
      * 由 `synchronized(this)` 保护。
      */
     private var pauseAfterReady = false
-
-    /**
-     * 恢复流程进行中：媒体正在被拉起、还没到可 seek 的稳定态。
-     *
-     * 期间 [seekTo] 只缓冲不下发，否则会被 VLC 丢弃。
-     * 由 `synchronized(this)` 保护。
-     */
-    private var restoring = false
-
-    /**
-     * 由 `Media.parsing().parse()` 读到的时长（毫秒）。
-     *
-     * 为什么需要它：VLC 只有在 `play()` 之后才给 `status().length()`，而快照恢复要求
-     * **不能进播放**（否则播放按钮会闪一下）。`parse()` 只读容器元数据、不碰播放器，
-     * 实测能拿到准确时长且 `state` 保持 `NOTHING_SPECIAL`。
-     *
-     * 切歌时清零，避免把上一首的时长带过来。
-     */
-    @Volatile
-    private var parsedDurationMs = 0L
-
-    /**
-     * 快照恢复后、用户还没点播放：媒体已 prepare 但**从未启动**。
-     *
-     * `play()` 看到它就先把 [pendingSeekMs] 应用上去再起播；应用完置 false。
-     * 这样恢复期间既不会拉起播放（按钮不闪），用户点播放时又能从恢复的位置开始。
-     */
-    private var restoredNotStarted = false
 
     /**
      * 已经「处理完」的那一项：prepare 成功或走了空地址分支。
@@ -432,31 +412,11 @@ class VlcPlayerEngine(
     override fun play() {
         // 懒解析期间只记意图：此刻 VLC 里还挂着上一首，直接 play() 会把上一首放出来。
         // 已 prepare 的稳定态行为不变。
-        val (p, restoredSeek) = synchronized(this) {
+        val p = synchronized(this) {
             pendingPlay = true
-            if (prepared) {
-                if (restoredNotStarted) {
-                    // 快照恢复后的第一次播放：媒体当时没被拉起（为了不闪按钮），
-                    // 现在真正启动，并把恢复时缓冲的位置应用上去。
-                    restoredNotStarted = false
-                    val seek = pendingSeekMs
-                    pendingSeekMs = null
-                    handle to seek
-                } else {
-                    handle to null
-                }
-            } else {
-                null to null
-            }
+            if (prepared) handle else null
         }
-        if (p == null) return
-        p.play()
-        if (restoredSeek != null) {
-            // 顺序是 play → setTime：VLC 在媒体就绪前会丢弃 setTime，
-            // 所以要等媒体真正开始加载后再定位。
-            awaitLength(p, RESTORE_READY_TIMEOUT_MS)
-            p.setTime(restoredSeek)
-        }
+        p?.play()
     }
 
     override fun pause() {
@@ -473,25 +433,10 @@ class VlcPlayerEngine(
             // 解析未完成时 VLC 会丢弃 setTime：记下来，prepare 之后立即应用。
             // （恢复快照的进度、换源保持位置都走这条。）
             //
-            // 判据是「解析代数非零 + 还没 prepare」：准备完成的那一刻 `prepared` 才
-            // 归 true，因此 `prepare()` 期间到达的 seek 仍会被缓冲并在随后应用——
-            // 先清标志再 prepare 会让这一段里的 seek 打到还没换掉的旧媒体上，直接丢掉。
-            // 两个窗口都要缓冲：
-            // - 解析期间（`resolveSeq != 0 && !prepared`）：媒体还没 prepare；
-            // - 恢复期间（`restoring`）：媒体正在被 play 拉起、还没进到可 seek 的暂停态。
-            //   这一段不看 `resolveSeq`——本地文件不走解析，它的 `resolveSeq` 可能为 0，
-            //   但恢复流程同样在进行，此时直接写 handle 会被 VLC 丢弃。
-            if (restoring) {
-                pendingSeekMs = positionMs
-                return
-            }
+            // 媒体还没 prepare（解析中 / 队列刚切换）：VLC 会丢弃 setTime，先缓冲。
+            // 准备完成的那一刻 `prepared` 才归 true，因此 `prepare()` 期间到达的 seek
+            // 仍会被缓冲并在随后应用——先清标志再 prepare 会让 seek 打到旧媒体上，直接丢掉。
             if (!prepared) {
-                pendingSeekMs = positionMs
-                return
-            }
-            // 恢复后还没点播放：媒体没启动，此时 setTime 会被丢弃。
-            // 只记下来，等 play() 时一并应用。
-            if (restoredNotStarted) {
                 pendingSeekMs = positionMs
                 return
             }
@@ -660,11 +605,6 @@ class VlcPlayerEngine(
             pendingPlay = playWhenReady
             resolving = false
             resolvingItem = null
-            // 上一首 parse 出来的时长不能带到这一首上：否则新歌没加载完之前
-            // UI 会显示上一首的长度。
-            parsedDurationMs = 0L
-            // 同理：「恢复后待启动」只对恢复的那一首有效，切歌即作废。
-            restoredNotStarted = false
             // 代数每一次「开始播一项」就自增：在途的解析结果一律作废，
             // 不管它属于哪一首（同步路径也要能作废上一首的异步结果）。
             resolveSeq += 1
@@ -754,28 +694,32 @@ class VlcPlayerEngine(
             pauseAfterReady = false
             restore
         }
-        p.prepare(url)
         val seek = synchronized(this) { pendingSeekMs.also { pendingSeekMs = null } }
 
         if (restorePaused) {
-            // 快照恢复：**不让播放器进入播放**，否则播放按钮会闪一下（暂停→播放→暂停）。
+            // 快照恢复：用 `startPaused` —— vlcj 原生的「启动但暂停」。
             //
-            // 时长交给 [parsedDurationMs]（`Media.parsing().parse()` 读出来的），
-            // 那条路只读元数据、完全不碰播放器：实测 `state` 保持 `NOTHING_SPECIAL`。
-            // 位置记在 `pendingSeekMs`，等用户第一次点播放、媒体真正加载后再应用
-            // —— VLC 在媒体就绪前会丢弃 setTime，此刻 seek 也没有意义。
-            // 只读元数据拿时长，播放器全程不启动。
-            parseDuration(url)
+            // 这是唯一正确的做法，实测（bundled libVLC 3.0.24）三种方式对比：
+            //
+            // | 方式 | 时长 | 状态 | 备注 |
+            // |------|------|------|------|
+            // | prepare + pause | -1 | STOPPED | 媒体没加载 |
+            // | parse()（本地） | ✅ 282ms | NOTHING_SPECIAL | 网络流拿不到（10s 仍 -1）|
+            // | **startPaused** | ✅ 282ms 本地 / 2s 网络 | **PAUSED, playing=false** | 两种地址都行 |
+            //
+            // 它既拿到了时长，又**从不进入播放态**，播放按钮不会闪。
+            p.preparePaused(url)
+            awaitLength(p, RESTORE_READY_TIMEOUT_MS)
+            // 此时状态是 PAUSED，setTime 直接生效。
+            if (seek != null) p.setTime(seek)
             synchronized(this) {
-                pendingSeekMs = seek
-                // `prepare()` 已经调过，但媒体**没有** play 起来。保持 prepared = true
-                // 让 `play()` 能拿到 handle；「要先把位置应用上去」这件事单独标记。
                 prepared = true
-                restoredNotStarted = true
+                pendingSeekMs = null
                 pendingPlay = false
             }
             emitSnapshot()
         } else {
+            p.prepare(url)
             if (seek != null) p.setTime(seek)
             // 意图可能在解析期间被 pause()/play() 改过，以此刻的值为准。
             // 队列内部换源也必须维护意图位，否则 playWhenReady() 与实际不符。
@@ -796,33 +740,6 @@ class VlcPlayerEngine(
         while (System.nanoTime() < deadline) {
             if (p.length() > 0L) return
             Thread.sleep(AWAIT_POLL_MS)
-        }
-    }
-
-    /**
-     * 只用 `Media.parsing().parse()` 读时长，**不碰播放器**。
-     *
-     * 快照恢复要求播放器保持未启动（否则播放按钮会闪），而 `status().length()`
-     * 只有 play 之后才有值。`parse()` 走的是另一条路：它只让 libVLC 读容器元数据，
-     * 实测能拿到准确时长且播放器状态保持 `NOTHING_SPECIAL`。
-     *
-     * 失败或超时保持 0，UI 会按「时长未知」处理，不影响用户点播放。
-     */
-    private fun parseDuration(url: String) {
-        val f = factory ?: return
-        val media = runCatching { f.media().newMedia(url) }.getOrNull() ?: return
-        try {
-            runCatching { media.parsing().parse() }
-            val deadline = System.nanoTime() + PARSE_DURATION_TIMEOUT_MS * 1_000_000
-            var duration = 0L
-            while (System.nanoTime() < deadline) {
-                duration = media.info().duration()
-                if (duration > 0L) break
-                Thread.sleep(AWAIT_POLL_MS)
-            }
-            parsedDurationMs = duration.coerceAtLeast(0L)
-        } finally {
-            runCatching { media.release() }
         }
     }
 
@@ -963,10 +880,7 @@ class VlcPlayerEngine(
             isPlaying = runCatching { p.isPlaying() }.getOrDefault(false),
             playbackState = status,
             positionMs = runCatching { p.time() }.getOrDefault(0L).coerceAtLeast(0L),
-            // 播放器报不出时长时（快照恢复后尚未 play）用 parse 出来的值兜底，
-            // 否则 UI 显示 00:00 并把进度条画满。
-            durationMs = runCatching { p.length() }.getOrDefault(0L).coerceAtLeast(0L)
-                .takeIf { it > 0L } ?: parsedDurationMs,
+            durationMs = runCatching { p.length() }.getOrDefault(0L).coerceAtLeast(0L),
             // VLC 自己没有「模式」概念，值是本类持有的；照样随快照上报，
             // 保证编排层的 playMode 与引擎实际行为始终一致（单曲循环靠它）。
             mode = synchronized(this) { mode },
@@ -984,10 +898,7 @@ class VlcPlayerEngine(
         /** 需要懒解析的自定义协议前缀；其余地址一律原样交给 libVLC。 */
         const val PLAY_URI_SCHEME = "cymusic://"
 
-        /** `parse()` 读时长的上限：本地文件通常几十毫秒，网络流慢一些。 */
-        private const val PARSE_DURATION_TIMEOUT_MS = 5_000L
-
-        /** 恢复后首次播放时，等待媒体就绪以便应用位置的上限。 */
+        /** 恢复时等待 `startPaused` 完成加载（报出时长）的上限。 */
         private const val RESTORE_READY_TIMEOUT_MS = 8_000L
 
         /** 轮询间隔：足够细以尽快推进，又不至于空转。 */
@@ -1000,6 +911,9 @@ private class EmbeddedMediaHandle(private val player: EmbeddedMediaPlayer) : Vlc
     override fun prepare(uri: String) {
         player.media().prepare(uri)
     }
+
+    override fun preparePaused(uri: String): Boolean =
+        player.media().startPaused(uri)
 
     override fun resetMedia() {
         player.media().reset()

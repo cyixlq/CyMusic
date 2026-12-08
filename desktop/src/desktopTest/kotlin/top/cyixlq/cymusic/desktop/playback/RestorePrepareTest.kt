@@ -7,37 +7,38 @@ import java.util.concurrent.atomic.AtomicLong
 import top.cyixlq.cymusic.playback.PlayerEngine
 
 /**
- * 快照恢复时**不能启动播放器**：否则播放按钮会闪（暂停→播放→暂停）。
+ * 快照恢复用 `startPaused`：加载出时长、停在暂停态、**从不进入播放**。
  *
- * 时长靠 `Media.parsing().parse()` 单独读出来（它不碰播放器，实测 `state` 保持
- * `NOTHING_SPECIAL`），位置记在 `pendingSeekMs` 里等用户点播放再应用。
+ * 这是 vlcj 的原生「预加载」能力（`MediaApi.startPaused`）。实测三种方式：
  *
- * 本测试断言恢复路径：
- * 1. **没有**调 `play()`（不闪烁）；
- * 2. **没有**调 `pause()`（本来就没播，不需要暂停）；
- * 3. 时长来自 parse，快照里 duration 不为 0。
+ * | 方式 | 本地 file:// | 网络 http(s):// | 状态 |
+ * |------|-------------|----------------|------|
+ * | prepare + pause | length=-1 | length=-1 | STOPPED，媒体没加载 |
+ * | parse() | ✅ 282ms | ❌ 10s 仍 -1 | NOTHING_SPECIAL |
+ * | **startPaused** | ✅ 282ms | ✅ 2s | **PAUSED, playing=false** |
+ *
+ * 所以恢复路径既拿得到时长，又不会让播放按钮闪。
  */
 class RestorePrepareTest {
 
-    /** 记录所有调用；`parseRemoteDuration` 模拟 parse 读到的时长。 */
-    private class RecordingHandle(
-        private val parsedDuration: Long,
-    ) : VlcMediaHandle {
+    /** 记录调用；`startPaused` 成功后媒体即可用（模拟真实行为）。 */
+    private class RecordingHandle : VlcMediaHandle {
         val calls = CopyOnWriteArrayList<String>()
         private val playing = AtomicBoolean(false)
         private val length = AtomicLong(0L)
 
         override fun prepare(uri: String) { calls += "prepare" }
-        override fun resetMedia() { calls += "reset" }
 
-        override fun play() {
-            calls += "play"
-            playing.set(true)
-            // 模拟真实 VLC：play 之后媒体才被解析出时长。
-            // 不设这一条，`awaitLength` 会空转满超时，测试只能靠 sleep 猜时序。
-            length.set(parsedDuration)
+        override fun preparePaused(uri: String): Boolean {
+            calls += "preparePaused"
+            // 真实 VLC：startPaused 之后媒体已加载，时长可用，但仍处于暂停。
+            length.set(175_529L)
+            playing.set(false)
+            return true
         }
 
+        override fun resetMedia() { calls += "reset" }
+        override fun play() { calls += "play"; playing.set(true) }
         override fun pause() { calls += "pause"; playing.set(false) }
         override fun stop() { calls += "stop"; playing.set(false) }
         override fun setTime(positionMs: Long) { calls += "setTime($positionMs)" }
@@ -45,84 +46,6 @@ class RestorePrepareTest {
         override fun isPlaying() = playing.get()
         override fun time() = 0L
         override fun length() = length.get()
-
-        /** 模拟 `Media.parsing().parse()` 的结果。 */
-        fun parsedDuration(): Long = parsedDuration
-    }
-
-    /**
-     * 恢复路径全部完成后，播放器应当既没 play 也没 pause。
-     *
-     * 真实的 parse 由 `VlcPlayerEngine.parseDuration` 在引擎内部完成（它需要真实
-     * libVLC，单测里跑不了），所以这里只验证「播放器未被启动」这一核心契约。
-     */
-    @Test
-    fun restoreDoesNotStartPlayback() {
-        val handle = RecordingHandle(parsedDuration = 175_529L)
-        val engine = VlcPlayerEngine().also { it.attachTestHandle(handle) }
-        try {
-            engine.setQueue(listOf(item()), 0, playWhenReady = false)
-            engine.seekTo(94_000L)
-            Thread.sleep(400)
-
-            check(handle.calls.none { it == "play" }) {
-                "恢复路径不应启动播放（否则按钮会闪），实际：${handle.calls}"
-            }
-            check(handle.calls.none { it == "pause" }) {
-                "恢复路径没有播放，也不需要 pause，实际：${handle.calls}"
-            }
-            check(engine.snapshot().isPlaying.not()) { "恢复后不应处于播放态" }
-        } finally {
-            engine.release()
-        }
-    }
-
-    /**
-     * 恢复后第一次点播放：媒体这时才启动，并且要**从恢复的位置开始**。
-     *
-     * 恢复期间不启动播放器（不闪按钮），位置只记在 `pendingSeekMs` 里；
-     * `play()` 时先 play、等媒体就绪、再 setTime。
-     */
-    @Test
-    fun firstPlayAfterRestoreStartsAtRestoredPosition() {
-        val handle = RecordingHandle(parsedDuration = 175_529L)
-        val engine = VlcPlayerEngine().also { it.attachTestHandle(handle) }
-        try {
-            engine.setQueue(listOf(item()), 0, playWhenReady = false)
-            engine.seekTo(94_000L)
-            Thread.sleep(300)
-            handle.calls.clear()
-
-            engine.play()
-            Thread.sleep(600)
-
-            check(handle.calls.contains("play")) { "点播放必须真正启动，实际：${handle.calls}" }
-            check(handle.calls.contains("setTime(94000)")) {
-                "第一次播放必须跳回恢复的位置，实际：${handle.calls}"
-            }
-            val playAt = handle.calls.indexOf("play")
-            val seekAt = handle.calls.indexOf("setTime(94000)")
-            check(seekAt > playAt) {
-                "setTime 必须在 play 之后（媒体就绪前 VLC 会丢弃），实际：${handle.calls}"
-            }
-        } finally {
-            engine.release()
-        }
-    }
-
-    /** 正常播放仍然直接 play，不受恢复逻辑影响。 */
-    @Test
-    fun normalPlayStillStartsPlayback() {
-        val handle = RecordingHandle(parsedDuration = 0L)
-        val engine = VlcPlayerEngine().also { it.attachTestHandle(handle) }
-        try {
-            engine.setQueue(listOf(item()), 0, playWhenReady = true)
-            Thread.sleep(300)
-
-            check(handle.calls.contains("play")) { "正常播放必须 play，实际：${handle.calls}" }
-        } finally {
-            engine.release()
-        }
     }
 
     private fun item() = PlayerEngine.Item(
@@ -130,4 +53,87 @@ class RestorePrepareTest {
         uri = "file:///D:/Music/a.flac",
         title = "a", artist = "", album = null, cover = null,
     )
+
+    /**
+     * 恢复：走 `preparePaused`（不是 `prepare`），且**不调 play / pause**。
+     */
+    @Test
+    fun restoreUsesStartPausedAndNeverPlays() {
+        val handle = RecordingHandle()
+        val engine = VlcPlayerEngine().also { it.attachTestHandle(handle) }
+        try {
+            engine.setQueue(listOf(item()), 0, playWhenReady = false)
+            Thread.sleep(300)
+
+            check(handle.calls.contains("preparePaused")) {
+                "恢复必须用 startPaused 才能既拿到时长又不播放，实际：${handle.calls}"
+            }
+            check(handle.calls.none { it == "prepare" }) {
+                "恢复不该走普通的 prepare（它不解析时长），实际：${handle.calls}"
+            }
+            check(handle.calls.none { it == "play" }) {
+                "恢复不能启动播放（否则按钮会闪），实际：${handle.calls}"
+            }
+            check(handle.calls.none { it == "pause" }) {
+                "恢复没有播放，也不需要 pause，实际：${handle.calls}"
+            }
+        } finally {
+            engine.release()
+        }
+    }
+
+    /** 恢复后的快照必须带出真实时长，UI 才不会显示 00:00。 */
+    @Test
+    fun restoreReportsDuration() {
+        val handle = RecordingHandle()
+        val engine = VlcPlayerEngine().also { it.attachTestHandle(handle) }
+        try {
+            engine.setQueue(listOf(item()), 0, playWhenReady = false)
+            Thread.sleep(300)
+
+            check(engine.snapshot().durationMs == 175_529L) {
+                "恢复后快照必须有时长，实际 ${engine.snapshot().durationMs}"
+            }
+            check(!engine.snapshot().isPlaying) { "恢复后不能处于播放态" }
+        } finally {
+            engine.release()
+        }
+    }
+
+    /** 恢复的位置要落到播放器上（此时已 PAUSED，setTime 直接生效）。 */
+    @Test
+    fun restoreSeeksToSavedPosition() {
+        val handle = RecordingHandle()
+        val engine = VlcPlayerEngine().also { it.attachTestHandle(handle) }
+        try {
+            engine.setQueue(listOf(item()), 0, playWhenReady = false)
+            engine.seekTo(94_000L)
+            Thread.sleep(400)
+
+            check(handle.calls.contains("setTime(94000)")) {
+                "恢复位置必须下发到播放器，实际：${handle.calls}"
+            }
+        } finally {
+            engine.release()
+        }
+    }
+
+    /** 正常播放仍然走 `prepare` + `play`，不受恢复逻辑影响。 */
+    @Test
+    fun normalPlayStillUsesPrepareAndPlay() {
+        val handle = RecordingHandle()
+        val engine = VlcPlayerEngine().also { it.attachTestHandle(handle) }
+        try {
+            engine.setQueue(listOf(item()), 0, playWhenReady = true)
+            Thread.sleep(300)
+
+            check(handle.calls.contains("prepare")) { "正常播放用 prepare，实际：${handle.calls}" }
+            check(handle.calls.contains("play")) { "正常播放必须 play，实际：${handle.calls}" }
+            check(handle.calls.none { it == "preparePaused" }) {
+                "正常播放不该用 startPaused，实际：${handle.calls}"
+            }
+        } finally {
+            engine.release()
+        }
+    }
 }

@@ -35,6 +35,11 @@ class VlcPlayerEngineLazyResolveTest {
             preparedUris += uri
         }
 
+        override fun preparePaused(uri: String): Boolean {
+            preparedUris += uri
+            return true
+        }
+
         override fun resetMedia() {
             resets.incrementAndGet()
         }
