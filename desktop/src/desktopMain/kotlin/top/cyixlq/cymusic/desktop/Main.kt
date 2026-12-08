@@ -3,9 +3,12 @@ package top.cyixlq.cymusic.desktop
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.window.Window
@@ -70,14 +73,69 @@ fun main() {
         }
         val host = remember { DesktopPlaybackHost(DesktopSourcePlatform(), appScope, mediaCache = mediaCache) }
         val dependencies = remember { desktopDependencies() }
-        Window(
-            onCloseRequest = {
-                // 顺序要紧：先让宿主落盘并释放引擎，再关代理、取消作用域，最后退出。
+
+        // 真正的退出动作：只由托盘菜单的「退出」触发。
+        //
+        // 顺序要紧：先让宿主落盘并释放引擎，再关代理、取消作用域，最后退出。
+        val quitApp: () -> Unit = remember(host, mediaCache) {
+            {
                 host.shutdown()
                 mediaCache.close()
                 appScope.cancel()
                 exitApplication()
+            }
+        }
+
+        // 主窗口可见性。标题栏的 × 只把它置为 false（隐藏），
+        // 程序继续在托盘里跑；只有托盘菜单的「退出」才真正结束进程。
+        //
+        // 用 `visible` 参数而不是 `dispose()`：前者保留整个组合与 AWT 窗口
+        // （播放、缓存代理、托盘监听都不受影响），后者会销毁窗口 peer。
+        var windowVisible by remember { mutableStateOf(true) }
+
+        // 主窗口的 AWT 引用。`Window` 的内容作用域里才能拿到它（`FrameWindowScope.window`），
+        // 托盘在本组件之外，需要通过这个中转。
+        var awtWindow by remember { mutableStateOf<java.awt.Window?>(null) }
+
+        // 托盘**放在 Window 外面**：它与主窗口的可见性无关，关掉窗口后仍要能右键操作。
+        // 放在 Window 内容里虽然也能工作（`visible = false` 不会取消内容组合），
+        // 但那是依赖实现细节——把生命周期独立出来更稳妥。
+        val playback by host.coordinator.state.collectAsState()
+        DesktopTray(
+            playback = playback,
+            onTogglePlay = host.coordinator::togglePlayState,
+            onPrev = host.coordinator::skipToPrevious,
+            onNext = host.coordinator::skipToNext,
+            onShowWindow = {
+                // 从隐藏状态恢复：先置为可见，再把窗口带到前台并聚焦。
+                windowVisible = true
+                windowState.isMinimized = false
+                // 置为可见是异步生效的（Compose 在下一个 AWT tick 里设置 isVisible），
+                // 紧接着同步调 toFront 会作用在还没显示的窗口上。交给下一轮事件循环。
+                javax.swing.SwingUtilities.invokeLater {
+                    awtWindow?.let { w ->
+                        runCatching { w.toFront() }
+                            .onFailure { CLog.w("Main", "窗口置前失败", it) }
+                        runCatching { w.requestFocus() }
+                            .onFailure { CLog.w("Main", "窗口聚焦失败", it) }
+                    }
+                }
             },
+            onExit = quitApp,
+        )
+
+        Window(
+            onCloseRequest = {
+                // 关闭按钮 = 隐藏窗口，不退出进程。
+                //
+                // 但仍要**落盘一次播放进度**：用户可能就此把应用丢在托盘里很久，
+                // 期间系统休眠/断电都不该让「上次播到哪」丢掉。`persistNow` 是同步写，
+                // 且不会停播放——隐藏窗口不打断音乐。
+                runCatching { host.coordinator.persistNow() }
+                    .onFailure { CLog.w("Main", "隐藏窗口时落盘失败", it) }
+                windowVisible = false
+            },
+            visible = windowVisible,
             // 与界面内的显示名同源（`:shared` 的 `Res.string.app_name`），不在这里另写一份字面量。
             // `application { }` 的 lambda 是 @Composable 作用域，可以直接取资源。
             title = stringResource(Res.string.app_name),
@@ -97,33 +155,11 @@ fun main() {
             // 再小就放不下「列表 + 详情」两栏，内容会被压成一条缝。
             window.minimumSize = java.awt.Dimension(880, 560)
 
-            // 托盘与主窗口共享同一份播放状态（都读 coordinator）。
-            val playwright = host.coordinator
-            val playback by playwright.state.collectAsState()
-            DesktopTray(
-                playback = playback,
-                onTogglePlay = playwright::togglePlayState,
-                onPrev = playwright::skipToPrevious,
-                onNext = playwright::skipToNext,
-                // 「显示主界面」要真的把窗口带到前台。
-                //
-                // 只写 `isMinimized = false` 是不够的：那只在**最小化**时才有作用。
-                // 窗口处在正常状态但被别的窗口挡住时，那样写不会产生任何可见变化——
-                // 用户点完觉得「没反应」。这里补上置前与聚焦。
-                onShowWindow = {
-                    windowState.isMinimized = false
-                    runCatching { window.toFront() }
-                        .onFailure { CLog.w("Main", "窗口置前失败", it) }
-                    runCatching { window.requestFocus() }
-                        .onFailure { CLog.w("Main", "窗口聚焦失败", it) }
-                },
-                onExit = {
-                    host.shutdown()
-                    mediaCache.close()
-                    appScope.cancel()
-                    exitApplication()
-                },
-            )
+            // 把 AWT 窗口暴露给外层的托盘（它在 Window 之外，拿不到 `window`）。
+            // `window` 是 `FrameWindowScope` 的属性，只有内容作用域里才有。
+            // 用 `SideEffect` 而不是直接在组合体里赋值：组合函数必须是纯的，
+            // 在组合期间写外部状态会在重组时重复触发。
+            SideEffect { awtWindow = window }
             // 桌面下载：直写 ~/Music/CyMusic，与 Android 共用 DownloadCore 的
             // 降级顺序与请求头。用独立的引擎实例，避免与播放抢 JS 线程。
             //
