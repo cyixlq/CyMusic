@@ -7,6 +7,10 @@
         不要在这里重新加回来 —— 加了也没有 `Res.string` 读者，只会变成改了不生效的漂移源。
     -->
     <string name="app_name">Cy音乐助手</string>
+    <!-- 桌面端托盘菜单与窗口标题。与界面内文案同源，不写死在 Kotlin 里。 -->
+    <string name="tray_show_window">显示主界面</string>
+    <string name="tray_exit">退出</string>
+    <string name="desktop_lyric_window_title">桌面歌词</string>
     <string name="song_cover">歌曲封面</string>
     <string name="search">搜索</string>
     <string name="back">返回</string>
@@ -80,6 +84,11 @@
     <string name="syncing_playlist">正在同步…</string>
     <string name="no_playlist">还没有歌单，点右上角新建</string>
     <string name="playlist_song_count">%1$d 首</string>
+    <!-- 导入歌单时的默认名称：平台缩写 + 系统歌单 + 曲目数。 -->
+    <string name="import_playlist_default_name">%1$s 歌单 · %2$d 首</string>
+    <!-- 播放次数缩写（搜索页的播放量）。 -->
+    <string name="play_count_wan">%1$s万</string>
+    <string name="play_count_yi">%1$s亿</string>
     <string name="already_in_playlist">已在该歌单中</string>
     <string name="remove_from_playlist">从此歌单移除</string>
     <string name="delete_playlist">删除歌单</string>

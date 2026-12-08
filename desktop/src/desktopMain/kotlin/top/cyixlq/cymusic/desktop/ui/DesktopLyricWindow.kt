@@ -36,6 +36,9 @@ import top.cyixlq.cymusic.data.settings.DesktopLyricStyle
 import top.cyixlq.cymusic.desktoplyric.LyricLineLocator
 import top.cyixlq.cymusic.model.bean.LyricItem
 import top.cyixlq.cymusic.utils.LrcParser
+import org.jetbrains.compose.resources.stringResource
+import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.desktop_lyric_window_title
 
 /** 拿不到显示器信息时的兜底屏幕尺寸（px）。常见 1080p，至少不会算出 0 宽。 */
 private val FALLBACK_SCREEN_PX = IntSize(1920, 1080)
@@ -123,7 +126,7 @@ fun DesktopLyricWindow(
         alwaysOnTop = true,
         resizable = false,
         focusable = false,
-        title = "桌面歌词",
+        title = stringResource(Res.string.desktop_lyric_window_title),
         state = windowState,
     ) {
         // 点击穿透。

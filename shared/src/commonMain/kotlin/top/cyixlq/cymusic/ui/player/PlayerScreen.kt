@@ -227,7 +227,11 @@ fun PlayerScreen() {
                         position = position,
                         onSeekToTime = { playbackUi.seekTo(it) },
                         onArtworkPalette = onArtworkPalette,
-                        lyricHighlightColor = lyricHighlightColor
+                        lyricHighlightColor = lyricHighlightColor,
+                        onAddToPlaylist = {
+                            currentSong?.let { top.cyixlq.cymusic.ui.mylist.openAddToPlaylist(listOf(it)) }
+                        },
+                        onComment = { if (currentSong != null) showCommentSheet = true },
                     )
                     ExpandedPlaybackControls(
                         isPlaying = isPlaying,
@@ -247,10 +251,6 @@ fun PlayerScreen() {
                         onNext = { playbackUi.skipToNext() },
                         onShowPlaylist = { isShowBottomSheet = true },
                         onTogglePlayMode = { playbackUi.togglePlaybackMode() },
-                        onAddToPlaylist = {
-                            currentSong?.let { top.cyixlq.cymusic.ui.mylist.openAddToPlaylist(listOf(it)) }
-                        },
-                        onComment = { if (currentSong != null) showCommentSheet = true },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
@@ -497,48 +497,9 @@ fun ExpandedPlaybackControls(
     onNext: () -> Unit,
     onShowPlaylist: () -> Unit,
     onTogglePlayMode: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    onComment: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier) {
-        // 加入歌单与评论放在进度条上方，分别对齐进度条左右端——与竖排底部完全一致的排法（§5.9）。
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(
-                modifier = Modifier.size(28.dp),
-                onClick = onAddToPlaylist
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.baseline_add_circle_outline_24),
-                    contentDescription = stringResource(Res.string.batch_add_to_playlist),
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            // 「评论」必须对齐**进度条**的右端，而不是整行的右端。
-            // 进度条那一行在它右边还有时长、播放模式、上一首、播放、下一首、队列，
-            // 这些控件占掉的宽度就是这里要留出的偏移——否则评论按钮会跑到最右边，
-            // 与大屏上进度条的视觉右边界错开一整段距离（需求 7）。
-            IconButton(
-                modifier = Modifier.size(28.dp),
-                onClick = onComment
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_comment_24),
-                    contentDescription = stringResource(Res.string.comments),
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            // 与进度条右侧那一排控件的总宽对齐（时长 120 + 间隔 8*5 + 模式 38 +
-            // 上一首 42 + 播放 54 + 下一首 42 + 队列 42）。数值取自下方 Row，
-            // 两边任一改动都要同步，否则对齐会再次错开。
-            Spacer(modifier = Modifier.width(CONTROLS_RIGHT_ROW_WIDTH))
-        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -813,7 +774,9 @@ private fun ExpandedContent(
     position: Long,
     onSeekToTime: (Long) -> Unit,
     onArtworkPalette: (ArtworkPalette) -> Unit,
-    lyricHighlightColor: Color
+    lyricHighlightColor: Color,
+    onAddToPlaylist: () -> Unit,
+    onComment: () -> Unit,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         BoxWithConstraints(
@@ -822,7 +785,46 @@ private fun ExpandedContent(
         ) {
             val coverSize = minOf(maxHeight * 0.82f, maxWidth * 0.82f, 340.dp)
                 .coerceAtLeast(120.dp)
-            AlbumArt(pic = pic, size = coverSize, onPalette = onArtworkPalette)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                AlbumArt(pic = pic, size = coverSize, onPalette = onArtworkPalette)
+                Spacer(modifier = Modifier.height(EXPANDED_COVER_ACTION_GAP))
+                // 「加入歌单 / 评论」放在封面**正下方**，分别与封面左右边缘对齐。
+                //
+                // 用 `width(coverSize)` 而不是 `fillMaxWidth()`：封面在这个区域里是
+                // 居中的、宽度由 `coverSize` 决定；撑满整列会让按钮跑到这一列的两端，
+                // 与封面的左右边缘错开（需求 11）。
+                Row(
+                    modifier = Modifier.width(coverSize),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        modifier = Modifier.size(28.dp),
+                        onClick = onAddToPlaylist,
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.baseline_add_circle_outline_24),
+                            contentDescription = stringResource(Res.string.batch_add_to_playlist),
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    IconButton(
+                        modifier = Modifier.size(28.dp),
+                        onClick = onComment,
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_comment_24),
+                            contentDescription = stringResource(Res.string.comments),
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
         }
         Column(
             modifier = Modifier
@@ -856,9 +858,9 @@ private fun ExpandedContent(
 }
 
 /**
- * 进度条右侧那一排控件的总宽度（时长 + 各图标）。
+ * 大屏播放页里封面与「加入歌单 / 评论」那一行之间的间距。
  *
- * 「加入歌单 / 评论」那一行用它兜住右边距，使评论按钮正好落在进度条的右端上方。
- * 改下方控件尺寸时必须同步改这里。
+ * 两个按钮与封面同宽（`width(coverSize)`），因此这个间距就是封面底边到按钮的
+ * 视觉呼吸空间；太小会显得挤在封面上，太大又会让按钮脱离封面。
  */
-private val CONTROLS_RIGHT_ROW_WIDTH = 120.dp + 8.dp * 5 + 38.dp + 42.dp + 54.dp + 42.dp + 42.dp
+private val EXPANDED_COVER_ACTION_GAP = 12.dp

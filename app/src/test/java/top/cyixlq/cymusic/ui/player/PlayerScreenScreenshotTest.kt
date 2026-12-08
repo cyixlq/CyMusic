@@ -84,8 +84,6 @@ class PlayerScreenScreenshotTest {
                     onNext = {},
                     onShowPlaylist = {},
                     onTogglePlayMode = {},
-                    onAddToPlaylist = {},
-                    onComment = {},
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp)

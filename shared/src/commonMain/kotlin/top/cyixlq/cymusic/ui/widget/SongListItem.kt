@@ -46,6 +46,7 @@ import top.cyixlq.cymusic.resources.baseline_more_vert_24
 import top.cyixlq.cymusic.resources.batch_add_to_playlist
 import top.cyixlq.cymusic.resources.download
 import top.cyixlq.cymusic.resources.ic_play_circle_fill
+import top.cyixlq.cymusic.resources.local_music
 import top.cyixlq.cymusic.resources.more_options_for_song
 import top.cyixlq.cymusic.resources.outline_playlist_add_24
 import top.cyixlq.cymusic.resources.play
@@ -219,8 +220,15 @@ private fun platformTagColor(platform: Platform): Color = when (platform) {
     Platform.MG -> Color(0xFFFF2667)
 }
 
+/**
+ * 平台标签文案。
+ *
+ * 平台缩写（kw/kg/tx…）是**品牌标识**，不随语言变化，保持字面量；
+ * 只有「本地」是真正的中文文案，必须走资源。
+ */
+@Composable
 private fun platformTagLabel(platform: Platform): String = when (platform) {
-    Platform.LOCAL -> "本地"
+    Platform.LOCAL -> stringResource(Res.string.local_music)
     Platform.KW -> "kw"
     Platform.KG -> "kg"
     Platform.TX -> "tx"

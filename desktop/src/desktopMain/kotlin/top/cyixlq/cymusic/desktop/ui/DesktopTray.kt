@@ -11,6 +11,12 @@ import top.cyixlq.cymusic.playback.PlaybackState
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.app_name
 import top.cyixlq.cymusic.resources.ic_app_logo
+import top.cyixlq.cymusic.resources.next
+import top.cyixlq.cymusic.resources.pause
+import top.cyixlq.cymusic.resources.play
+import top.cyixlq.cymusic.resources.previous
+import top.cyixlq.cymusic.resources.tray_exit
+import top.cyixlq.cymusic.resources.tray_show_window
 
 /**
  * 系统托盘：播放控制 + 显示/退出窗口。
@@ -58,7 +64,7 @@ fun ApplicationScope.DesktopTray(
     val tooltip = current?.let { "${it.name} - ${it.artist}" } ?: appName
     // 播放/暂停文案要跟着状态走：`Tray {}` 的 lambda 在每次重组时重新执行，
     // 这里直接读 `playback.isPlaying` 即可，不需要额外缓存菜单项。
-    val toggleLabel = if (playback.isPlaying) "暂停" else "播放"
+    val toggleLabel = stringResource(if (playback.isPlaying) Res.string.pause else Res.string.play)
 
     Tray(
         icon = painterResource(Res.drawable.ic_app_logo),
@@ -66,11 +72,12 @@ fun ApplicationScope.DesktopTray(
         tooltip = tooltip,
         onAction = onShowWindow,
     ) {
+        // 菜单文案统一走共享资源，与界面内同名条目同源（改一处两端同时变）。
         Item(toggleLabel, onClick = onTogglePlay)
-        Item("上一首", onClick = onPrev)
-        Item("下一首", onClick = onNext)
+        Item(stringResource(Res.string.previous), onClick = onPrev)
+        Item(stringResource(Res.string.next), onClick = onNext)
         Separator()
-        Item("显示主界面", onClick = onShowWindow)
-        Item("退出", onClick = onExit)
+        Item(stringResource(Res.string.tray_show_window), onClick = onShowWindow)
+        Item(stringResource(Res.string.tray_exit), onClick = onExit)
     }
 }

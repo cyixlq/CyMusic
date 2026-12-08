@@ -61,6 +61,8 @@ import top.cyixlq.cymusic.ui.appViewModel
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.resources.Res
+import top.cyixlq.cymusic.resources.play_count_wan
+import top.cyixlq.cymusic.resources.play_count_yi
 import top.cyixlq.cymusic.resources.baseline_arrow_drop_down_24
 import top.cyixlq.cymusic.resources.baseline_arrow_drop_up_24
 import top.cyixlq.cymusic.resources.home_load_failed
@@ -517,9 +519,17 @@ private fun CenterProgress() {
     }
 }
 
-/** 与对标 formatPlayCount 一致：<1万 原值；≥1万 x.x万；≥1亿 x.x亿。 */
+/**
+ * 播放次数缩写：<1万 原值；≥1万 x.x万；≥1亿 x.x亿。
+ *
+ * 「万 / 亿」是中文单位，必须走资源（英文环境不这么数）；
+ * 数字本身与分隔符不进资源。
+ */
+@Composable
 fun formatPlayCount(count: Long): String = when {
-    count > 100_000_000L -> "%.1f亿".format((count / 10_000_000).toDouble() / 10.0)
-    count > 10_000L -> "%.1f万".format((count / 1_000).toDouble() / 10.0)
+    count > 100_000_000L ->
+        stringResource(Res.string.play_count_yi, "%.1f".format((count / 10_000_000).toDouble() / 10.0))
+    count > 10_000L ->
+        stringResource(Res.string.play_count_wan, "%.1f".format((count / 1_000).toDouble() / 10.0))
     else -> count.toString()
 }
