@@ -160,7 +160,11 @@ class DesktopPlaybackHost(
      * 这里不再需要 IO 线程：构造条目是纯内存操作，解析已经推迟到引擎侧。
      */
     fun playSong(song: Song, quality: Quality = qualityFor(song)) {
-        CLog.i(TAG, "playSong: ${song.platform.id}:${song.id} ${song.name} quality=${quality.id}")
+        CLog.i(
+            TAG,
+            "playSong: ${song.platform.id}:${song.id} ${song.name} quality=${quality.id} " +
+                "localUri=${song.localUri ?: "<null>"}",
+        )
         if (released) return
         runCatching { coordinator.playSong(song, quality) }
             .onFailure {

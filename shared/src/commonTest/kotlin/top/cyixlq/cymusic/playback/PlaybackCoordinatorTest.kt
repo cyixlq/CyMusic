@@ -1531,6 +1531,55 @@ class PlaybackCoordinatorTest {
         engine.listener?.onSnapshot(engine.snapshot())
         assertEquals(0L, restored.state.value.position, "切歌后不能还显示上一首恢复出来的 42s")
     }
+    /**
+     * 本地歌必须把 `localUri` 原样写进引擎条目，不能走 `playUri` 解析。
+     *
+     * 回归背景：桌面端播放本地歌报「VLC 播放失败」。排查时先要确认的是
+     * 引擎拿到的到底是不是 `file://` 地址——如果 `buildItem` 走了 `playUri`
+     * （`cymusic://`），libVLC 根本放不出来，而错误看起来就像「本地歌坏了」。
+     */
+    @Test
+    fun localSongUsesLocalUriInsteadOfResolver() = runTest {
+        val engine = CoordinatorFakeEngine()
+        val coordinator = coordinator(
+            engine,
+            scope = this,
+            // 解析器被调用就意味着走错了路：本地歌不该进这里。
+            playUri = { _, _ -> "cymusic://should-not-be-used" },
+        )
+        val local = coordinatorSong(
+            platform = Platform.LOCAL,
+            id = "abc",
+            localUri = "file:///D:/Music/%E5%9C%B0%E6%96%B9.flac",
+        )
+
+        coordinator.playSong(local)
+
+        assertEquals(
+            "file:///D:/Music/%E5%9C%B0%E6%96%B9.flac",
+            engine.currentItem()?.uri,
+            "本地歌的命中地址必须是 localUri",
+        )
+    }
+
+    /** 平台歌没有 localUri 时才走 playUri。对照组，防止上一条被『总是用 localUri』蒙混过去。 */
+    @Test
+    fun platformSongWithoutLocalUriUsesResolver() = runTest {
+        val engine = CoordinatorFakeEngine()
+        val coordinator = coordinator(
+            engine,
+            scope = this,
+            playUri = { song, q -> "cymusic://${song.platform.id}/${song.id}?q=${q.id}" },
+        )
+
+        coordinator.playSong(coordinatorSong())
+
+        assertEquals(
+            "cymusic://kw/1?q=320k",
+            engine.currentItem()?.uri,
+            "没有 localUri 时必须走解析",
+        )
+    }
 }
 
 /**
@@ -1584,4 +1633,5 @@ private class AsyncSeekEngine : PlayerEngine {
     /** 模拟 seek 完成。 */
     fun finishSeek() { reportedPosition = realPosition }
     fun setRealPosition(ms: Long) { reportedPosition = ms }
+
 }

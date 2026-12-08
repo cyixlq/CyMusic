@@ -105,23 +105,23 @@ fun HomeScreen(
                     .fillMaxSize()
                     .background(androidx.compose.material3.MaterialTheme.colorScheme.background),
             ) {
-            when (page) {
-                HomeTab.PLAYLISTS -> PlaylistsPage(
-                    onOpenPlaylist = onOpenPlaylist,
-                    bottomContentPadding = bottomBarHeight,
-                )
-                HomeTab.BOARDS -> BoardsPage(
-                    bottomContentPadding = bottomBarHeight,
-                    onOpenBoard = onOpenBoard,
-                )
-                HomeTab.SEARCH -> top.cyixlq.cymusic.ui.search.SearchScreen()
-                HomeTab.MINE -> MinePage(
-                    onOpenPlaylist = { id -> LocalNavController.openAsDetail(Route.MyPlaylistDetail(id)) },
-                    onOpenSettings = { LocalNavController.openAsDetail(Route.Settings) },
-                    onOpenLocalMusic = { LocalNavController.openAsDetail(Route.LocalMusic) },
-                    bottomContentPadding = bottomBarHeight,
-                )
-            }
+                when (page) {
+                    HomeTab.PLAYLISTS -> PlaylistsPage(
+                        onOpenPlaylist = onOpenPlaylist,
+                        bottomContentPadding = bottomBarHeight,
+                    )
+                    HomeTab.BOARDS -> BoardsPage(
+                        bottomContentPadding = bottomBarHeight,
+                        onOpenBoard = onOpenBoard,
+                    )
+                    HomeTab.SEARCH -> top.cyixlq.cymusic.ui.search.SearchScreen()
+                    HomeTab.MINE -> MinePage(
+                        onOpenPlaylist = { id -> LocalNavController.openAsDetail(Route.MyPlaylistDetail(id)) },
+                        onOpenSettings = { LocalNavController.openAsDetail(Route.Settings) },
+                        onOpenLocalMusic = { LocalNavController.openAsDetail(Route.LocalMusic) },
+                        bottomContentPadding = bottomBarHeight,
+                    )
+                }
             }
         }
     }

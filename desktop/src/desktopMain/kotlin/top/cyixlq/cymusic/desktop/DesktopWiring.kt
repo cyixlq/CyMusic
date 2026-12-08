@@ -19,8 +19,23 @@ internal object DesktopLogSink : CLog.Sink {
         CLog.ASSERT to "A",
     )
 
+    /**
+     * UTF-8 输出流，与 `System.err` 分开持有。
+     *
+     * `System.err` 用 JVM 默认编码（中文 Windows 上是 GBK），而控制台/IDE 常按 UTF-8
+     * 解释，于是中文日志会变成 `锟斤拷` 这类乱码。显式包一层 UTF-8 的
+     * `PrintStream`，两端编码一致就不会花。
+     *
+     * 不在这里 `dispose`：它是进程级输出流，进程退出时由 JVM 回收。
+     */
+    private val out = java.io.PrintStream(
+        java.io.FileOutputStream(java.io.FileDescriptor.err),
+        true,
+        "UTF-8",
+    )
+
     override fun write(priority: Int, tag: String, line: String) {
-        System.err.println("${levelNames[priority] ?: "?"}/$tag: $line")
+        out.println("${levelNames[priority] ?: "?"}/$tag: $line")
     }
 
     override fun stackTrace(throwable: Throwable): String =
