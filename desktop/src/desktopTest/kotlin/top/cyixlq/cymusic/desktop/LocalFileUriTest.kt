@@ -135,4 +135,42 @@ class LocalFileUriTest {
         assertTrue("空格应为 %20，实际 $uri", uri.contains("%20"))
         assertFalse("不能出现 +，实际 $uri", uri.contains("+"))
     }
+
+    /**
+     * 数据库里的**旧记录**（修复前扫描写入的未编码中文）必须能被规范化成可播形式。
+     *
+     * 这是漏掉的一环：`localUri` 是扫描时写进库的，改 `toPlayableUri()` 只影响
+     * 新扫描的数据。用户不重新扫描，旧记录就永远播不出来。
+     */
+    @Test
+    fun legacyUnencodedUriIsNormalized() {
+        val legacy = "file:///D:/Users/a/Music/周杰伦/Mojito-周杰伦-226544163.flac"
+
+        val normalized = legacy.normalizeLocalFileUri()
+
+        assertFalse("旧记录里的中文必须被编码，实际 $normalized", normalized.any { it.code > 127 })
+        assertTrue("必须是三斜杠 file:///", normalized.startsWith("file:///"))
+        assertEquals(
+            "应等于直接对同一文件调用 toPlayableUri",
+            File("D:/Users/a/Music/周杰伦/Mojito-周杰伦-226544163.flac").toPlayableUri(),
+            normalized,
+        )
+    }
+
+    /** 非 file: 的地址不能被动：http 与 cymusic 必须原样返回。 */
+    @Test
+    fun nonFileUrisAreReturnedUnchanged() {
+        val http = "https://cdn.example.com/a%20b.flac"
+        val cy = "cymusic://kw/1?q=320k"
+
+        assertEquals("HTTP 地址不应被改写", http, http.normalizeLocalFileUri())
+        assertEquals("cymusic 地址不应被改写", cy, cy.normalizeLocalFileUri())
+    }
+
+    /** 已经是正确形式的地址经过规范化应保持不变（幂等）。 */
+    @Test
+    fun normalizationIsIdempotent() {
+        val once = File("D:/Music/示例 歌曲.flac").toPlayableUri()
+        assertEquals("规范化必须幂等", once, once.normalizeLocalFileUri())
+    }
 }

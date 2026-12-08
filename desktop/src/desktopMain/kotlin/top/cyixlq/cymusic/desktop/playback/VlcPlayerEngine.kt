@@ -1,6 +1,7 @@
 package top.cyixlq.cymusic.desktop.playback
 
 import top.cyixlq.cymusic.playback.PlayerEngine
+import top.cyixlq.cymusic.desktop.normalizeLocalFileUri
 import uk.co.caprica.vlcj.factory.MediaPlayerFactory
 import uk.co.caprica.vlcj.player.base.MediaPlayer
 import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
@@ -585,7 +586,10 @@ class VlcPlayerEngine(
                 synchronized(this) { handledItem = item }
                 handleBlankItem(p, index, playWhenReady, autoAdvanceOnBlank)
             } else {
-                applyPrepared(p, index, item, item.uri)
+                // 交给 libVLC 之前统一规范化 `file:` 地址：数据库里的旧记录
+                // （修复前扫描写入的）仍是未编码的中文路径，libVLC 会直接报错。
+                // 见 `normalizeLocalFileUri` 的说明。
+                applyPrepared(p, index, item, item.uri.normalizeLocalFileUri())
             }
             return
         }

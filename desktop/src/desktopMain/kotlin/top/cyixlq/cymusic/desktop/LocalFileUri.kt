@@ -1,6 +1,7 @@
 package top.cyixlq.cymusic.desktop
 
 import java.io.File
+import java.net.URI
 import java.net.URLEncoder
 
 /**
@@ -54,4 +55,21 @@ fun File.toPlayableUri(): String {
         // 统一补成 `file:///` + 去开头的路径，得到三斜杠形式。
         "file:///" + encoded.trimStart('/')
     }
+}
+
+/**
+ * 把任意来源的 `file:` URI 规范化成 libVLC 能播的形式。
+ *
+ * 为什么播放时还要再来一次：`localUri` 是**扫描或下载时写进数据库**的。
+ * 修复之前写进去的旧记录仍是未编码的中文路径，用户不重新扫描就一直播不出来。
+ * 与其要求用户清数据重扫，不如在交给 libVLC 之前统一规范化一遍——
+ * 这条路径覆盖数据库旧值、快照恢复、以及将来任何新的写入方。
+ *
+ * 非 `file:` 的地址原样返回（`http(s)://`、`cymusic://` 等不该被碰）。
+ * 解析失败也原样返回：宁可让上层按原地址失败，也不要因为格式化把可用地址弄坏。
+ */
+fun String.normalizeLocalFileUri(): String {
+    if (!startsWith("file:", ignoreCase = true)) return this
+    val file = runCatching { File(URI(this)) }.getOrNull() ?: return this
+    return file.toPlayableUri()
 }
