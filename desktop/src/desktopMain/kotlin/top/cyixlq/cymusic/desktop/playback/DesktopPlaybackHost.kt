@@ -44,11 +44,11 @@ class DesktopPlaybackHost(
     /**
      * 播放引擎的构造器。
      *
-     * 默认构造 [VlcPlayerEngine]（构造本身不加载 libVLC，不会抛），并把 [resolveItemUrl]
-     * 接进去；测试注入假引擎，就能在不起 VLC、不联网的前提下验证「点歌 → 入队」这条链。
+     * 默认构造 [MpvPlayerEngine]（内部懒加载 libmpv，构造不抛），并把 [resolveItemUrl]
+     * 接进去；测试注入假引擎，就能在不起播放器、不联网的前提下验证「点歌 → 入队」这条链。
      */
     private val engineProvider: (resolveUrl: (PlayerEngine.Item) -> String) -> PlayerEngine =
-        { resolve -> VlcPlayerEngine(resolveUrl = resolve) },
+        { resolve -> MpvPlayerEngine(resolveUrl = resolve) },
     /**
      * 播放地址解析。
      *
@@ -104,34 +104,18 @@ class DesktopPlaybackHost(
     private var released = false
 
     init {
-        // 先把 libVLC 加载起来（几百毫秒），**再**恢复快照。两步必须在同一个协程里串行：
-        // `restoreFromSnapshot` 要往引擎里 `setQueue`，而 `setQueue` 会 `ensureInitialized`；
-        // 并发跑的话恢复那次可能撞上还没加载完的 libVLC，直接抛异常把恢复吞掉。
+        // 恢复上次的队列、进度与播放模式。
         //
-        // 失败只记录、不抛：用户照样能浏览歌单，只有点歌时才会看到「VLC 不可用」。
+        // 旧实现要先 `ensureInitialized()` 把 libVLC 拉起来再恢复（否则 setQueue 会撞上
+        // 没加载完的库）。mediamp 的 MPV 后端**没有这一步**：libmpv 在第一次
+        // `setMediaData` 时才加载，而恢复只构造队列、不打开媒体（懒解析），所以直接恢复即可。
+        //
+        // 顺序与 Android 的 `onEngineReady` 一致：先恢复，再从引擎全量同步一次——
+        // 引擎里已有的队列/当前曲目/模式不会主动发事件，不主动读一次 UI 就是空的。
         scope.launch(ioDispatcher) {
-            val initialized = runCatching { (engine as? VlcPlayerEngine)?.ensureInitialized() }
-                .onFailure {
-                    CLog.e(TAG, "libVLC init failed", it)
-                    // 走**同一条**失败通道（`reportError` 会推进 `errorSeq`）而不是自己
-                    // 再维护一条 `startupError` 流：
-                    // - 提示层只需要观察一个判据，「启动错一次 + 单曲失败若干」都走它；
-                    // - 少一条流就少一份「谁先谁后、要不要去重」的规则。
-                    // 文案自带「桌面播放不可用」，整场会话都成立的含义写在这里。
-                    coordinator.reportError(it.message ?: "libVLC 加载失败，桌面播放不可用")
-                }
-                .isSuccess
-            if (initialized) {
-                // 恢复上次的队列、进度与播放模式。顺序与 Android 的 `onEngineReady` 一致：
-                // 先恢复，再从引擎全量同步一次（引擎里已有的队列/当前曲目/模式不会主动
-                // 发事件，不主动读一次 UI 就是空的）。
-                //
-                // 懒解析让这一步变得廉价：恢复 100 首只是构造 100 个 `cymusic://` 条目，
-                // 只有当前那一首会真的去解析地址（而且是异步的，不阻塞启动）。
-                runCatching { coordinator.restoreFromSnapshot() }
-                    .onFailure { CLog.w(TAG, "restoreFromSnapshot failed", it) }
-                coordinator.syncFromEngine()
-            }
+            runCatching { coordinator.restoreFromSnapshot() }
+                .onFailure { CLog.w(TAG, "restoreFromSnapshot failed", it) }
+            coordinator.syncFromEngine()
         }
         // 音源引擎同步启动：它要跑完 preload + 插件初始化，越早开始，第一下点歌越快。
         (playUrlSource as? SourceEngine)?.let { source ->

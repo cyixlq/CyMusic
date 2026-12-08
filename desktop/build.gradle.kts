@@ -218,9 +218,29 @@ kotlin {
                 implementation(libs.compose.multiplatform.material3)
                 implementation(libs.compose.multiplatform.components.resources)
                 implementation(libs.kotlinx.coroutines.swing)
-                implementation(libs.vlcj)
-                // 跨平台播放器抽象（暂与 vlcj 并存，第 2 步替换后再删 vlcj）。
+                // 跨平台播放器抽象：Android 用 ExoPlayer 后端，桌面用 MPV 后端。
+                // 取代了原先自己封装的 vlcj + 随包 libVLC（那套要处理 dmg 软链、@rpath、
+                // .so 依赖闭包等平台差异，维护成本高）。
                 implementation(libs.mediamp.all)
+                // 窗口点击穿透 / 全局媒体键要直接调 Win32。原本随 vlcj 传递引入，
+                // 删掉 vlcj 后必须显式声明（否则 ClickThrough / MediaKeyHandler 编不过）。
+                implementation(libs.jna)
+                implementation(libs.jna.platform)
+                // libmpv 原生运行时：**按平台选择**，不引聚合包。
+                // 聚合包 `mediamp-mpv-runtime` 会带上 Linux 的 GPL-3.0 版本，
+                // 那会把整个产物变成 GPL——Windows/macOS 包不该受此约束。
+                // 构建机是什么平台，就打哪个平台的运行时（jpackage 本来也只能打当前平台）。
+                val osName = System.getProperty("os.name").lowercase()
+                val osArch = System.getProperty("os.arch").lowercase()
+                when {
+                    osName.contains("win") -> runtimeOnly(libs.mediamp.mpv.runtime.windows.x64)
+                    osName.contains("mac") && (osArch.contains("aarch64") || osArch.contains("arm")) ->
+                        runtimeOnly(libs.mediamp.mpv.runtime.macos.arm64)
+                    osName.contains("mac") -> runtimeOnly(libs.mediamp.mpv.runtime.macos.x64)
+                    // Linux 运行时是 GPL-3.0：只在 Linux 构建时才引入，
+                    // 且该产物需按 GPLv3 分发（见 NOTICE）。
+                    else -> runtimeOnly(libs.mediamp.mpv.runtime.linux.x64)
+                }
                 // 本地扫描读 ID3/FLAC 标签与内嵌封面（Android 侧走 MediaMetadataRetriever，
                 // 桌面没有等价物）。LGPL-2.1，只在这一处引入。
                 implementation(libs.jaudiotagger)

@@ -16,6 +16,9 @@ vlcj = "4.12.1"
 # 跨平台播放器抽象。0.6.0 针对 Kotlin 2.5.0 / CMP 1.13.0 构建。
 # 桌面端运行时（libmpv）是独立的 runtimeOnly artifact，见 desktop/build.gradle.kts。
 mediamp = "0.6.0"
+# JNA：窗口点击穿透（WS_EX_TRANSPARENT）与全局媒体键（RegisterHotKey）都要它。
+# 原本是 vlcj 的传递依赖，删掉 vlcj 后必须显式声明。
+jna = "5.16.0"
 # 桌面本地音乐读标签（ID3 / Vorbis / MP4）与内嵌封面。LGPL-2.1，声明见 NOTICE。
 jaudiotagger = "3.0.1"
 quickjsKt = "1.1.2"
@@ -99,6 +102,8 @@ mediamp-mpv-runtime-windows-x64 = { module = "org.openani.mediamp:mediamp-mpv-ru
 mediamp-mpv-runtime-macos-x64 = { module = "org.openani.mediamp:mediamp-mpv-runtime-macos-x64", version.ref = "mediamp" }
 mediamp-mpv-runtime-macos-arm64 = { module = "org.openani.mediamp:mediamp-mpv-runtime-macos-arm64", version.ref = "mediamp" }
 mediamp-mpv-runtime-linux-x64 = { module = "org.openani.mediamp:mediamp-mpv-runtime-linux-x64", version.ref = "mediamp" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+jna-platform = { module = "net.java.dev.jna:jna-platform", version.ref = "jna" }
 jaudiotagger = { module = "net.jthink:jaudiotagger", version.ref = "jaudiotagger" }
 quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjsKt" }
 # Compose Sonner：KMP 轻提示。注意包名是 com.dokar.sonner，不是 dev.dokar3.sonner

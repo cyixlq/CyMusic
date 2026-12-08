@@ -35,7 +35,16 @@ import java.net.URLEncoder
  * @param file 本地文件（存在与否都行，这里只做路径格式化）
  */
 fun File.toPlayableUri(): String {
-    val path = absolutePath
+    // 用 `canonicalPath` 而不是 `absolutePath`：
+    //
+    // Windows 上 `absolutePath` 可能保留 **8.3 短名**（例如
+    // `C:\Users\721567~1.VIV\AppData\...`，真实目录是 `72156747.VIVO`）。
+    // 短名在某些路径（尤其是用户目录下的深层路径）上解析不可靠，交给 MPV 会
+    // 直接 `mpv_error=-17 (LOADING_FAILED)`——实测复现过，文件明明存在却打不开。
+    //
+    // `canonicalPath` 会解析掉 `.`/`..` 与短名，拿到真实路径。失败时回退到
+    // `absolutePath`：格式化路径本身不该因为 canonicalize 抛异常而失败。
+    val path = runCatching { canonicalPath }.getOrElse { absolutePath }
     val isUnc = path.startsWith("\\\\") || path.startsWith("//")
     // 统一成正斜杠后再逐段编码。驱动器冒号（`D:`）是 URI 里合法的，
     // 所以整段编码后要还原 `%3A`，否则 `file:///D%3A/...` 反解不回来。

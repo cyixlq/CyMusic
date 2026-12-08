@@ -3,7 +3,7 @@ package top.cyixlq.cymusic.desktop.cache
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import top.cyixlq.cymusic.desktop.playback.VlcPlayerEngine
+import top.cyixlq.cymusic.desktop.playback.MpvPlayerEngine
 import top.cyixlq.cymusic.playback.PlayerEngine
 import java.io.DataOutputStream
 import java.io.File
@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
  * 这条用例把两端接起来：
  *
  * ```
- * 预置缓存字节 → localUrlIfCached() → VlcPlayerEngine → libVLC 起播
+ * 预置缓存字节 → localUrlIfCached() → MpvPlayerEngine → libmpv 起播
  * ```
  *
  * 全程**不存在任何上游**（连假 CDN 都不起），所以它一旦变绿，就说明
@@ -56,7 +56,7 @@ class OfflineCachePlaybackTest {
      * 任何条件（解析、代理、Range、内容类型）全部正确，任一处坏了都到不了这一步。
      */
     @Test
-    fun libVlcPlaysFromCacheWithNoUpstream() {
+    fun mpvPlaysFromCacheWithNoUpstream() {
         val cacheDir = temp.root.resolve("media").apply { mkdirs() }
         val cacheKey = MediaCacheKey.of("kw", "offline-probe", "320k")
         // 文件名必须是缓存键的 sha1，代理据此路由；内容是真实 MP3 帧。
@@ -66,7 +66,7 @@ class OfflineCachePlaybackTest {
             val url = cache.localUrlIfCached(cacheKey)
                 ?: error("盘上有整首字节，localUrlIfCached 却给了 null")
 
-            val engine = VlcPlayerEngine()
+            val engine = MpvPlayerEngine()
             val errors = CopyOnWriteArrayList<String>()
             try {
                 val ready = runCatching {
@@ -89,7 +89,7 @@ class OfflineCachePlaybackTest {
                     )
                 }.isSuccess
                 if (!ready) {
-                    println("SKIP: 本机不可用 libVLC，跳过离线缓存起播用例")
+                    println("SKIP: 本机不可用 libmpv，跳过离线缓存起播用例")
                     return
                 }
 
@@ -109,7 +109,7 @@ class OfflineCachePlaybackTest {
 
                 assert(errors.isEmpty()) { "离线缓存起播不应报错，实际：$errors" }
                 assert(snap.playbackState == PlayerEngine.PlaybackStatus.READY) {
-                    "libVLC 应从代理地址进入 READY，实际 ${snap.playbackState}" +
+                    "MPV 应从代理地址进入 READY，实际 ${snap.playbackState}" +
                         "（时长 ${snap.durationMs}ms，错误 $errors）"
                 }
                 assert(snap.durationMs > 0L) { "应从真实音频里读出时长，实际 ${snap.durationMs}ms" }
@@ -122,7 +122,7 @@ class OfflineCachePlaybackTest {
     /**
      * 一段可解码的 MP3：44.1kHz 单声道静音。
      *
-     * 不写裸的假字节——libVLC 会因为找不到可解码的帧而报错，那样即使代理链路是对的
+     * 不写裸的假字节——解码器会因为找不到可解码的帧而报错，那样即使代理链路是对的
      * 用例也会红，等于测不出东西。这里用固定的 MPEG-1 Layer III 帧头 + 静音载荷。
      */
     private fun writeSilentMp3(target: File) {
@@ -143,7 +143,7 @@ class OfflineCachePlaybackTest {
 
     private companion object {
         /**
-         * 只放几帧，够 libVLC 解出时长并进入 READY 即可。
+         * 只放几帧，够解码器解出时长并进入 READY 即可。
          *
          * 128kbps / 44.1kHz 时每帧约 26ms，40 帧 ≈ 1 秒——对「能不能起播」这个
          * 问题足够，也避免用例变慢。

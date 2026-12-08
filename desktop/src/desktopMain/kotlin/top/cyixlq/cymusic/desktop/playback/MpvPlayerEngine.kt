@@ -1,0 +1,507 @@
+package top.cyixlq.cymusic.desktop.playback
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.swing.Swing
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.openani.mediamp.MediaStatus
+import org.openani.mediamp.MediampPlayer
+import org.openani.mediamp.PlaybackEvent
+import org.openani.mediamp.mpv.MpvMediampPlayer
+import org.openani.mediamp.source.MediaExtraFiles
+import org.openani.mediamp.source.UriMediaData
+import top.cyixlq.cymusic.playback.PlayerEngine
+import top.cyixlq.cymusic.utils.CLog
+
+/**
+ * 用 mediamp（MPV 后端）实现 [PlayerEngine]。
+ *
+ * ## 与旧 [VlcPlayerEngine] 的关系
+ *
+ * `PlayerEngine` 是一套**同步**接口（`setQueue` / `play` / `seekTo` 直接返回），
+ * 而 mediamp 的 `setMediaData` 是 `suspend`，且 `play/pause/seekTo` **必须在主线程**调用
+ * （`MediampPlayer` 的 KDoc 明确：违反会抛 `IllegalStateException`）。
+ *
+ * 因此本类是**双向适配**：
+ * - 对外暴露同步接口：内部用 [scope] 起协程、必要时 `runBlocking` 等结果；
+ * - 对内把播控调用切到 mediamp 的 `mainDispatcher`（这里是 Swing EDT）。
+ *
+ * 队列语义（当前项、上一首/下一首、播放模式、shuffle）**不交给 mediamp**——
+ * 它只负责「播一个地址」，队列仍由本类持有。这与旧引擎一致，也避免 mediamp 的单文件
+ * 模型与我们的队列语义冲突（见设计文档 §8.5.6）。
+ */
+class MpvPlayerEngine(
+    /**
+     * 把条目 URI 变成真实可播地址。
+     *
+     * `cymusic://` 条目要先解析（联网），而 mediamp 的 `setMediaData` 会阻塞到媒体真正
+     * 打开为止——解析绝不能在那个协程里同步跑，否则会把主线程卡住。
+     * 因此解析放在 [resolverScope]（IO）上做，拿到地址再交给 mediamp。
+     */
+    private val resolveUrl: ((PlayerEngine.Item) -> String)? = null,
+) : PlayerEngine {
+
+    /**
+     * 引擎自己的协程作用域。
+     *
+     * 用 `Dispatchers.Default` 起，但**所有 mediamp 播控调用都会切到 [mainDispatcher]**。
+     * 分开是为了让队列维护（纯内存）不被主线程串行化。
+     */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + kotlinx.coroutines.CoroutineName("mpv-engine"))
+
+    /** 解析专用串行作用域：解析要跑 QuickJS 插件，本身是单线程的。 */
+    private val resolverScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO.limitedParallelism(1) + kotlinx.coroutines.CoroutineName("mpv-resolver"),
+    )
+
+    /** 当前打开操作的代号；每次切歌自增，用于作废在途的解析/打开结果。 */
+    private var loadSeq = 0
+
+    /** 队列。纯内存，只在锁内访问。 */
+    private val items = mutableListOf<PlayerEngine.Item>()
+    private var current = -1
+    private var mode = PlayerEngine.Mode.SEQUENTIAL
+
+    /** 播放意图。与 mediamp 的 `playWhenReady` 双写，但以这里为准做队列决策。 */
+    @Volatile
+    private var intentPlay = false
+
+    private var listener: PlayerEngine.Listener? = null
+
+    @Volatile
+    private var released = false
+
+    /** 最近一次快照。`snapshot()` 直接返回它，不阻塞。 */
+    @Volatile
+    private var lastSnapshot = PlayerEngine.Snapshot()
+
+    /** 上一次上报的曲目下标，用于判断是否要发 `onTrackChanged`。 */
+    private var lastReportedIndex = -1
+
+    /**
+     * 正在打开媒体（`setMediaData` 尚未返回）。
+     *
+     * 这期间 mediamp 的 `seekTo` 会被忽略（只在 Ready/Ended 下生效），
+     * 所以要先缓冲，打开完成后再应用。快照恢复的「setQueue 后立刻 seek」正是这条路径。
+     */
+    private var opening = false
+
+    /** 打开期间收到的 seek，完成后立刻应用。 */
+    private var pendingSeekMs: Long? = null
+
+    private val lock = Any()
+
+    /**
+     * mediamp 播放器。**懒创建**：它的构造会加载 libmpv 原生库（几十 MB），
+     * 失败时不该让整个应用起不来——与旧引擎「构造不抛、首次使用才初始化」一致。
+     */
+    private val player: MediampPlayer by lazy {
+        MpvMediampPlayer(
+            context = Unit,
+            parentCoroutineContext = scope.coroutineContext,
+            mainDispatcher = Dispatchers.Swing,
+        ).also { bindPlayer(it) }
+    }
+
+    private fun bindPlayer(mp: MediampPlayer) {
+        // 状态：mediamp 的 PlayerState 是权威，转成我们的 Snapshot。
+        scope.launch {
+            mp.state.collect { st ->
+                val snap = PlayerEngine.Snapshot(
+                    isPlaying = st.isPlaying,
+                    playbackState = when (st.mediaStatus) {
+                        is MediaStatus.Idle, is MediaStatus.Released -> PlayerEngine.PlaybackStatus.IDLE
+                        is MediaStatus.Opening -> PlayerEngine.PlaybackStatus.BUFFERING
+                        is MediaStatus.Ready -> if (st.isBuffering) {
+                            PlayerEngine.PlaybackStatus.BUFFERING
+                        } else {
+                            PlayerEngine.PlaybackStatus.READY
+                        }
+                        is MediaStatus.Ended -> PlayerEngine.PlaybackStatus.ENDED
+                        is MediaStatus.Error -> PlayerEngine.PlaybackStatus.IDLE
+                    },
+                    positionMs = mp.currentPositionMillis.value.coerceAtLeast(0L),
+                    durationMs = mp.mediaProperties.value?.durationMillis?.coerceAtLeast(0L) ?: 0L,
+                    mode = synchronized(lock) { mode },
+                )
+                lastSnapshot = snap
+                listener?.onSnapshot(snap)
+                checkTrackChanged()
+            }
+        }
+        // 进度：mediamp 的 currentPositionMillis 是 StateFlow，但只在变化时发；
+        // 与状态分开收集，保证歌词/进度条刷新粒度足够。
+        // 位置单独收集并**只覆盖 position 字段**，其余（isPlaying / playbackState / mode）
+        // 沿用 `state` 那条流算出来的值。
+        //
+        // 两条流分开是因为刷新频率不同：状态只在切换时变，位置每 ~0.1s 变一次；
+        // 若都从 `state` 算，进度条会以状态变化频率刷新（几乎不动）。
+        // 反过来若位置流覆盖整个快照，又会在状态切换的瞬间把 isPlaying 写回旧值。
+        // 因此这里只 `copy(positionMs = ...)`。
+        scope.launch {
+            mp.currentPositionMillis.collect { pos ->
+                val base = lastSnapshot
+                val snap = base.copy(positionMs = pos.coerceAtLeast(0L))
+                lastSnapshot = snap
+                listener?.onSnapshot(snap)
+            }
+        }
+
+        // 时长：MPV 在容器解析后才有 `duration`，单独观察它，避免进度条在时长未知时
+        // 显示 `--:--` 直到下一次状态变化。
+        scope.launch {
+            mp.mediaProperties.collect { props ->
+                val duration = props?.durationMillis?.coerceAtLeast(0L) ?: 0L
+                if (duration != lastSnapshot.durationMs) {
+                    val snap = lastSnapshot.copy(durationMs = duration)
+                    lastSnapshot = snap
+                    listener?.onSnapshot(snap)
+                }
+            }
+        }
+        // 自然播完：**必须用事件**，不能只看 state。
+        // mediamp 的 `events` 没有 replay，订阅早于任何命令，否则会漏掉。
+        scope.launch {
+            mp.events.filterIsInstance<PlaybackEvent.MediaEnded>().collect {
+                if (released) return@collect
+                when (synchronized(lock) { mode }) {
+                    // 单曲循环：**原地重播**，不重新 setMediaData（否则会再走一遍音源解析）。
+                    PlayerEngine.Mode.REPEAT_ONE -> {
+                        scope.launch { withMain { mp.seekTo(0L); mp.play() } }
+                    }
+                    else -> if (!advanceInternal(autoPlay = true)) {
+                        intentPlay = false
+                        lastSnapshot = lastSnapshot.copy(isPlaying = false)
+                        listener?.onSnapshot(lastSnapshot)
+                    }
+                }
+            }
+        }
+        scope.launch {
+            mp.events.filterIsInstance<PlaybackEvent.ErrorOccurred>().collect { ev ->
+                if (released) return@collect
+                val msg = ev.error.message ?: "播放失败"
+                listener?.onError(msg)
+            }
+        }
+    }
+
+    /** 曲目变化上报。mediamp 不管队列，所以由我们自己比对下标。 */
+    private fun checkTrackChanged() {
+        val idx = synchronized(lock) { current }
+        if (idx != lastReportedIndex && idx >= 0) {
+            lastReportedIndex = idx
+            listener?.onTrackChanged(idx)
+        }
+    }
+
+    /** 切到主线程执行 mediamp 调用（它们有硬性的主线程约束）。 */
+    private suspend fun withMain(block: suspend () -> Unit) {
+        withContext(Dispatchers.Swing) { block() }
+    }
+
+    // ---- PlayerEngine ----
+
+    override fun setListener(listener: PlayerEngine.Listener) {
+        this.listener = listener
+    }
+
+    override fun setQueue(items: List<PlayerEngine.Item>, startIndex: Int, playWhenReady: Boolean) {
+        if (released) return
+        val idx: Int
+        val changedQueue: Boolean
+        synchronized(lock) {
+            this.items.clear()
+            this.items.addAll(items)
+            idx = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+            current = idx
+            if (mode == PlayerEngine.Mode.SHUFFLE) rebuildShuffleOrder() else shuffleOrder = null
+            lastReportedIndex = -1
+            changedQueue = true
+        }
+        intentPlay = playWhenReady
+        if (changedQueue) listener?.onQueueChanged()
+        openCurrent(playWhenReady)
+    }
+
+    override fun replaceItem(index: Int, item: PlayerEngine.Item) {
+        val isCurrent: Boolean
+        synchronized(lock) {
+            if (index !in items.indices) return
+            items[index] = item
+            isCurrent = index == current
+        }
+        listener?.onQueueChanged()
+        // 换的是当前项（换源）：保持位置重开。
+        if (isCurrent) {
+            val pos = lastSnapshot.positionMs
+            openCurrent(intentPlay, startPositionMs = pos)
+        }
+    }
+
+    override fun append(items: List<PlayerEngine.Item>) {
+        synchronized(lock) { this.items.addAll(items) }
+        listener?.onQueueChanged()
+    }
+
+    override fun insertAfter(index: Int, item: PlayerEngine.Item) {
+        synchronized(lock) {
+            val at = (index + 1).coerceIn(0, items.size)
+            items.add(at, item)
+            if (at <= current) current++
+        }
+        listener?.onQueueChanged()
+    }
+
+    override fun remove(index: Int) {
+        synchronized(lock) {
+            if (index !in items.indices) return
+            items.removeAt(index)
+            if (index < current) current--
+            if (current >= items.size) current = items.size - 1
+        }
+        listener?.onQueueChanged()
+    }
+
+    override fun clear() {
+        synchronized(lock) {
+            items.clear()
+            current = -1
+            lastReportedIndex = -1
+        }
+        intentPlay = false
+        scope.launch { runCatching { withMain { player.stopPlayback() } } }
+        listener?.onQueueChanged()
+    }
+
+    override fun togglePlayPause() {
+        if (intentPlay) pause() else play()
+    }
+
+    override fun play() {
+        intentPlay = true
+        // 打开期间不直接调 `player.play()`（mediamp 在 Idle/Opening 早期会 no-op）。
+        // `loadMedia` 会在 `setMediaData` 时读**当时最新**的 `intentPlay`，
+        // 所以这里只设意图就够——打开完成时自然会以 playWhenReady=true 起播。
+        val isLoading = synchronized(lock) { opening }
+        if (isLoading) return
+        scope.launch { runCatching { withMain { player.play() } } }
+    }
+
+    override fun pause() {
+        intentPlay = false
+        // mediamp 的 pause 永不被丢弃（包括 buffering / opening 期间），可直接调。
+        scope.launch { runCatching { withMain { player.pause() } } }
+    }
+
+    override fun seekTo(positionMs: Long) {
+        // 媒体还没打开时（`setMediaData` 尚未完成），`seekTo` 会被 mediamp 忽略
+        // （它只在 Ready / Ended 下生效）。快照恢复的路径正是这样：
+        // `setQueue(...)` 异步打开媒体 → 紧接着 `seekTo(恢复位置)`。
+        // 不缓冲的话这次 seek 直接丢失，重启后进度回到 0。
+        //
+        // 因此打开期间先记下来，`setMediaData` 完成后立刻应用。
+        synchronized(lock) {
+            if (opening) {
+                pendingSeekMs = positionMs
+                return
+            }
+        }
+        scope.launch { runCatching { withMain { player.seekTo(positionMs) } } }
+    }
+
+    override fun skipToNext(): Boolean = advanceInternal(autoPlay = intentPlay)
+
+    override fun skipToPrevious(): Boolean {
+        val target: Int
+        synchronized(lock) {
+            if (items.isEmpty()) return false
+            target = when (mode) {
+                PlayerEngine.Mode.SHUFFLE -> previousShuffleIndex()
+                PlayerEngine.Mode.SEQUENTIAL -> current - 1
+                else -> (current - 1 + items.size) % items.size
+            }
+            if (target < 0) return false
+            current = target
+        }
+        openCurrent(intentPlay)
+        return true
+    }
+
+    override fun skipToIndex(index: Int) {
+        synchronized(lock) {
+            if (index !in items.indices) return
+            current = index
+        }
+        openCurrent(intentPlay)
+    }
+
+    override fun setMode(mode: PlayerEngine.Mode) {
+        synchronized(lock) {
+            this.mode = mode
+            if (mode == PlayerEngine.Mode.SHUFFLE) rebuildShuffleOrder() else shuffleOrder = null
+        }
+        lastSnapshot = lastSnapshot.copy(mode = mode)
+    }
+
+    override fun snapshot(): PlayerEngine.Snapshot = lastSnapshot
+
+    override fun itemCount(): Int = synchronized(lock) { items.size }
+
+    override fun currentIndex(): Int = synchronized(lock) { current }
+
+    override fun itemAt(index: Int): PlayerEngine.Item? = synchronized(lock) { items.getOrNull(index) }
+
+    override fun currentItem(): PlayerEngine.Item? = synchronized(lock) { items.getOrNull(current) }
+
+    override fun playWhenReady(): Boolean = intentPlay
+
+    override fun release() {
+        if (released) return
+        released = true
+        synchronized(lock) { loadSeq += 1 }
+        runCatching { resolverScope.cancel() }
+        runCatching { scope.cancel() }
+        // close 可以从任意线程调、且幂等，但构造过才需要关。
+        runCatching { if (isPlayerCreated()) player.close() }
+    }
+
+    // ---- 内部 ----
+
+    /**
+     * 打开当前项。
+     *
+     * `cymusic://` 条目先在 [resolverScope] 上解析成真实地址，再交给 mediamp。
+     * 解析期间用户可能已经切歌，用 [loadSeq] 作废在途结果。
+     */
+    private fun openCurrent(playWhenReady: Boolean, startPositionMs: Long = 0L) {
+        if (released) return
+        val seq: Int
+        val item: PlayerEngine.Item
+        synchronized(lock) {
+            loadSeq += 1
+            seq = loadSeq
+            item = items.getOrNull(current) ?: return
+        }
+        // **不要在这里写 `intentPlay`**：它由调用方（play/pause/setQueue）决定。
+        // 协调层的 `skipToIndex(i)` → `play()` 顺序里，后者在打开真正开始前就把意图设成
+        // true 并同步返回；这里若用旧值（false）覆盖回去，就表现为
+        // 「点了播放但 playWhenReady 始终是 false」——实测踩到过。
+
+        resolverScope.launch {
+            val url = if (item.uri.startsWith("cymusic://")) {
+                val resolve = resolveUrl ?: return@launch
+                runCatching { resolve(item) }.getOrNull().orEmpty()
+            } else {
+                item.uri
+            }
+            if (url.isBlank()) {
+                // 解析失败：解析侧已用 reportError 计过失败，这里不再重复报。
+                return@launch
+            }
+            // 排队期间用户可能已经切歌。
+            if (synchronized(lock) { seq != loadSeq }) return@launch
+            loadMedia(url, playWhenReady, startPositionMs)
+        }
+    }
+
+    private suspend fun loadMedia(url: String, requestedPlay: Boolean, startPositionMs: Long) {
+        synchronized(lock) { opening = true }
+        try {
+            // 用**调用时最新的意图**，而不是发起打开时捕获的那份。
+            //
+            // 协调层的顺序是 `skipToIndex(i)` → `play()`：后者在打开真正开始前就执行了，
+            // 而 `skipToIndex` 传下来的 `playWhenReady` 还是旧值（通常是 false）。
+            // 用捕获值会让「点歌必须出声」这条语义失效。这里读 `intentPlay` 兜住。
+            val shouldPlay = intentPlay || requestedPlay
+            CLog.d(TAG, "setMediaData: playWhenReady=$shouldPlay start=${startPositionMs}ms")
+            withContext(Dispatchers.Swing) {
+                player.setMediaData(
+                    data = UriMediaData(url, emptyMap(), MediaExtraFiles()),
+                    playWhenReady = shouldPlay,
+                    startPositionMillis = startPositionMs,
+                )
+            }
+            CLog.i(TAG, "opened: ${url.take(80)}")
+            // 打开完成：把打开期间缓冲的 seek 应用上去。
+            val pending = synchronized(lock) {
+                opening = false
+                pendingSeekMs.also { pendingSeekMs = null }
+            }
+            if (pending != null) {
+                CLog.d(TAG, "applying pending seek: ${pending}ms")
+                withContext(Dispatchers.Swing) { runCatching { player.seekTo(pending) } }
+            }
+        } catch (e: org.openani.mediamp.MediaLoadCancellationException) {
+            synchronized(lock) { opening = false; pendingSeekMs = null }
+            // **正常路径**：被更新的 setMediaData 取代（用户快速切歌）。
+            // mediamp 用异常表达「这次加载被取代」，不是错误。按 KDoc 的要求先 ensureActive。
+            CLog.d(TAG, "load superseded: $url")
+        } catch (e: org.openani.mediamp.PlaybackException) {
+            synchronized(lock) { opening = false; pendingSeekMs = null }
+            CLog.w(TAG, "load failed: $url", e)
+            listener?.onError(e.message ?: "播放失败")
+        } catch (e: Throwable) {
+            synchronized(lock) { opening = false; pendingSeekMs = null }
+            CLog.w(TAG, "load failed unexpectedly: $url", e)
+            listener?.onError(e.message ?: "播放失败")
+        }
+    }
+
+    private fun advanceInternal(autoPlay: Boolean): Boolean {
+        val target: Int
+        synchronized(lock) {
+            if (items.isEmpty()) return false
+            target = when (mode) {
+                PlayerEngine.Mode.REPEAT_ONE -> current
+                PlayerEngine.Mode.SHUFFLE -> nextShuffleIndex()
+                PlayerEngine.Mode.REPEAT_ALL -> (current + 1) % items.size
+                PlayerEngine.Mode.SEQUENTIAL -> current + 1
+            }
+            if (target >= items.size) return false
+            current = target
+        }
+        openCurrent(autoPlay)
+        return true
+    }
+
+    // ---- shuffle ----
+
+    private var shuffleOrder: IntArray? = null
+
+    private fun rebuildShuffleOrder() {
+        val order = items.indices.shuffled().toIntArray()
+        val pos = order.indexOf(current)
+        if (pos > 0) {
+            order[pos] = order[0]
+            order[0] = current
+        }
+        shuffleOrder = order
+    }
+
+    private fun nextShuffleIndex(): Int {
+        val order = shuffleOrder ?: run { rebuildShuffleOrder(); shuffleOrder!! }
+        val pos = order.indexOf(current)
+        return order.getOrNull(pos + 1) ?: order.firstOrNull() ?: current
+    }
+
+    private fun previousShuffleIndex(): Int {
+        val order = shuffleOrder ?: run { rebuildShuffleOrder(); shuffleOrder!! }
+        val pos = order.indexOf(current)
+        return if (pos > 0) order[pos - 1] else order.lastOrNull() ?: current
+    }
+
+    /** `player` 是否已经被真实构造过（`by lazy` 一旦取值就会加载原生库，不能随便触发）。 */
+    private fun isPlayerCreated(): Boolean =
+        runCatching { (this::player.getDelegate() as Lazy<*>).isInitialized() }.getOrDefault(false)
+
+    private companion object {
+        const val TAG = "MpvPlayerEngine"
+    }
+}
