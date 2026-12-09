@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -67,7 +70,7 @@ fun BoardsPage(
         state.groups.isEmpty() ->
             LocalStateMessage(text = stringResource(Res.string.home_no_songs))
 
-        else -> BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        else -> BoxWithConstraints(modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
             // 自适应列数：手机竖屏 1 列（卡片占满一行，信息最清楚），
             // 平板与桌面窗口变宽后自动增列。200dp 是卡片里「72dp 封面 + 两行文字」
             // 能不被挤压的最小宽度。

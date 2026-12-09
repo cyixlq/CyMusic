@@ -1,11 +1,5 @@
 package top.cyixlq.cymusic.navgation
 
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
@@ -27,11 +21,11 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
+import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
-import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
-import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +49,6 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
-import kotlinx.serialization.modules.subclass
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -68,6 +61,10 @@ import top.cyixlq.cymusic.resources.search
 import top.cyixlq.cymusic.resources.tab_boards
 import top.cyixlq.cymusic.resources.tab_mine
 import top.cyixlq.cymusic.resources.tab_playlists
+import top.cyixlq.cymusic.ui.LocalPlaybackUi
+import top.cyixlq.cymusic.ui.PlaybackErrorToasts
+import top.cyixlq.cymusic.ui.SonnerToasterProvider
+import top.cyixlq.cymusic.ui.SonnerToasterSurface
 import top.cyixlq.cymusic.ui.batch.BatchSongsScreen
 import top.cyixlq.cymusic.ui.batch.BatchSwitchScreen
 import top.cyixlq.cymusic.ui.boards.BoardDetailScreen
@@ -76,12 +73,7 @@ import top.cyixlq.cymusic.ui.home.HomeTab
 import top.cyixlq.cymusic.ui.mylist.MyPlaylistDetailScreen
 import top.cyixlq.cymusic.ui.player.PlayerScreen
 import top.cyixlq.cymusic.ui.playlists.PlaylistDetailScreen
-import top.cyixlq.cymusic.ui.search.SearchScreen
 import top.cyixlq.cymusic.ui.settings.AboutScreen
-import top.cyixlq.cymusic.ui.LocalPlaybackUi
-import top.cyixlq.cymusic.ui.PlaybackErrorToasts
-import top.cyixlq.cymusic.ui.SonnerToasterProvider
-import top.cyixlq.cymusic.ui.SonnerToasterSurface
 import top.cyixlq.cymusic.ui.settings.SettingsScreen
 import top.cyixlq.cymusic.ui.widget.DetailPlaceholder
 import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
@@ -364,12 +356,6 @@ private fun AppNavContent(hooks: AppNavPlatformHooks) {
                                         metadata = ListDetailSceneStrategy.detailPane(),
                                     ) {
                                         DetailPlaceholder()
-                                    }
-                                    is Route.Search -> NavEntry(
-                                        key = key,
-                                        metadata = ListDetailSceneStrategy.detailPane(),
-                                    ) {
-                                        SearchScreen()
                                     }
                                     is Route.PlaylistDetail -> NavEntry(
                                         key = key,

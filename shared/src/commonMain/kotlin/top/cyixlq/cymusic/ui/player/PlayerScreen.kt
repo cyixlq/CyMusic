@@ -797,7 +797,10 @@ private fun ExpandedContent(
                 // 居中的、宽度由 `coverSize` 决定；撑满整列会让按钮跑到这一列的两端，
                 // 与封面的左右边缘错开（需求 11）。
                 Row(
-                    modifier = Modifier.width(coverSize),
+                    modifier = Modifier.background(
+                        color = Color.Black.copy(alpha = 0.3F),
+                        shape = RoundedCornerShape(12.dp)
+                    ).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(
@@ -811,7 +814,7 @@ private fun ExpandedContent(
                             modifier = Modifier.size(24.dp),
                         )
                     }
-                    Spacer(modifier = Modifier.weight(1f))
+                    Spacer(modifier = Modifier.width(12.dp))
                     IconButton(
                         modifier = Modifier.size(28.dp),
                         onClick = onComment,

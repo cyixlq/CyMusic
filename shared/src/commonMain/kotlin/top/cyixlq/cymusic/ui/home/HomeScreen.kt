@@ -16,6 +16,7 @@ import top.cyixlq.cymusic.navgation.Route
 import top.cyixlq.cymusic.ui.boards.BoardsPage
 import top.cyixlq.cymusic.ui.mylist.MinePage
 import top.cyixlq.cymusic.ui.playlists.PlaylistsPage
+import top.cyixlq.cymusic.ui.search.SearchPage
 import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
 
 /**
@@ -114,7 +115,7 @@ fun HomeScreen(
                         bottomContentPadding = bottomBarHeight,
                         onOpenBoard = onOpenBoard,
                     )
-                    HomeTab.SEARCH -> top.cyixlq.cymusic.ui.search.SearchScreen()
+                    HomeTab.SEARCH -> SearchPage()
                     HomeTab.MINE -> MinePage(
                         onOpenPlaylist = { id -> LocalNavController.openAsDetail(Route.MyPlaylistDetail(id)) },
                         onOpenSettings = { LocalNavController.openAsDetail(Route.Settings) },
