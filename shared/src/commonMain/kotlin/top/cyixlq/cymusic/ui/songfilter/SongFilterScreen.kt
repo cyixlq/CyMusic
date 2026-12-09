@@ -188,7 +188,11 @@ fun SongFilterList(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
-                itemsIndexed(songs, key = { _, it -> "${it.platform.id}:${it.id}" }) { _, song ->
+                itemsIndexed(
+                    songs,
+                    key = { _, it -> "${it.platform.id}:${it.id}" },
+                    contentType = { _, _ -> "song" },
+                ) { _, song ->
                     SongListItem(
                         song = song,
                         onClick = { onSongClick?.invoke(song) },

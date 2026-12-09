@@ -111,6 +111,7 @@ fun BoardsPage(
                     items(
                         group.boards,
                         key = { board -> "board_${groupIndex}_${board.platform.id}_${board.id}" },
+                        contentType = { "board_card" },
                     ) { board ->
                         BoardCard(board = board, onClick = { onOpenBoard(board) })
                     }

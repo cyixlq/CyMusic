@@ -74,7 +74,11 @@ fun DownloadTaskList(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        itemsIndexed(tasks, key = { _, it -> "${it.platform}:${it.songId}:${it.quality}" }) { index, task ->
+        itemsIndexed(
+            tasks,
+            key = { _, it -> "${it.platform}:${it.songId}:${it.quality}" },
+            contentType = { _, _ -> "download_task" },
+        ) { index, task ->
             DownloadTaskRow(
                 task = task,
                 index = index + 1,

@@ -205,6 +205,7 @@ fun LyricsUI(
             itemsIndexed(
                 items = lyricLines,
                 key = { _, line -> line.key },
+                contentType = { _, _ -> "lyric_line" },
             ) { index, line ->
                 val distanceFromActive = calculateDistance(index, highlightedIndex)
                 val emphasis = calculateEmphasis(distanceFromActive)

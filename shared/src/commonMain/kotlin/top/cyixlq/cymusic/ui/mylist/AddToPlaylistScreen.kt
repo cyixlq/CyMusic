@@ -175,7 +175,11 @@ fun AddToPlaylistScreen(
                 }
             }
 
-            items(rows, key = { it.id }) { playlist ->
+            items(
+                rows,
+                key = { it.id },
+                contentType = { "playlist_row" },
+            ) { playlist ->
                 AddToPlaylistRow(
                     playlist = playlist,
                     checked = playlist.id in membership,

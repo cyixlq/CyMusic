@@ -462,7 +462,11 @@ private fun SortGrid(
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(sortState.items, key = { it.id }) { playlist ->
+                    items(
+                        sortState.items,
+                        key = { it.id },
+                        contentType = { "playlist_card" },
+                    ) { playlist ->
                         PlaylistCard(playlist = playlist, onClick = { onOpenPlaylist(playlist) })
                     }
                     if (sortState.loadingMore) {

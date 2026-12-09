@@ -115,7 +115,11 @@ fun LyricComponent(
             contentPadding = PaddingValues(vertical = with(density) { (containerHeightPx / 2).toDp() }),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            itemsIndexed(lyric, key = { _, item -> item.key }) { index, item ->
+            itemsIndexed(
+                lyric,
+                key = { _, item -> item.key },
+                contentType = { _, _ -> "lyric_line" },
+            ) { index, item ->
                 val isSelected = index == currentIndex
                 LyricRow(
                     item = item as LyricItem.NormalLyric,

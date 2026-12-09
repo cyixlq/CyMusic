@@ -134,7 +134,12 @@ fun BatchSongsScreen(
             )
         } else {
             LazyColumn(modifier = Modifier.weight(1f)) {
-                items(songs, key = { "${it.platform.id}:${it.id}" }) { song ->
+                items(
+                    songs,
+                    key = { "${it.platform.id}:${it.id}" },
+                    // 全是同一种行（BatchSongRow），常量即可。
+                    contentType = { "batch_song" },
+                ) { song ->
                     BatchSongRow(
                         song = song,
                         selected = batch.isSelected(song),

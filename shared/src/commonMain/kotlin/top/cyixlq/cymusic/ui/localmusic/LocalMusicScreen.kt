@@ -395,7 +395,11 @@ fun LocalSongsTab(
                     trailingText = stringResource(Res.string.local_music_count, songs.size),
                 )
             }
-            itemsIndexed(songs, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
+            itemsIndexed(
+                songs,
+                key = { _, it -> "${it.platform.id}:${it.id}" },
+                contentType = { _, _ -> "song" },
+            ) { index, song ->
                 SongListItem(
                     song = song,
                     onClick = { playbackUi.playSong(song) },

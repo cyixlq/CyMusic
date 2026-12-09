@@ -207,7 +207,11 @@ fun MinePage(
                     modifier = Modifier.fillMaxWidth().height(180.dp),
                 )
             }
-            else -> items(playlists.orEmpty(), key = { it.id }) { playlist ->
+            else -> items(
+                playlists.orEmpty(),
+                key = { it.id },
+                contentType = { "mine_playlist_row" },
+            ) { playlist ->
                 MinePlaylistRow(playlist = playlist, onClick = { onOpenPlaylist(playlist.id) })
             }
         }

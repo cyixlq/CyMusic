@@ -157,7 +157,11 @@ fun BatchSwitchScreen(
             }
         } else {
             LazyColumn(modifier = Modifier.weight(1f)) {
-                items(rows, key = { it.key }) { row ->
+                items(
+                    rows,
+                    key = { it.key },
+                    contentType = { "batch_switch" },
+                ) { row ->
                     BatchSwitchRowItem(
                         row = row,
                         onToggle = { viewModel.toggle(row) },

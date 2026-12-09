@@ -197,7 +197,11 @@ fun MyPlaylistDetailScreen(
                             },
                         )
                     }
-                    itemsIndexed(all, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
+                    itemsIndexed(
+                        all,
+                        key = { _, it -> "${it.platform.id}:${it.id}" },
+                        contentType = { _, _ -> "song" },
+                    ) { index, song ->
                         SongListItem(
                             song = song,
                             onClick = { playbackUi.playSong(song) },

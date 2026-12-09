@@ -43,6 +43,7 @@ fun SearchSuggestionPanel(
         itemsIndexed(
             items = suggestions,
             key = { _, item -> item.keyword },
+            contentType = { _, _ -> "suggestion" },
         ) { _, suggestion ->
             Row(
                 modifier = Modifier

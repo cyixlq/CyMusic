@@ -152,7 +152,11 @@ fun PlaylistDetailScreen(
                             onBatch = { openBatchSongs(state.songs, asChild = true) },
                         )
                     }
-                    itemsIndexed(state.songs, key = { _, it -> "${it.platform.id}:${it.id}" }) { index, song ->
+                    itemsIndexed(
+                        state.songs,
+                        key = { _, it -> "${it.platform.id}:${it.id}" },
+                        contentType = { _, _ -> "song" },
+                    ) { index, song ->
                         SongListItem(
                             song = song,
                             onClick = { playbackUi.playSong(song) },

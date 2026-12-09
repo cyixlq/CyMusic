@@ -210,7 +210,11 @@ private fun CommentList(
             contentPadding = PaddingValues(vertical = 8.dp),
             modifier = Modifier.fillMaxWidth().fillMaxHeight(),
         ) {
-            items(kindState.comments, key = { it.id }) { comment ->
+            items(
+                kindState.comments,
+                key = { it.id },
+                contentType = { "comment" },
+            ) { comment ->
                 CommentRow(comment)
             }
             if (kindState.loadingMore) {

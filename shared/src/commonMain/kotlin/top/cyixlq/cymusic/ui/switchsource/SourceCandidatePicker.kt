@@ -75,7 +75,11 @@ fun SourceCandidatePicker(
         }
         val songs = groups.firstOrNull { it.platform == selectedPlatform }?.songs.orEmpty()
         LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = listMaxHeight)) {
-            items(songs, key = { "${it.platform.id}:${it.id}" }) { candidate ->
+            items(
+                songs,
+                key = { "${it.platform.id}:${it.id}" },
+                contentType = { "source_candidate" },
+            ) { candidate ->
                 SourceCandidateRow(
                     candidate = candidate,
                     picked = candidate.platform == picked?.platform && candidate.id == picked.id,

@@ -120,7 +120,11 @@ fun SearchPlaylistResults(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            items(playlists, key = { "${it.platform.id}:${it.id}" }) { playlist ->
+            items(
+                playlists,
+                key = { "${it.platform.id}:${it.id}" },
+                contentType = { "search_playlist_row" },
+            ) { playlist ->
                 SearchPlaylistRow(
                     playlist = playlist,
                     onClick = { onOpenPlaylist(playlist) },

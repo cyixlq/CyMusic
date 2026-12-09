@@ -81,7 +81,8 @@ fun PlayListSheet(
                 LazyColumn(modifier = Modifier.weight(1f)) {
                     items(
                         count = playList.size,
-                        key = { playList[it].key }
+                        key = { playList[it].key },
+                        contentType = { "queue_item" },
                     ) {
                         PlayListItem(
                             song = playList[it].song,
