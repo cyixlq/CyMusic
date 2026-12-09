@@ -95,6 +95,33 @@ Apache License 2.0 全文见：https://www.apache.org/licenses/LICENSE-2.0
   Robolectric、Roborazzi、JUnit（仅测试）
       MIT / Apache License 2.0
 
+  MediaMP（桌面端播放器抽象）
+      Apache License 2.0 — https://github.com/open-ani/mediamp
+      Copyright (C) 2024-2026 OpenAni and contributors
+
+  libmpv / FFmpeg（经 MediaMP 的 MPV 后端随桌面包分发）
+      随包分发的原生运行时来自 `org.openani.mediamp:mediamp-mpv-runtime-<os>-<arch>`，
+      由 MediaMP 以 `-Dgpl=false` 构建的 libmpv 与未启用 `--enable-gpl` 的 FFmpeg 组成。
+
+      **Windows / macOS**：Apache-2.0 + LGPL-2.1-or-later
+      可作为专有应用的一部分分发，但须满足 LGPL 条款：
+      1. 本应用以**动态链接**方式使用这些库（由 runtime jar 在运行时加载），
+         未做静态合并；
+      2. 本文件与随包许可证文本即为署名与授权声明；
+      3. 使用者有权将其替换为自行修改的同版本库，应用不做完整性校验或技术保护；
+      4. 完整 LGPL-2.1 文本见 https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html 。
+
+      **Linux x64**：**GPL-3.0**
+      Linux 运行时的 libmpv 依赖 mpv 的 X11 视频输出（GLX / VAAPI），该部分代码
+      无法以 LGPL 重新授权，因此 `mediamp-mpv-runtime-linux-x64` 整体按 GPLv3 分发。
+      与 MediaMP 的 Apache-2.0 代码结合后，**Linux 桌面包须按 GPLv3 发布**：
+      1. 分发 Linux 包时须同时提供对应的完整源码（应用源码 + libmpv/FFmpeg 源码，
+         后者见 https://github.com/open-ani/mediamp 的 `mediamp-mpv/mpv` 与
+         `mediamp-ffmpeg/` 子模块）；
+      2. Windows / macOS 包**不受此约束**——构建时只引入各自平台的运行时
+         （见 `desktop/build.gradle.kts` 的按平台选择逻辑），不含 Linux 产物；
+      3. 完整 GPLv3 文本见 https://www.gnu.org/licenses/gpl-3.0.html 。
+
   jaudiotagger（桌面端本地音乐标签与内嵌封面）
       GNU Lesser General Public License v2.1 — https://www.jthink.net/jaudiotagger/
       Copyright (c) Paul Taylor / jThink

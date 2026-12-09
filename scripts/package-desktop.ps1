@@ -27,10 +27,6 @@
 .PARAMETER OutputDir
     汇总产物的目录。默认 `build/dist`（`build/` 已在 .gitignore 中）。
 
-.PARAMETER SkipVlc
-    跳过 `fetch-vlc.ps1`。默认不跳过：`desktop/src/desktopMain/resources/vlc/`
-    不进版本库，缺了它打出来的包没有音频引擎。
-
 .EXAMPLE
     pwsh scripts/package-desktop.ps1
 
@@ -40,8 +36,7 @@
 #>
 param(
     [string]$Version = "2.0.0",
-    [string]$OutputDir = "$PSScriptRoot/../build/dist",
-    [switch]$SkipVlc
+    [string]$OutputDir = "$PSScriptRoot/../build/dist"
 )
 
 $ErrorActionPreference = "Stop"
@@ -83,18 +78,6 @@ function Move-ChannelMsi {
     if (Test-Path $target) { Remove-Item -Force $target }
     Move-Item -Path $source -Destination $target -Force
     Write-Host "渠道 $Channel -> $target"
-}
-
-if (-not $SkipVlc) {
-    $vlcScript = Join-Path $PSScriptRoot "fetch-vlc.ps1"
-    $vlcDir = Join-Path $repoRoot "desktop/src/desktopMain/resources/vlc"
-    if (-not (Test-Path (Join-Path $vlcDir "libvlc.dll"))) {
-        Write-Host "缺少随包 VLC 运行时，先执行 fetch-vlc.ps1"
-        & $vlcScript
-        if ($LASTEXITCODE -ne 0) { throw "fetch-vlc.ps1 失败（退出码 $LASTEXITCODE）" }
-    } else {
-        Write-Host "随包 VLC 运行时已存在，跳过下载"
-    }
 }
 
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null

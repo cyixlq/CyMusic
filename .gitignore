@@ -22,13 +22,6 @@ logs/
 # Android Studio「Generate Signed APK」的输出目录；渠道化后按 flavor 分成 app/{flavor}/release
 /app/*/release/
 
-# 随包分发的 libVLC 运行时（51MB 二进制，由 scripts/fetch-vlc.sh 从官方包生成）
-# 不纳入版本控制：太大，且可由脚本确定性重建。
-/desktop/src/desktopMain/resources/vlc/
-/desktop/src/desktopMain/resources/vlc/plugins.list
-# 下载过程中的临时产物
-/build/vlcdl/
-
 # JVM 崩溃日志
 hs_err_pid*.log
 replay_pid*.log

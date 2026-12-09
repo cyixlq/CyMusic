@@ -127,80 +127,6 @@ if (desktopJvmArgs.isNotEmpty()) {
     }
 }
 
-/**
- * 只把**当前平台**的 libVLC 资源打进 jar。
- *
- * ## 为什么按平台过滤
- *
- * jpackage 只能打当前平台的包（Windows 打不出 DMG），所以产物里放别的平台的
- * 原生库纯属浪费：三份加起来 100MB+，而其中两份永远用不到。
- * 更糟的是 `libvlc.dylib` 与 `libvlc.so` 同时存在时，loader 的搜索可能选中错的。
- *
- * ## 资源布局约定
- *
- * `desktop/src/desktopMain/resources/vlc/` 是**已经准备好的当前平台运行时**，
- * 由 `scripts/fetch-vlc.ps1`（Windows）或 `scripts/fetch-vlc.sh`（macOS/Linux）
- * 生成。这里只做校验，不做提取——提取需要平台专有工具（`hdiutil` / `dpkg-deb`），
- * 放在构建脚本里跑不通跨平台。
- *
- * 校验的意义：漏跑脚本时立刻失败，而不是打出一个「装上去没声音」的包。
- */
-val vlcResourceDir = layout.projectDirectory.dir("src/desktopMain/resources/vlc")
-
-/** 当前平台应有的核心库文件名。 */
-val expectedVlcCore: List<String> = when {
-    System.getProperty("os.name").lowercase().contains("win") ->
-        listOf("libvlc.dll", "libvlccore.dll")
-
-    System.getProperty("os.name").lowercase().let { it.contains("mac") || it.contains("darwin") } ->
-        listOf("libvlc.dylib", "libvlccore.dylib")
-
-    else -> listOf("libvlc.so.5", "libvlccore.so.9")
-}
-
-val verifyVlcRuntime = tasks.register("verifyVlcRuntime") {
-    group = "verification"
-    description = "校验随包 libVLC 运行时是否与当前平台匹配"
-
-    val dir = vlcResourceDir.asFile
-    val expected = expectedVlcCore
-    inputs.files(vlcResourceDir)
-
-    doLast {
-        val missing = expected.filter { !File(dir, it).isFile }
-        if (missing.isNotEmpty()) {
-            throw GradleException(
-                buildString {
-                    appendLine("随包 libVLC 缺少当前平台的核心库：${missing.joinToString()}")
-                    appendLine("目录：${dir.absolutePath}")
-                    appendLine("请先运行对应平台的资源准备脚本：")
-                    appendLine("  Windows : pwsh scripts/fetch-vlc.ps1")
-                    appendLine("  macOS   : sh scripts/fetch-vlc.sh")
-                    appendLine("  Linux   : sh scripts/fetch-vlc.sh")
-                },
-            )
-        }
-        val listed = System.getProperty("os.name").lowercase().contains("win")
-        // plugins.list 是解压清单；没有它运行时解不出插件，等于没有编解码器。
-        if (!File(dir, "plugins.list").isFile) {
-            throw GradleException("随包 libVLC 缺少 plugins.list（$dir）。请重新运行资源准备脚本。")
-        }
-        logger.lifecycle(
-            "libVLC 运行时校验通过：" + expected.joinToString() +
-                if (listed) "" else "",
-        )
-    }
-}
-
-// 打包/运行时校验：任何「要用 libVLC」的入口都先过这道关。
-tasks.matching {
-    it.name == "desktopProcessResources" ||
-        it.name == "createDistributable" ||
-        it.name == "run"
-}.configureEach {
-    dependsOn(verifyVlcRuntime)
-}
-
 kotlin {
     jvm("desktop")
 
@@ -218,12 +144,10 @@ kotlin {
                 implementation(libs.compose.multiplatform.material3)
                 implementation(libs.compose.multiplatform.components.resources)
                 implementation(libs.kotlinx.coroutines.swing)
-                // 跨平台播放器抽象：Android 用 ExoPlayer 后端，桌面用 MPV 后端。
-                // 取代了原先自己封装的 vlcj + 随包 libVLC（那套要处理 dmg 软链、@rpath、
-                // .so 依赖闭包等平台差异，维护成本高）。
+                // 跨平台播放器抽象，桌面端用它的 MPV 后端。
                 implementation(libs.mediamp.all)
-                // 窗口点击穿透 / 全局媒体键要直接调 Win32。原本随 vlcj 传递引入，
-                // 删掉 vlcj 后必须显式声明（否则 ClickThrough / MediaKeyHandler 编不过）。
+                // 窗口点击穿透 / 全局媒体键要直接调 Win32。它原本是 vlcj 的传递依赖，
+                // 现在必须显式声明。
                 implementation(libs.jna)
                 implementation(libs.jna.platform)
                 // libmpv 原生运行时：**按平台选择**，不引聚合包。
