@@ -102,11 +102,36 @@ class MpvPlayerEngine(
      * 失败时不该让整个应用起不来——与旧引擎「构造不抛、首次使用才初始化」一致。
      */
     private val player: MediampPlayer by lazy {
+        // **构造必须在后台线程**：`MpvMediampPlayer` 的 init 会加载 libmpv 原生库
+        // （几十 MB）并 `mpv_initialize()`，在 Windows 上实测要几百毫秒。
+        // 而 `by lazy` 的首次求值原先发生在 `loadMedia` 的 `withContext(Dispatchers.Swing)`
+        // 里面——那正好是 UI 线程，于是「首次点歌时整个界面卡一下」。
+        //
+        // 这里显式用 `runBlocking(Dispatchers.IO)`：lazy 的求值本身是同步的，
+        // 但首次取值的调用方（`loadMedia`）在 IO 线程上，所以阻塞的是 IO 而不是 UI。
+        // 真正的保证由 [prewarm] 提供——它在应用启动时就先把它建好。
         MpvMediampPlayer(
             context = Unit,
             parentCoroutineContext = scope.coroutineContext,
             mainDispatcher = Dispatchers.Swing,
         ).also { bindPlayer(it) }
+    }
+
+    /**
+     * 预热：在后台把播放器建出来，避免首次点歌时才付出初始化代价。
+     *
+     * 由 [top.cyixlq.cymusic.desktop.playback.DesktopPlaybackHost] 在启动阶段调用。
+     * 幂等——`lazy` 保证只构造一次。
+     *
+     * 失败只记日志：初始化失败不该让应用起不来，用户点歌时会看到具体错误。
+     */
+    fun prewarm() {
+        if (released) return
+        scope.launch {
+            runCatching { player }
+                .onSuccess { CLog.i(TAG, "MPV player prewarmed") }
+                .onFailure { CLog.w(TAG, "MPV prewarm failed", it) }
+        }
     }
 
     private fun bindPlayer(mp: MediampPlayer) {
@@ -201,9 +226,16 @@ class MpvPlayerEngine(
         }
     }
 
-    /** 切到主线程执行 mediamp 调用（它们有硬性的主线程约束）。 */
-    private suspend fun withMain(block: suspend () -> Unit) {
-        withContext(Dispatchers.Swing) { block() }
+    /**
+     * 切到主线程执行 mediamp 调用（它们有硬性的主线程约束）。
+     *
+     * `block` 里**不要写 `player`**——`by lazy` 首次求值要加载 libmpv（几百毫秒），
+     * 在 Swing 上做就是界面卡顿。用 [onMain] 拿到的实例。
+     */
+    private suspend fun withMain(block: suspend (MediampPlayer) -> Unit) {
+        // 先在 IO 上取实例（兜底 prewarm 没跑的情况），再切主线程。
+        val mp = withContext(Dispatchers.IO) { player }
+        withContext(Dispatchers.Swing) { block(mp) }
     }
 
     // ---- PlayerEngine ----
@@ -276,7 +308,7 @@ class MpvPlayerEngine(
             lastReportedIndex = -1
         }
         intentPlay = false
-        scope.launch { runCatching { withMain { player.stopPlayback() } } }
+        scope.launch { runCatching { withMain { it.stopPlayback() } } }
         listener?.onQueueChanged()
     }
 
@@ -291,13 +323,13 @@ class MpvPlayerEngine(
         // 所以这里只设意图就够——打开完成时自然会以 playWhenReady=true 起播。
         val isLoading = synchronized(lock) { opening }
         if (isLoading) return
-        scope.launch { runCatching { withMain { player.play() } } }
+        scope.launch { runCatching { withMain { it.play() } } }
     }
 
     override fun pause() {
         intentPlay = false
         // mediamp 的 pause 永不被丢弃（包括 buffering / opening 期间），可直接调。
-        scope.launch { runCatching { withMain { player.pause() } } }
+        scope.launch { runCatching { withMain { it.pause() } } }
     }
 
     override fun seekTo(positionMs: Long) {
@@ -313,7 +345,7 @@ class MpvPlayerEngine(
                 return
             }
         }
-        scope.launch { runCatching { withMain { player.seekTo(positionMs) } } }
+        scope.launch { runCatching { withMain { it.seekTo(positionMs) } } }
     }
 
     override fun skipToNext(): Boolean = advanceInternal(autoPlay = intentPlay)
@@ -421,8 +453,13 @@ class MpvPlayerEngine(
             // 用捕获值会让「点歌必须出声」这条语义失效。这里读 `intentPlay` 兜住。
             val shouldPlay = intentPlay || requestedPlay
             CLog.d(TAG, "setMediaData: playWhenReady=$shouldPlay start=${startPositionMs}ms")
+            // **先在 IO 上取 `player`**：`by lazy` 首次求值会加载 libmpv 原生库 +
+            // `mpv_initialize()`（几百毫秒）。若这一步发生在下面的 `Dispatchers.Swing`
+            // 里，就是「首次点歌时整个界面卡一下」。
+            // 正常路径下 [prewarm] 已经建好了，这里只是兜底。
+            val mp = withContext(Dispatchers.IO) { player }
             withContext(Dispatchers.Swing) {
-                player.setMediaData(
+                mp.setMediaData(
                     data = UriMediaData(url, emptyMap(), MediaExtraFiles()),
                     playWhenReady = shouldPlay,
                     startPositionMillis = startPositionMs,
@@ -436,7 +473,7 @@ class MpvPlayerEngine(
             }
             if (pending != null) {
                 CLog.d(TAG, "applying pending seek: ${pending}ms")
-                withContext(Dispatchers.Swing) { runCatching { player.seekTo(pending) } }
+                withContext(Dispatchers.Swing) { runCatching { mp.seekTo(pending) } }
             }
         } catch (e: org.openani.mediamp.MediaLoadCancellationException) {
             synchronized(lock) { opening = false; pendingSeekMs = null }

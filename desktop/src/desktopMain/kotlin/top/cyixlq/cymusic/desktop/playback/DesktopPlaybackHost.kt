@@ -104,11 +104,16 @@ class DesktopPlaybackHost(
     private var released = false
 
     init {
-        // 恢复上次的队列、进度与播放模式。
+        // **预热播放器**：`MpvMediampPlayer` 的构造会加载 libmpv 原生库（几十 MB）
+        // 并 `mpv_initialize()`，实测在 Windows 上要几百毫秒。不预热的话这笔开销会落在
+        // 用户第一次点歌的那一刻——而且是在 UI 线程上（mediamp 的播控有主线程约束），
+        // 表现为「启动后第一次点歌，整个界面卡一下」。
         //
-        // 旧实现要先 `ensureInitialized()` 把 libVLC 拉起来再恢复（否则 setQueue 会撞上
-        // 没加载完的库）。mediamp 的 MPV 后端**没有这一步**：libmpv 在第一次
-        // `setMediaData` 时才加载，而恢复只构造队列、不打开媒体（懒解析），所以直接恢复即可。
+        // 放在最前面：应用一启动就开始加载，等用户点歌时早就备好了。
+        // 失败只记日志（`prewarm` 内部处理），不影响后面的恢复。
+        (engine as? MpvPlayerEngine)?.prewarm()
+
+        // 恢复上次的队列、进度与播放模式。
         //
         // 顺序与 Android 的 `onEngineReady` 一致：先恢复，再从引擎全量同步一次——
         // 引擎里已有的队列/当前曲目/模式不会主动发事件，不主动读一次 UI 就是空的。
