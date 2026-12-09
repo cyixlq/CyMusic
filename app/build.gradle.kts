@@ -143,8 +143,6 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     // DownloadWorker 直接用 OkHttp；此前靠 coil-network-okhttp 传递提供，属隐式依赖，显式声明。
     implementation(libs.okhttp)
-    // 跨平台播放器抽象（ExoPlayer 后端）。第 3 步接入。
-    implementation(libs.mediamp.all)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.datasource)
