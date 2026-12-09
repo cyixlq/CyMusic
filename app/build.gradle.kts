@@ -8,6 +8,8 @@ plugins {
     alias(libs.plugins.jetbrains.kotlin.serialization)
     alias(libs.plugins.roborazzi)
     alias(libs.plugins.ksp)
+    // Baseline Profile：让 ART 在安装时 AOT 编译启动与关键交互路径。
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 android {
@@ -125,6 +127,12 @@ androidComponents {
 }
 
 dependencies {
+    // Baseline Profile 生成模块（instrumented test，产物写入本模块的
+    // src/<variant>/generated/baselineProfiles/）。
+    baselineProfile(project(":baselineprofile"))
+    // 让 `androidx.profileinstaller` 在 API 24–27 上也能装 profile
+    // （API 28+ 由 Play / 系统在安装时处理）。
+    implementation(libs.androidx.profileinstaller)
     implementation(project(":shared"))
     implementation(libs.androidx.core.ktx)
     // lifecycle-runtime-ktx 已移除：app 侧 0 引用。collectAsStateWithLifecycle
