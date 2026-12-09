@@ -32,7 +32,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -103,16 +103,29 @@ fun LyricComponent(
         }
     }
 
+    // 上下留白 = 半个容器高度。`containerHeightPx` 为 0（首次测量前）时留白为 0，
+    // 首帧会短暂贴顶，紧接着 apply 一次就正常——比用估算值好，不会跳。
+    val contentPadding = remember(containerHeightPx, density) {
+        PaddingValues(vertical = with(density) { (containerHeightPx / 2).toDp() })
+    }
+
     Box(
         modifier = modifier
-            .onGloballyPositioned { containerHeightPx = it.size.height }
+            // 用 `onSizeChanged` 而不是 `onGloballyPositioned`：后者在节点**位置**变化时
+            // 也会触发（滚动、祖先移动、每一帧动画都算），而这里只关心高度。
+            // 高度只在尺寸真正变化时才有意义，`onSizeChanged` 恰好只订阅那一种事件。
+            .onSizeChanged { containerHeightPx = it.height }
             .clipToBounds()
     ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            // 关键：上下留白一半容器高度，保证首尾歌词都能推到正中间
-            contentPadding = PaddingValues(vertical = with(density) { (containerHeightPx / 2).toDp() }),
+            // 关键：上下留白一半容器高度，保证首尾歌词都能推到正中间。
+            //
+            // `remember(containerHeightPx)` 缓存：`containerHeightPx` 在一次会话里最多变几次
+            // （窗口尺寸变化），但外层每次重组都会重新算一遍 `PaddingValues`，
+            // 那是个会在 LazyColumn 里参与测量比较的对象，没必要每次新建。
+            contentPadding = contentPadding,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             itemsIndexed(

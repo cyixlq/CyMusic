@@ -247,12 +247,16 @@ fun LyricsUI(
                     elasticOffset = elasticOffset.value,
                 ) {
                     when (line) {
+                        // 传 **lambda** 而不是值：`alpha` / `scale` 是动画值，
+                        // 按值传入会在每个 item 作用域里读取，导致每帧重组整个 item。
+                        // 传 provider 后，读取发生在 `LyricLine` 内部 `graphicsLayer { }`
+                        // 的 lambda 里（Draw 阶段），跳过 Composition。
                         is LyricItem.NormalLyric ->
                             LyricLine(
                                 lyric = line,
                                 isActive = index == highlightedIndex,
-                                alpha = alpha,
-                                scale = scale
+                                alphaProvider = { alpha },
+                                scaleProvider = { scale },
                             )
 
                         is LyricItem.WordsLyric ->
@@ -355,10 +359,15 @@ private fun LyricItemWrapper(
 private fun LyricLine(
     lyric: LyricItem.NormalLyric,
     isActive: Boolean,
-    alpha: Float,
-    scale: Float,
+    alphaProvider: () -> Float,
+    scaleProvider: () -> Float,
 ) {
-    val inactiveTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
+    // ⚠ 这一处仍会在 Composition 读 `alphaProvider()`：`Color` 是构建时参数，
+    // 没法延迟到 Draw。它削弱了这轮改动的收益（item 仍会随动画重组），
+    // 但 `graphicsLayer` 那部分（真正每帧变化的 alpha 与 scale）已经移出 Composition。
+    // 要彻底消除，得把 `Color` 也改成在 Draw 里算（`drawWithContent` + `ColorFilter`），
+    // 那是更大的重构，且收益仅限歌词页——先不做。
+    val inactiveTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = alphaProvider())
     val activeTextColor = MaterialTheme.colorScheme.onSurface
 
     Column(
@@ -367,9 +376,11 @@ private fun LyricLine(
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.extraSmall)
                 .graphicsLayer {
-                    this.alpha = alpha
-                    scaleX = scale
-                    scaleY = scale
+                    // provider 在这里求值：Draw 阶段，不触发 Composition。
+                    this.alpha = alphaProvider()
+                    val sc = scaleProvider()
+                    scaleX = sc
+                    scaleY = sc
                 }.padding(
                     horizontal = LyricUIConstants.LYRIC_HORIZONTAL_PADDING.dp,
                     vertical = LyricUIConstants.LYRIC_VERTICAL_PADDING.dp,
