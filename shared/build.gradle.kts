@@ -33,6 +33,20 @@ kotlin {
         androidResources {
             enable = true
         }
+        // `commonTest` 里的测试都是 JVM 单元测试（含 `java.io.File` 读固定样本），
+        // 需要在 Android 侧的 host test（JVM，不装设备）里跑。
+        // 不开这个开关时 AGP 会警告 `commonTest` 目录存在但 host test 未启用，
+        // 那批测试实际上只跑在 desktop 目标上，Android 侧等于没覆盖。
+        //
+        // **必须 `isReturnDefaultValues = true`**：这批测试不跑 Robolectric
+        // （`:shared` 不引它，只为测试引一个 4.x 大依赖不划算），而 OkHttp 在
+        // Android 上的平台探测会调 `android.util.Log.isLoggable`。默认行为是
+        // 「未 mock 的 android.jar 方法直接抛」，于是 `SourceHttp` 一构造就炸，
+        // `SourceEngine` 的 5 条测试全红。改成返回默认值后这些调用退化为 no-op，
+        // 正是非 Robolectric host test 想要的效果。
+        withHostTest {
+            isReturnDefaultValues = true
+        }
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
         }
@@ -115,7 +129,8 @@ kotlin {
         // 所以必须用 getByName 而不是 `val desktopTest by ...`。
         getByName("desktopTest").dependencies {
             implementation(libs.roborazzi.compose.desktop)
-            implementation(compose.desktop.currentOs)
+            // 与 :desktop 同理，不用已弃用的 `compose.desktop.currentOs`。
+            implementation(libs.compose.desktop)
             implementation(libs.compose.multiplatform.ui.test.junit4)
         }
     }

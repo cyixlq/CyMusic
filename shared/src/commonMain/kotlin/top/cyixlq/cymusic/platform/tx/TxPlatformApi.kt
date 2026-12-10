@@ -197,7 +197,9 @@ class TxPlatformApi(
         if (body.code != 0 || body.toplist?.code != 0) {
             throw PlatformParseException("tx board songs code=${body.code}")
         }
-        val all = body.toplist?.data?.songs.orEmpty().map { it.toSong() }
+        // 上面的 `body.toplist?.code != 0` 已经排除 null（null 会进 throw 分支），
+        // 这里编译器已把 toplist 智能转换为非空，不需要再写 `?.`。
+        val all = body.toplist.data?.songs.orEmpty().map { it.toSong() }
         val from = (page - 1) * SONG_PAGE_SIZE
         val items = all.drop(from).take(SONG_PAGE_SIZE)
         return PageResult(items, if (from + items.size < all.size) page + 1 else null)
@@ -292,7 +294,8 @@ class TxPlatformApi(
             TX_LYRIC_HEADERS,
         )
         if (body.code != 0 || body.req?.code != 0) return null
-        return body.req?.data?.trans?.takeIf { it.isNotBlank() }
+        // `req` 已由上一行排除 null，这里直接解引用即可。
+        return body.req.data?.trans?.takeIf { it.isNotBlank() }
     }
 
     override suspend fun comments(song: Song, kind: CommentKind, page: Int): PageResult<Comment> {
@@ -360,7 +363,8 @@ class TxPlatformApi(
         )
         val body = http.postJson(MUSICU, GsonUtil.toJson(payload), TxHotCommentResponse::class.java, TX_HOT_COMMENT_HEADERS)
         if (body.code != 0 || body.req?.code != 0) throw PlatformParseException("tx hot comment code=${body.code}")
-        val list = body.req?.data?.commentList ?: return PageResult(emptyList(), null)
+        // `req` 已由上一行排除 null，这里直接解引用即可。
+        val list = body.req.data?.commentList ?: return PageResult(emptyList(), null)
         val items = list.comments.map { it.toComment(nowSeconds) }
         val total = list.total ?: 0
         val fetched = (page - 1) * COMMENT_PAGE_SIZE + items.size
@@ -426,7 +430,8 @@ class TxPlatformApi(
         if (body.code != 0 || body.req?.code != 0) {
             throw PlatformParseException("tx playlist detail fallback code=${body.code}")
         }
-        return body.req?.data?.toPlaylistDetail() ?: throw PlatformParseException("tx playlist detail fallback is empty")
+        // `req` 已由上面的 throw 分支排除 null。
+        return body.req.data?.toPlaylistDetail() ?: throw PlatformParseException("tx playlist detail fallback is empty")
     }
 
     private fun slice(all: List<Song>, page: Int): PageResult<Song> {

@@ -161,7 +161,11 @@ class DesktopLyricController(private val context: Context) {
         layoutParams.width = geometry.widthPx
         layoutParams.x = geometry.xPx
         layoutParams.y = geometry.yPx
-        runCatching { windowManager.updateViewLayout(view, layoutParams) }
+        try {
+            windowManager.updateViewLayout(view, layoutParams)
+        } catch (_: Throwable) {
+            // 窗口已被移除时 updateViewLayout 会抛，属于正常的销毁竞态。
+        }
     }
 
     /** 一次换算的产物：当前屏幕下的绝对像素。 */
@@ -202,8 +206,16 @@ class DesktopLyricController(private val context: Context) {
 
     fun hide() {
         val view = container ?: return
-        runCatching { displayManager?.unregisterDisplayListener(displayListener) }
-        runCatching { windowManager.removeView(view) }
+        try {
+            displayManager?.unregisterDisplayListener(displayListener)
+        } catch (_: Throwable) {
+            // 重复注销是安全的，异常无需处理。
+        }
+        try {
+            windowManager.removeView(view)
+        } catch (_: Throwable) {
+            // view 已经不在了（例如被系统回收），忽略。
+        }
         container = null
         rootView = null
         params = null

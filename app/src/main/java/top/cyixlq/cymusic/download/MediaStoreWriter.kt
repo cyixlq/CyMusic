@@ -52,7 +52,11 @@ object MediaStoreWriter {
             resolver.update(uri, values, null, null)
             Result.Success(uri.toString(), "${DownloadFileNames.RELATIVE_DIR}/$fileName")
         }.getOrElse { error ->
-            runCatching { resolver.delete(uri, null, null) }
+            try {
+                resolver.delete(uri, null, null)
+            } catch (_: Throwable) {
+                // 清理半成品失败时保留异常原文，不再覆盖原始错误。
+            }
             Result.Failure(error.javaClass.simpleName + ": " + (error.message ?: ""))
         }
     }

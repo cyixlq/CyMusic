@@ -108,7 +108,14 @@ class DesktopMediaCache(
 
     /** `HttpServer.Executor` 适配器：把每个请求交给 [httpScope]。 */
     private val httpExecutor = java.util.concurrent.Executor { command ->
-        httpScope.launch { runCatching { command.run() } }
+        httpScope.launch {
+            try {
+                command.run()
+            } catch (error: Throwable) {
+                // 单个 HTTP 请求处理失败不能拖垮整个 executor 线程。
+                CLog.d(TAG, "http executor command failed: ${error.message}")
+            }
+        }
     }
 
     private val server: HttpServer? = runCatching {
@@ -127,7 +134,11 @@ class DesktopMediaCache(
 
     init {
         if (server != null) {
-            runCatching { cacheDir.mkdirs() }
+            try {
+                cacheDir.mkdirs()
+            } catch (_: Throwable) {
+                // 建目录失败时后面写入会失败并被记录，这里不打断索引恢复。
+            }
             restoreIndex()
         }
     }
@@ -236,7 +247,11 @@ class DesktopMediaCache(
         entries.values.forEach { entry ->
             entry.lock.write {
                 cleared += entry.file.length()
-                runCatching { entry.file.delete() }
+                try {
+                    entry.file.delete()
+                } catch (_: Throwable) {
+                    // 删不掉（例如仍被占用）就保留，下一轮淘汰再试。
+                }
             }
         }
         // 再扫一遍目录：上一次运行留下的 `.part`、或者与索引失联的孤儿文件也要清掉，
@@ -245,7 +260,11 @@ class DesktopMediaCache(
         runCatching { cacheDir.listFiles() }.getOrNull()?.forEach { file ->
             if (!file.isFile || file.name in known) return@forEach
             val length = file.length()
-            runCatching { if (file.delete()) cleared += length }
+            try {
+                if (file.delete()) cleared += length
+            } catch (_: Throwable) {
+                // 同上：删不掉就跳过。
+            }
         }
         return cleared
     }
@@ -350,7 +369,11 @@ class DesktopMediaCache(
             // 客户端主动断开（用户拖进度条时很常见）也会走到这里，不值得刷错误日志。
             CLog.d(TAG, "媒体请求处理失败：${error.message}")
         } finally {
-            runCatching { exchange.close() }
+            try {
+                exchange.close()
+            } catch (_: Throwable) {
+                // 连接已断时 close 也会抛，无需处理。
+            }
         }
     }
 
@@ -493,7 +516,11 @@ class DesktopMediaCache(
     private fun touch(entry: Entry) {
         val stamp = now()
         entry.lastUsed = stamp
-        runCatching { entry.file.setLastModified(stamp) }
+        try {
+            entry.file.setLastModified(stamp)
+        } catch (_: Throwable) {
+            // 时间戳只是淘汰用的提示，写不进去不影响这次播放。
+        }
     }
 
     /** 启动时把上次运行留下的缓存文件并入索引，让重启后第一遍就能命中。 */

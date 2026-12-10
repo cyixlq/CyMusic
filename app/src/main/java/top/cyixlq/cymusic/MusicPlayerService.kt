@@ -35,7 +35,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.Random
 import java.util.concurrent.ConcurrentHashMap
-import org.json.JSONObject
 import top.cyixlq.cymusic.model.PLAYBACK_NOTIFICATION_CHANNEL_ID
 import top.cyixlq.cymusic.model.PLATFORM
 import top.cyixlq.cymusic.model.UA
@@ -44,7 +43,6 @@ import top.cyixlq.cymusic.cache.MediaCache
 import top.cyixlq.cymusic.cache.PlayCacheKeyFactory
 import top.cyixlq.cymusic.data.repository.PreferenceStringStore
 import top.cyixlq.cymusic.data.settings.SettingsStore
-import top.cyixlq.cymusic.model.bean.Song
 import top.cyixlq.cymusic.source.PlayCacheKeys
 import top.cyixlq.cymusic.source.PlayUrlResult
 import top.cyixlq.cymusic.source.AndroidSourcePlatform
@@ -94,7 +92,15 @@ class MusicPlayerService : MediaSessionService() {
         val engine = SourceEngine(AndroidSourcePlatform(applicationContext))
         sourceEngine = engine
         // 启动音源引擎（阻塞，最长 10s）：必须离开主线程。
-        serviceScope.launch { runCatching { engine.start() } }
+        serviceScope.launch {
+            // 引擎启动失败只是「拿不到播放地址」，不能让服务本身崩掉。
+            // `try/catch` 而非 `runCatching`：Kotlin 2.5 起丢弃 Result 会告警。
+            try {
+                engine.start()
+            } catch (error: Throwable) {
+                CLog.w("MusicPlayerService", "source engine start failed", error)
+            }
+        }
         val httpDataSource = DefaultHttpDataSource.Factory()
             .setUserAgent(USER_AGENT)
             .setDefaultRequestProperties(

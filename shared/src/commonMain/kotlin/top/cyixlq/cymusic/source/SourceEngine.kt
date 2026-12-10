@@ -313,7 +313,13 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlResolver {
             // 对标在脚本求值异常时回调 __run_error__，让预加载脚本把状态标记为已初始化，
             // 否则后续 request 会一直等待。这里保持一致，并记录真实原因。
             CLog.e(TAG, "boot: plugin evaluate failed", error)
-            runCatching { callJsNative("__run_error__", "null") }
+            // `try/catch` 而非 `runCatching`：见类注释，2.5 起丢弃 Result 会警告。
+            // 回调失败必须吞掉——后面还要 finishInit，否则插件永远停在未初始化。
+            try {
+                callJsNative("__run_error__", "null")
+            } catch (error: Throwable) {
+                CLog.w(TAG, "__run_error__ callback failed", error)
+            }
             finishInit(succeeded = false)
         }
     }
@@ -381,7 +387,11 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlResolver {
             runCatching {
                 jsScope.launch {
                     delay(delayMillis)
-                    runCatching { callJsNative("__set_timeout__", id.toString()) }
+                    try {
+                        callJsNative("__set_timeout__", id.toString())
+                    } catch (error: Throwable) {
+                        CLog.w(TAG, "__set_timeout__ callback failed", error)
+                    }
                 }
             }.onFailure { CLog.w(TAG, "set_timeout: schedule failed", it) }
             null
@@ -440,7 +450,9 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlResolver {
 
     private fun postResponse(requestKey: String, response: JSONObject) {
         jsScope.launch {
-            runCatching {
+            // 回包投递给 JS 失败不能抛出：这是引擎内部的后台任务，
+            // 抛出只会变成未捕获异常，插件侧永远收不到 response。
+            try {
                 callJsNative(
                     action = "response",
                     data = JSONObject()
@@ -449,6 +461,8 @@ class SourceEngine(private val host: SourcePlatform) : PlayUrlResolver {
                         .put("response", response)
                         .toString(),
                 )
+            } catch (error: Throwable) {
+                CLog.w(TAG, "postResponse failed", error)
             }
         }
     }

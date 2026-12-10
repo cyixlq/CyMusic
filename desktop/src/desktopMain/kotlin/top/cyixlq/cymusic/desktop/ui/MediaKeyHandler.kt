@@ -3,7 +3,6 @@ package top.cyixlq.cymusic.desktop.ui
 import com.sun.jna.Platform
 import com.sun.jna.platform.win32.Kernel32
 import com.sun.jna.platform.win32.User32
-import com.sun.jna.platform.win32.WinDef.HWND
 import com.sun.jna.platform.win32.WinUser
 import top.cyixlq.cymusic.utils.CLog
 
@@ -44,7 +43,12 @@ object MediaKeyHandler {
 
     fun unregister() {
         if (!registered) return
-        runCatching { WindowsMediaKeys.uninstall() }
+        // 注销失败没有补救手段；媒体键可能本来就没注册上（例如被别的程序占用）。
+        try {
+            WindowsMediaKeys.uninstall()
+        } catch (error: Throwable) {
+            CLog.w(TAG, "注销媒体键失败：${error.message}")
+        }
         registered = false
     }
 

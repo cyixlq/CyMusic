@@ -38,7 +38,11 @@ lifecycleViewmodelNav3 = "2.11.1"
 kotlinxSerializationCore = "1.13.0"
 kotlinSerialization = "2.5.0"
 okhttp = "5.5.1"
-coil = "3.6.3"
+# **必须与 Compose 的 skiko 版本对齐**：coil-core 3.6.3 要求 skiko 0.150.1，
+# 而 Compose 1.13 用 0.156.1，小版本不一致会触发
+# `checkDesktopMainComposeLibrariesCompatibility` 警告（Skiko 是 Compose 实现细节，
+# 跨小版本混用「可能导致编译错误或运行时异常」）。3.7.0 已改要求 0.156.1。
+coil = "3.7.0"
 media3Session = "1.11.1"
 media3Exoplayer = "1.11.1"
 roborazzi = "1.81.0"
@@ -124,6 +128,10 @@ compose-multiplatform-runtime = { module = "org.jetbrains.compose.runtime:runtim
 compose-multiplatform-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 compose-multiplatform-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "material3Multiplatform" }
 compose-multiplatform-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
+# 桌面聚合产物，替代已弃用的 `compose.desktop.currentOs`。
+# 官方说明：Compose 现在发布含全部桌面平台二进制的产物，打包时会自动剔除
+# 非目标平台的原生库；按 OS 挑选的 `desktop-jvm-<os>-<arch>` 只剩一个转发 POM。
+compose-desktop = { module = "org.jetbrains.compose.desktop:desktop", version.ref = "composeMultiplatform" }
 compose-multiplatform-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
 compose-multiplatform-ui-tooling-preview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }
 compose-multiplatform-ui-test-junit4 = { module = "org.jetbrains.compose.ui:ui-test-junit4", version.ref = "composeMultiplatform" }

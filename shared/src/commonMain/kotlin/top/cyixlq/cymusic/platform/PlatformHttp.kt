@@ -72,7 +72,8 @@ class PlatformHttp(
     private fun execute(request: Request): String {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            return response.body?.string().orEmpty()
+            // OkHttp 5 起 `Response.body` 是非空类型（旧版可空），不需要再判空。
+            return response.body.string()
         }
     }
 

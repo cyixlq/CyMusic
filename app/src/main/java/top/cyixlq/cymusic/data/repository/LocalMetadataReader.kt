@@ -83,7 +83,11 @@ class LocalMetadataReader(private val context: Context) {
             CLog.w(TAG, "read local tags failed: $mediaUri, ${error.javaClass.simpleName}")
             null
         } finally {
-            runCatching { retriever.release() }
+            try {
+                retriever.release()
+            } catch (_: Throwable) {
+                // release 抛异常没有任何补救手段，且不能覆盖上面的返回值。
+            }
         }
     }
 

@@ -117,10 +117,12 @@ class SourceHttp(private val respond: (requestKey: String, response: JSONObject)
                 fb.build()
             }
             options?.has("body") == true -> {
-                val raw = options.opt("body")
+                // `opt` 在键不存在时返回 null，但上面的 `has("body")` 已经保证键存在。
+                // 插件仍可能显式写 `"body": null`，那种情况按空串处理。
+                val raw: Any? = options.opt("body")
                 val type = options.optJSONObject("headers")?.optString("Content-Type")?.takeIf { it.isNotBlank() }
                     ?: "application/json"
-                (if (raw is String) raw else raw.toString()).toRequestBody(type.toMediaType())
+                (raw?.toString() ?: "").toRequestBody(type.toMediaType())
             }
             else -> "".toRequestBody(null)
         }
@@ -128,7 +130,8 @@ class SourceHttp(private val respond: (requestKey: String, response: JSONObject)
     }
 
     private fun success(response: Response, options: JSONObject?): JSONObject {
-        val raw = response.body?.bytes() ?: ByteArray(0)
+        // OkHttp 5 起 `Response.body` 非空，不再需要 elvis 兜底。
+        val raw = response.body.bytes()
         val pluginSetEncoding = needsManualGunzip(options, response.header("Content-Encoding"))
         val bytes = if (pluginSetEncoding) gunzip(raw) else raw
         val binary = options?.optBoolean("binary") == true

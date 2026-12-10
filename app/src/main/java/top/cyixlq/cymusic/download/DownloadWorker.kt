@@ -174,7 +174,8 @@ class DownloadWorker(
                 if (!DownloadCore.isAcceptableContentType(contentType)) {
                     return "not audio: $contentType"
                 }
-                val body = response.body ?: return "empty body"
+                // OkHttp 5 起 `Response.body` 非空。
+                val body = response.body
                 val total = body.contentLength()
                 body.byteStream().use { input ->
                     target.outputStream().use { output ->

@@ -53,13 +53,15 @@ class AndroidSettingsPlatform(context: Context) : SettingsPlatform {
     override fun flashLyricPreviewBackground() = lyricCoordinator.flashPreviewBackground()
 
     override fun openOverlayPermissionSettings() {
-        runCatching {
+        try {
             app.startActivity(
                 android.content.Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     "package:${app.packageName}".toUri(),
                 ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
             )
+        } catch (_: Throwable) {
+            // 部分 ROM 没有这个设置页，跳转失败不提示（开关会保持关闭）。
         }
     }
 }

@@ -24,7 +24,8 @@ class KwFetcher(
         val request = builder.build()
         KwHttp.client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            response.body?.string().orEmpty()
+            // OkHttp 5 起 `Response.body` 非空。
+            response.body.string()
         }
     }
 
@@ -32,7 +33,7 @@ class KwFetcher(
         val request = Request.Builder().url(url).get().build()
         KwHttp.client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            response.body?.bytes() ?: throw KwParseException("empty body")
+            response.body.bytes()
         }
     }
 }

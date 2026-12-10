@@ -157,6 +157,3 @@ internal object LocalSongMapper {
     private fun fileNameWithoutExtension(displayName: String?): String? =
         displayName?.trim()?.takeIf { it.isNotEmpty() }?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotEmpty() }
 }
-
-/** 与 [LocalSongMapper] 中拼接的地址保持一致，供下载列表删除文件等场景复用。 */
-internal fun localMediaUri(id: Long): Uri = Uri.parse("content://media/external/audio/media/$id")

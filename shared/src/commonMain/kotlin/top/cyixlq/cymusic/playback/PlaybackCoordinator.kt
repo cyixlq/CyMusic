@@ -252,7 +252,13 @@ class PlaybackCoordinator(
         val current = engine.currentItem()?.toPlayListItemInfo()
         trackChangeObservers.forEach { observer ->
             // 单个观察者抛异常不能连累其它观察者，更不能让引擎回调炸掉。
-            runCatching { observer(current) }
+            // 用 `try/catch` 而不是 `runCatching`：Kotlin 2.5 起「丢弃 runCatching 的
+            // 返回值」是一条警告，而 `.getOrNull()` 只是把警告换个位置，并不会消失。
+            try {
+                observer(current)
+            } catch (error: Throwable) {
+                CLog.w(TAG, "trackChange observer failed", error)
+            }
         }
     }
 

@@ -138,7 +138,12 @@ kotlin {
             resources.srcDir(layout.buildDirectory.dir("generated/pluginAssets"))
             dependencies {
                 implementation(project(":shared"))
-                implementation(compose.desktop.currentOs)
+                // 不用 `compose.desktop.currentOs`：该 DSL 已弃用，且它按构建机 OS 挑一个
+                // `desktop-jvm-<os>-<arch>` 产物——1.13.0 起那些产物只是一个转发 POM，
+                // 实际内容全在 `desktop-jvm` 里，选平台已经没有意义，只会在别的机器上
+                // 解析出不存在/不匹配的坐标。改用聚合坐标，打包时由 Compose 剔除
+                // 非目标平台的原生库。
+                implementation(libs.compose.desktop)
                 // 不用 `compose.material3` / `compose.components.resources`：
                 // 这两个 DSL 已废弃，且 material3 会锁在 1.9.0。显式写坐标。
                 implementation(libs.compose.multiplatform.material3)

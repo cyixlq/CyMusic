@@ -105,7 +105,8 @@ class DesktopDownloader(
                 if (!DownloadCore.isAcceptableContentType(contentType)) {
                     return@withContext store.fail(song, quality, "not audio: $contentType")
                 }
-                val body = response.body ?: return@withContext store.fail(song, quality, "响应为空")
+                // OkHttp 5 起 `Response.body` 非空，原来的 `?: fail("响应为空")` 分支不可达。
+                val body = response.body
                 body.byteStream().use { input ->
                     temp.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)

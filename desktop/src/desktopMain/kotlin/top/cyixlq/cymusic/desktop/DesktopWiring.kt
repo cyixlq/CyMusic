@@ -67,7 +67,16 @@ internal class DesktopPreferencesStore(
     private val lock = ReentrantLock()
     private val props: Properties = lock.withLock {
         Properties().apply {
-            if (file.isFile) runCatching { file.inputStream().use { load(it) } }
+            // 偏好文件损坏/读失败时保持空 Properties（全部回落到默认值）即可。
+            // `try/catch` 而非 `runCatching`：Kotlin 2.5 起丢弃 Result 会警告，
+            // 而 `.getOrNull()` 只是把警告转移到它自己头上。
+            if (file.isFile) {
+                try {
+                    file.inputStream().use { load(it) }
+                } catch (_: Throwable) {
+                    // 读失败按「没有偏好」处理。
+                }
+            }
         }
     }
 
@@ -76,9 +85,13 @@ internal class DesktopPreferencesStore(
     override fun putString(key: String, value: String) {
         lock.withLock {
             props.setProperty(key, value)
-            runCatching {
+            try {
                 file.parentFile?.mkdirs()
                 file.outputStream().use { props.store(it, null) }
+            } catch (error: Throwable) {
+                // 写盘失败不能静默：偏好丢失会表现为「重启后设置回到默认」，
+                // 而没有日志时完全无从判断是没写、写失败还是读失败。
+                CLog.w("DesktopPreferences", "写入偏好失败：$key", error)
             }
         }
     }
