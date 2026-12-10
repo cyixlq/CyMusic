@@ -18,6 +18,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,7 +74,10 @@ fun DesktopLyricSettingsScreen(
         onDispose { platform?.exitLyricPreview() }
     }
     // 任意外观滑块变化都要亮背景（含颜色三通道），500ms 后自动消失。
-    val flashPreview = { platform?.flashLyricPreviewBackground() }
+    // 显式标注 `() -> Unit`：不标的话 lambda 推断成 `() -> Unit?`
+    // （`platform?.xxx()` 的返回值），调用处的返回值会被静默丢弃并触发
+    // 「Unused return value of 'invoke'」警告。
+    val flashPreview: () -> Unit = { platform?.flashLyricPreviewBackground() }
 
     PlayerScaffold(
         modifier = modifier,
@@ -252,11 +257,12 @@ private fun ChannelSlider(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text = label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 8.dp))
+        val state = remember { SliderState(value = value.toFloat(), trackRange = 0f..255f) }
+        state.value = value.toFloat()
         Slider(
-            value = value.toFloat(),
+            state = state,
             onValueChange = { onValueChange(it.roundToInt()) },
-            valueRange = 0f..255f,
-            colors = androidx.compose.material3.SliderDefaults.colors(
+            colors = SliderDefaults.colors(
                 thumbColor = trackColor,
                 activeTrackColor = trackColor,
             ),
@@ -302,10 +308,12 @@ private fun SliderRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        val trackRange = range.first.toFloat()..range.last.toFloat()
+        val state = remember(trackRange) { SliderState(value = value, trackRange = trackRange) }
+        state.value = value
         Slider(
-            value = value,
+            state = state,
             onValueChange = onValueChange,
-            valueRange = range.first.toFloat()..range.last.toFloat(),
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
         )
     }

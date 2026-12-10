@@ -25,50 +25,6 @@ class PlayerScreenScreenshotTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun fullControls_playing_compact_400x400() {
-        composeTestRule.setContent {
-            Surface {
-                FloatingControlCard(
-                    playMode = 0,
-                    isPlaying = true,
-                    position = 120000L,
-                    duration = 240000L,
-                    onSeek = {},
-                    onSeekFinished = {},
-                    onTogglePlay = {},
-                    onPrev = {},
-                    onNext = {},
-                    onShowPlaylist = {},
-                    onTogglePlayMode = {}
-                )
-            }
-        }
-        composeTestRule.onRoot().captureRoboImage()
-    }
-
-    @Test
-    fun fullControls_playing_expanded_900x500() {
-        composeTestRule.setContent {
-            Surface {
-                FloatingControlCard(
-                    playMode = 1,
-                    isPlaying = false,
-                    position = 0L,
-                    duration = 240000L,
-                    onSeek = {},
-                    onSeekFinished = {},
-                    onTogglePlay = {},
-                    onPrev = {},
-                    onNext = {},
-                    onShowPlaylist = {},
-                    onTogglePlayMode = {}
-                )
-            }
-        }
-        composeTestRule.onRoot().captureRoboImage()
-    }
-
-    @Test
     fun expandedPlaybackControls_playing_900x500() {
         composeTestRule.setContent {
             Surface {

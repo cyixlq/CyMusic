@@ -79,7 +79,11 @@ class LocalMusicViewModel(
             active.forEach { task ->
                 if (downloadPlatform.isTaskAlive(task)) return@forEach
                 val quality = Quality.entries.firstOrNull { it.id == task.quality } ?: return@forEach
-                runCatching { store.fail(task.toSong(), quality, timeoutMessage) }
+                try {
+                    store.fail(task.toSong(), quality, timeoutMessage)
+                } catch (_: Throwable) {
+                    // 标记失败本身失败没有补救手段，跳过这条继续处理下一个。
+                }
             }
         }
     }
@@ -121,7 +125,13 @@ class LocalMusicViewModel(
     }
 
     fun retry(task: DownloadTask) {
-        viewModelScope.launch { runCatching { downloadPlatform.retry(task) } }
+        viewModelScope.launch {
+            try {
+                downloadPlatform.retry(task)
+            } catch (_: Throwable) {
+                // 重试失败由下载平台自己上报状态，这里不再重复提示。
+            }
+        }
     }
 
     /**
@@ -137,7 +147,13 @@ class LocalMusicViewModel(
             } else {
                 true
             }
-            if (quality != null) runCatching { store.delete(task.toSong(), quality) }
+            if (quality != null) {
+                try {
+                    store.delete(task.toSong(), quality)
+                } catch (_: Throwable) {
+                    // 记录删除失败不影响文件删除结果的返回。
+                }
+            }
             onDone(fileRemoved)
         }
     }

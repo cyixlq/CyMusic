@@ -30,6 +30,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
+            //noinspection ChromeOsAbiSupport
             abiFilters += "arm64-v8a"
         }
     }
@@ -190,6 +191,7 @@ val releaseApkDirectories = listOf(
 )
 
 val verifyReleasePlugin = tasks.register("verifyReleasePlugin") {
+    description = "verify js plugin source"
     doLast {
         val expected = sha256(releasePluginSource.readBytes())
         val apk = releaseApkDirectories

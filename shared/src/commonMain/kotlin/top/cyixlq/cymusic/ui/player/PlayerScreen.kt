@@ -22,13 +22,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -36,14 +32,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -57,17 +53,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -369,20 +361,17 @@ fun PlayerScreen() {
                                     )
                                 }
                             }
-                            Slider(
-                                value = position.toFloat(),
-                                onValueChange = {
+                            PlaybackProgressSlider(
+                                position = position,
+                                duration = duration,
+                                onValueChange = { value ->
                                     isDraggingSlider = true
-                                    position = it.toLong()
+                                    position = value.toLong()
                                 },
-                                // 时长未知时（流媒体还没解析出来）用 1f 兜底：
-                                // `0f..0f` 是非法区间，进度条会画满或抛异常。
-                                valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
                                 onValueChangeFinished = {
                                     isDraggingSlider = false
                                     playbackUi.seekTo(position)
                                 },
-                                enabled = duration > 0L,
                                 colors = SliderDefaults.colors(
                                     thumbColor = Color.White,
                                     activeTrackColor = Color.White,
@@ -505,10 +494,10 @@ fun ExpandedPlaybackControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Slider(
-                value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1L).toFloat()),
+            PlaybackProgressSlider(
+                position = position,
+                duration = duration,
                 onValueChange = onSeek,
-                valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
                 onValueChangeFinished = onSeekFinished,
                 colors = SliderDefaults.colors(
                     thumbColor = Color.White,
@@ -632,108 +621,6 @@ private fun CircleIconButton(
 }
 
 @Composable
-fun FloatingControlCard(
-    playMode: Int,
-    isPlaying: Boolean,
-    position: Long,
-    duration: Long,
-    onSeek: (Float) -> Unit,
-    onSeekFinished: () -> Unit,
-    onTogglePlay: () -> Unit,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    onShowPlaylist: () -> Unit,
-    onTogglePlayMode: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        shadowElevation = 8.dp,
-        tonalElevation = 4.dp,
-        modifier = Modifier.wrapContentWidth()
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            // 与竖排一致的标准 Slider，时间文本分列进度条两端
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(text = formatMusicTime(position), fontSize = 12.sp)
-                Slider(
-                    value = position.toFloat(),
-                    onValueChange = onSeek,
-                    // 同上方：`0f..0f` 非法，时长未知时用 1f 兜底并禁用拖动。
-                    valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
-                    onValueChangeFinished = onSeekFinished,
-                    enabled = duration > 0L,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(text = formatDurationTime(duration), fontSize = 12.sp)
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp)
-            ) {
-                Spacer(modifier = Modifier.weight(1f))
-                PlayModeToggleButton(
-                    modifier = Modifier.size(35.dp),
-                    mode = playMode,
-                    onClick = onTogglePlayMode
-                )
-                IconButton(
-                    modifier = Modifier.size(35.dp),
-                    onClick = onPrev
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.previous),
-                        contentDescription = stringResource(Res.string.previous),
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-                IconButton(
-                    modifier = Modifier.size(50.dp),
-                    onClick = onTogglePlay
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            if (isPlaying) Res.drawable.ic_pause_circle_fill
-                            else Res.drawable.ic_play_circle_fill
-                        ),
-                        contentDescription = stringResource(
-                            if (isPlaying) Res.string.pause else Res.string.play
-                        ),
-                        modifier = Modifier.size(50.dp)
-                    )
-                }
-                IconButton(
-                    modifier = Modifier.size(35.dp),
-                    onClick = onNext
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.next),
-                        contentDescription = stringResource(Res.string.next),
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-                IconButton(
-                    modifier = Modifier.size(35.dp),
-                    onClick = onShowPlaylist
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.outline_queue_music_24),
-                        contentDescription = stringResource(Res.string.play_list),
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
 private fun CompactContent(
     modifier: Modifier,
     pic: String?,
@@ -796,35 +683,41 @@ private fun ExpandedContent(
                 // 用 `width(coverSize)` 而不是 `fillMaxWidth()`：封面在这个区域里是
                 // 居中的、宽度由 `coverSize` 决定；撑满整列会让按钮跑到这一列的两端，
                 // 与封面的左右边缘错开（需求 11）。
-                Row(
-                    modifier = Modifier.background(
-                        color = Color.Black.copy(alpha = 0.3F),
-                        shape = RoundedCornerShape(12.dp)
-                    ).padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    modifier = Modifier.width(coverSize),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    IconButton(
-                        modifier = Modifier.size(28.dp),
-                        onClick = onAddToPlaylist,
+                    Row(
+                        modifier = Modifier.background(
+                            color = Color.Black.copy(alpha = 0.3F),
+                            shape = RoundedCornerShape(18.dp)
+                        ).padding(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End
                     ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.baseline_add_circle_outline_24),
-                            contentDescription = stringResource(Res.string.batch_add_to_playlist),
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    IconButton(
-                        modifier = Modifier.size(28.dp),
-                        onClick = onComment,
-                    ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_comment_24),
-                            contentDescription = stringResource(Res.string.comments),
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp),
-                        )
+                        IconButton(
+                            modifier = Modifier.size(28.dp),
+                            onClick = onAddToPlaylist,
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.baseline_add_circle_outline_24),
+                                contentDescription = stringResource(Res.string.batch_add_to_playlist),
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        IconButton(
+                            modifier = Modifier.size(28.dp),
+                            onClick = onComment,
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_comment_24),
+                                contentDescription = stringResource(Res.string.comments),
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -867,3 +760,40 @@ private fun ExpandedContent(
  * 视觉呼吸空间；太小会显得挤在封面上，太大又会让按钮脱离封面。
  */
 private val EXPANDED_COVER_ACTION_GAP = 12.dp
+
+/**
+ * 播放进度条。
+ *
+ * 替换已弃用的 `Slider(value, onValueChange, valueRange = ...)` 重载。之所以不直接用
+ * `rememberSliderState(...)`：它的 `trackRange` 只在**首次**组合时生效（内部是
+ * `rememberSaveable` 且没有以 range 为 key），而这里的 `duration` 是异步到达的——
+ * 直接用它会让进度条的可用量程永远停在开局的 `0f..1f`，进度条看起来「一直是满的」。
+ * 因此改用以 `duration` 为 key 的 `remember { SliderState(...) }`：量程一变就重建状态，
+ * 与旧重载内部的 `remember(steps, valueRange) { SliderState(...) }` 行为完全一致。
+ *
+ * 时长未知（`duration <= 0`）时量程兜底为 `0f..1f`：`0f..0f` 是非法区间，
+ * 会让轨道画满或抛异常；同时禁用拖动，避免把 0 时长当成可 seek 的范围。
+ */
+@Composable
+private fun PlaybackProgressSlider(
+    position: Long,
+    duration: Long,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = duration > 0L,
+    colors: SliderColors = SliderDefaults.colors(),
+) {
+    val range = 0f..duration.coerceAtLeast(1L).toFloat()
+    val state = remember(range) { SliderState(value = position.toFloat(), trackRange = range) }
+    // 跟着外部进度走（拖动时外部进度也在更新，两边一致，不会打架）。
+    state.value = position.toFloat()
+    Slider(
+        state = state,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        modifier = modifier,
+        enabled = enabled,
+        colors = colors,
+    )
+}

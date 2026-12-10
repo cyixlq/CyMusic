@@ -15,6 +15,15 @@ import kotlin.test.assertTrue
  *
  * 用假的 SourcePlatform 提供最小可执行脚本，验证引擎的启动/失败/原生函数注册。
  * 不依赖真实插件（那需要网络），真实解析由 desktop 的端到端测试覆盖。
+ *
+ * **为什么这个文件在 `desktopTest` 而不是 `commonTest`**：
+ * `SourceEngine` 依赖 quickjs-kt 的**原生库**（`libquickjs.so`）。Android 变体
+ * （`quickjs-kt-android` 的 AAR）只带 Android NDK 目标（bionic libc）的 arm64/armv7/x86/x86_64
+ * 二进制，桌面 JVM 无法 `System.load` 它们——即使套上 Robolectric 也不行，因为
+ * Robolectric 同样跑在桌面 JVM 上、同样加载不了 bionic 的 .so。
+ * 因此这些用例只能在桌面 JVM 上跑（那里的 quickjs-kt-jvm 带 Windows/macOS/Linux 原生库），
+ * 而 Android 侧的 host test 不覆盖这块——这是平台限制，不是覆盖疏漏。
+ * 插件加载链路本身由 Android 的仪器化测试与真机验证覆盖。
  */
 private class FakePlatform(
     private val preload: String,

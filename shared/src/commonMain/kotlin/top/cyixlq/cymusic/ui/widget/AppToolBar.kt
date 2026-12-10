@@ -1,6 +1,5 @@
 package top.cyixlq.cymusic.ui.widget
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -9,16 +8,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,8 +103,7 @@ fun ToolbarCircleButton(onClick: () -> Unit, content: @Composable () -> Unit) {
         onClick = onClick,
         modifier = Modifier
             .padding(4.dp)
-            .size(40.dp)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8F), CircleShape),
+            .size(40.dp),
         content = content,
     )
 }
