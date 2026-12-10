@@ -45,6 +45,13 @@ import top.cyixlq.cymusic.navgation.NoOpAppNavPlatformHooks
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.ic_app_logo
 import top.cyixlq.cymusic.resources.app_name
+import top.cyixlq.cymusic.resources.tray_exit
+import top.cyixlq.cymusic.resources.tray_show_window
+import top.cyixlq.cymusic.resources.previous
+import top.cyixlq.cymusic.resources.next
+import top.cyixlq.cymusic.resources.play
+import top.cyixlq.cymusic.resources.pause
+import top.cyixlq.cymusic.desktop.ui.TrayLabels
 import top.cyixlq.cymusic.ui.AppCapabilities
 import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.LocalPlaybackUi
@@ -140,6 +147,17 @@ fun main() {
             onNext = host.coordinator::skipToNext,
             onShowWindow = { showMainWindow() },
             onExit = quitApp,
+            icon = painterResource(Res.drawable.ic_app_logo),
+            appName = stringResource(Res.string.app_name),
+            // 文案来自共享资源，与界面内同名条目同源（改一处两端同时变）。
+            // 用 SideEffect 更新到长期存活的菜单对象上，所以每次重组都会重新取一次。
+            labels = TrayLabels(
+                toggle = stringResource(if (playback.isPlaying) Res.string.pause else Res.string.play),
+                prev = stringResource(Res.string.previous),
+                next = stringResource(Res.string.next),
+                showWindow = stringResource(Res.string.tray_show_window),
+                exit = stringResource(Res.string.tray_exit),
+            ),
         )
 
         // 桌面歌词：设置里开启后才显示，独立的置顶透明窗口。

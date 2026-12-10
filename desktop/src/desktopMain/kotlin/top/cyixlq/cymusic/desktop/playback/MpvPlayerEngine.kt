@@ -3,12 +3,10 @@ package top.cyixlq.cymusic.desktop.playback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.swing.Swing
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.openani.mediamp.MediaStatus
 import org.openani.mediamp.MediampPlayer
@@ -92,8 +90,16 @@ class MpvPlayerEngine(
      */
     private var opening = false
 
-    /** 打开期间收到的 seek，完成后立刻应用。 */
-    private var pendingSeekMs: Long? = null
+    /**
+     * 打开期间收到的 seek，完成后立刻应用。
+     *
+     * `internal` 只为让回归测试能观测「这次 seek 到底是被缓冲了还是被丢掉了」——
+     * 生产逻辑只在类内读写。用 mediamp 真机验证这件事需要 GUI 会话，而这条
+     * 时序缺陷（`#17` 快照恢复后点播放从头开始）恰恰是纯状态机问题，必须能在
+     * 无 GUI 的测试里守住。
+     */
+    internal var pendingSeekMs: Long? = null
+        private set
 
     private val lock = Any()
 
@@ -101,7 +107,11 @@ class MpvPlayerEngine(
      * mediamp 播放器。**懒创建**：它的构造会加载 libmpv 原生库（几十 MB），
      * 失败时不该让整个应用起不来——与旧引擎「构造不抛、首次使用才初始化」一致。
      */
-    private val player: MediampPlayer by lazy {
+    // 保留 `Lazy` 实例本身，而不是只留一个 `by lazy` 属性：
+    // `release()` 需要判断「播放器到底构造过没有」，否则会在关闭时意外加载 libmpv。
+    // 旧的写法用 `this::player.getDelegate() as Lazy<*>` 拿委托，那是反射 API，
+    // 编译器会警告缺少 kotlin-reflect（且真会抛）。直接持有引用即可，零成本。
+    private val playerDelegate: Lazy<MediampPlayer> = lazy {
         // **构造必须在后台线程**：`MpvMediampPlayer` 的 init 会加载 libmpv 原生库
         // （几十 MB）并 `mpv_initialize()`，在 Windows 上实测要几百毫秒。
         // 而 `by lazy` 的首次求值原先发生在 `loadMedia` 的 `withContext(Dispatchers.Swing)`
@@ -116,6 +126,8 @@ class MpvPlayerEngine(
             mainDispatcher = Dispatchers.Swing,
         ).also { bindPlayer(it) }
     }
+
+    private val player: MediampPlayer by playerDelegate
 
     /**
      * 预热：在后台把播放器建出来，避免首次点歌时才付出初始化代价。
@@ -238,6 +250,31 @@ class MpvPlayerEngine(
         withContext(Dispatchers.Swing) { block(mp) }
     }
 
+    /**
+     * 同 [withMain]，但吞掉异常并记日志。
+     *
+     * 用在驱动接口里那些没有返回值的调用（play / pause / seekTo / stopPlayback）：
+     * 播放器已在 Released 状态时 mediamp 会抛，但那属于「用户已经切走/关掉」的正常竞态，
+     * 不该变成未捕获异常。用 `try/catch` 而不是 `runCatching { }.getOrNull()`——
+     * Kotlin 2.5 起丢弃 `Result` 本身是一条警告，`.getOrNull()` 只是把警告换到它头上。
+     */
+    private suspend fun withMainQuietly(action: String, block: suspend (MediampPlayer) -> Unit) {
+        try {
+            withMain(block)
+        } catch (error: Throwable) {
+            CLog.w(TAG, "$action failed: ${error.message}")
+        }
+    }
+
+    /** 取消协程作用域并吞掉异常（已取消的作用域上 `cancel()` 是幂等的）。 */
+    private fun cancelQuietly(target: CoroutineScope) {
+        try {
+            target.cancel()
+        } catch (error: Throwable) {
+            CLog.w(TAG, "cancel scope failed: ${error.message}")
+        }
+    }
+
     // ---- PlayerEngine ----
 
     override fun setListener(listener: PlayerEngine.Listener) {
@@ -308,7 +345,7 @@ class MpvPlayerEngine(
             lastReportedIndex = -1
         }
         intentPlay = false
-        scope.launch { runCatching { withMain { it.stopPlayback() } } }
+        scope.launch { withMainQuietly("stopPlayback") { it.stopPlayback() } }
         listener?.onQueueChanged()
     }
 
@@ -323,13 +360,13 @@ class MpvPlayerEngine(
         // 所以这里只设意图就够——打开完成时自然会以 playWhenReady=true 起播。
         val isLoading = synchronized(lock) { opening }
         if (isLoading) return
-        scope.launch { runCatching { withMain { it.play() } } }
+        scope.launch { withMainQuietly("play") { it.play() } }
     }
 
     override fun pause() {
         intentPlay = false
         // mediamp 的 pause 永不被丢弃（包括 buffering / opening 期间），可直接调。
-        scope.launch { runCatching { withMain { it.pause() } } }
+        scope.launch { withMainQuietly("pause") { it.pause() } }
     }
 
     override fun seekTo(positionMs: Long) {
@@ -345,7 +382,7 @@ class MpvPlayerEngine(
                 return
             }
         }
-        scope.launch { runCatching { withMain { it.seekTo(positionMs) } } }
+        scope.launch { withMainQuietly("seekTo($positionMs)") { it.seekTo(positionMs) } }
     }
 
     override fun skipToNext(): Boolean = advanceInternal(autoPlay = intentPlay)
@@ -398,10 +435,17 @@ class MpvPlayerEngine(
         if (released) return
         released = true
         synchronized(lock) { loadSeq += 1 }
-        runCatching { resolverScope.cancel() }
-        runCatching { scope.cancel() }
-        // close 可以从任意线程调、且幂等，但构造过才需要关。
-        runCatching { if (isPlayerCreated()) player.close() }
+        cancelQuietly(resolverScope)
+        cancelQuietly(scope)
+        // close 可以从任意线程调、且幂等，但构造过才需要关——
+        // 没构造过就取 `player` 会触发 lazy，白白加载一次 libmpv。
+        if (isPlayerCreated()) {
+            try {
+                player.close()
+            } catch (error: Throwable) {
+                CLog.w(TAG, "close player failed: ${error.message}")
+            }
+        }
     }
 
     // ---- 内部 ----
@@ -420,6 +464,19 @@ class MpvPlayerEngine(
             loadSeq += 1
             seq = loadSeq
             item = items.getOrNull(current) ?: return
+            // **`opening` 必须在这里置位，不能等 `loadMedia`**。
+            //
+            // `openCurrent` → 解析协程 → `loadMedia` 之间有一个窗口：解析要走网络，
+            // 可能几十到几百毫秒。协调层恢复快照的顺序是 `setQueue(...)` 之后**立刻**
+            // `seekTo(恢复位置)`，落在这个窗口里时若 `opening == false`，seek 会直接
+            // 透传给 mediamp；而此时媒体仍处于 Idle，mediamp 的 `seekTo` 只在
+            // Ready/Ended 生效，于是**静默丢弃**——进度条显示的是协调层写进 state 的
+            // 快照值（正确），但真实媒体位置是 0，一点播放就从头开始。
+            //
+            // 置位放在持锁的这里还有第二个好处：清空 `pendingSeekMs` 与递增
+            // `loadSeq` 是同一把锁下的原子动作，晚到的 seek 一定会被这次打开捕获。
+            opening = true
+            pendingSeekMs = null
         }
         // **不要在这里写 `intentPlay`**：它由调用方（play/pause/setQueue）决定。
         // 协调层的 `skipToIndex(i)` → `play()` 顺序里，后者在打开真正开始前就把意图设成
@@ -428,13 +485,22 @@ class MpvPlayerEngine(
 
         resolverScope.launch {
             val url = if (item.uri.startsWith("cymusic://")) {
-                val resolve = resolveUrl ?: return@launch
-                runCatching { resolve(item) }.getOrNull().orEmpty()
+                // 没有解析器就等于解析失败，同样要走收尾，否则 `opening` 会永远为 true，
+                // 之后所有 `seekTo` 都被当「打开期间」无限缓冲。
+                val resolve = resolveUrl
+                if (resolve == null) "" else runCatching { resolve(item) }.getOrNull().orEmpty()
             } else {
                 item.uri
             }
             if (url.isBlank()) {
                 // 解析失败：解析侧已用 reportError 计过失败，这里不再重复报。
+                // 但必须退出「打开中」状态，否则 seek/play 的缓冲逻辑再也不会解冻。
+                synchronized(lock) {
+                    if (seq == loadSeq) {
+                        opening = false
+                        pendingSeekMs = null
+                    }
+                }
                 return@launch
             }
             // 排队期间用户可能已经切歌。
@@ -444,6 +510,8 @@ class MpvPlayerEngine(
     }
 
     private suspend fun loadMedia(url: String, requestedPlay: Boolean, startPositionMs: Long) {
+        // `opening` 已由 [openCurrent] 在持锁时置位；这里不再重复设置，
+        // 但仍写一次是为了覆盖「本函数被其它路径直接调用」的未来改动。
         synchronized(lock) { opening = true }
         try {
             // 用**调用时最新的意图**，而不是发起打开时捕获的那份。
@@ -474,6 +542,14 @@ class MpvPlayerEngine(
             if (pending != null) {
                 CLog.d(TAG, "applying pending seek: ${pending}ms")
                 withContext(Dispatchers.Swing) { runCatching { mp.seekTo(pending) } }
+            }
+            // 打开期间用户可能已经点了播放：`play()` 见 `opening == true` 会**直接返回**，
+            // 只把 `intentPlay` 置真；而上面的 `shouldPlay` 是在 `setMediaData` 之前读的，
+            // 那时还是 false（快照恢复固定 playWhenReady=false）。不在这里补一次，
+            // 恢复后点播放就会「没反应」——媒体其实已经带着正确位置打开了，只是没人去播。
+            if (intentPlay && !shouldPlay) {
+                CLog.d(TAG, "play intent arrived during opening; resuming")
+                withContext(Dispatchers.Swing) { runCatching { mp.play() } }
             }
         } catch (e: org.openani.mediamp.MediaLoadCancellationException) {
             synchronized(lock) { opening = false; pendingSeekMs = null }
@@ -535,8 +611,7 @@ class MpvPlayerEngine(
     }
 
     /** `player` 是否已经被真实构造过（`by lazy` 一旦取值就会加载原生库，不能随便触发）。 */
-    private fun isPlayerCreated(): Boolean =
-        runCatching { (this::player.getDelegate() as Lazy<*>).isInitialized() }.getOrDefault(false)
+    private fun isPlayerCreated(): Boolean = playerDelegate.isInitialized()
 
     private companion object {
         const val TAG = "MpvPlayerEngine"
