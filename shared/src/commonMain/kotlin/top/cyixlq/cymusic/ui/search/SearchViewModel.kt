@@ -308,7 +308,9 @@ class SearchViewModel(
         }
     }
 
-    private companion object {
+    // internal 而非 private：防抖时长是行为契约的一部分，回归测试需要引用它
+    // （否则测试只能硬编码 250，实现一改两边就漂移）。
+    internal companion object {
         /** 输入防抖：停止输入这么久之后才请求联想，避免每敲一个字都打一次网络。 */
         const val SUGGEST_DEBOUNCE_MILLIS = 250L
     }

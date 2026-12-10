@@ -6,13 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -193,13 +190,4 @@ private fun PlaylistHeader(summary: PlaylistSummary, songCount: Int, collapsedFr
         songCount = songCount,
         description = summary.description,
     )
-}
-
-/** 状态栏高度，用于列表顶部留白。 */
-@Composable
-internal fun statusBarsTopPadding(): androidx.compose.ui.unit.Dp {
-    val density = LocalDensity.current
-    return with(density) {
-        androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(this).toDp()
-    }
 }

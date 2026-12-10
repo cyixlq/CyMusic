@@ -1,9 +1,12 @@
 package top.cyixlq.cymusic.ui.widget
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,13 +18,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import org.jetbrains.compose.resources.painterResource
@@ -31,11 +37,26 @@ import top.cyixlq.cymusic.resources.ic_thumb_placeholder
 import top.cyixlq.cymusic.resources.playlist_song_count
 
 /**
- * 头部顶部为浮动工具栏预留的高度。
+ * 头部顶部为浮动工具栏预留的高度（**不含状态栏**）。
  *
- * 工具栏本身还有 `statusBars` 内边距，这里只留它自己的内容高度（约 52dp）。
+ * 实测拆解（见 [AppToolBar]）：`statusBars` 内边距 + Row 上下各 4dp
+ * + `ToolbarCircleButton` 的 4dp 外边距 ×2 + 40dp 按钮 = 56dp 的**内容**高度，
+ * 状态栏高度是额外叠加的。
+ *
+ * 因为 `FloatingToolbarPlayerScaffold` 把工具栏与列表叠在同一层、列表从屏幕最顶端
+ * 开始绘制，这里必须把状态栏也补进来，否则封面顶部会被工具栏（含状态栏）压住——
+ * 就是「返回按键盖在图片上」的直接原因。
  */
-private val TOOLBAR_RESERVED_HEIGHT = 56.dp
+private val TOOLBAR_CONTENT_HEIGHT = 56.dp
+
+/** 工具栏与封面之间额外留出的呼吸空间，让封面不被工具栏边缘顶着。 */
+private val COVER_TOP_GAP = 12.dp
+
+/** 封面的测试标记：布局测试靠它取封面的屏幕位置。 */
+internal const val COLLAPSING_COVER_TEST_TAG = "collapsing_cover"
+
+/** 标题的测试标记：布局测试用它证明「收起过程中标题不做重排」。 */
+internal const val COLLAPSING_TITLE_TEST_TAG = "collapsing_title"
 
 /** 展开态封面边长。 */
 private val EXPANDED_COVER_SIZE = 120.dp
@@ -68,72 +89,93 @@ fun CollapsingCoverHeader(
     description: String? = null,
 ) {
     val fraction = collapsedFraction.coerceIn(0f, 1f)
-    // 文字先收、封面后收：前半程淡出，后半程只剩封面在缩，视线不会被两处同时运动撕开。
-    val infoAlpha = (1f - fraction * 2f).coerceIn(0f, 1f)
-    val coverSize by animateDpAsState(
-        targetValue = lerp(EXPANDED_COVER_SIZE, COLLAPSED_COVER_SIZE, fraction),
-        label = "coverSize",
-    )
+    // 整个头部做**等比缩放**，锚点固定在左上角。
+    //
+    // 观感与之前一致（往下滑时头部收起来），但实现上**没有任何控件尺寸变化**：
+    // 布局恒定在展开态，只有绘制阶段的 `scale` 在变。这样从根本上消除了重排——
+    // 之前 `size(coverSize)` 会改测量宽度，把右侧文字一起推挤，文字位置每帧都在跳。
+    val targetScale = lerpScale(EXPANDED_COVER_SIZE, COLLAPSED_COVER_SIZE, fraction)
+    val scale by animateFloatAsState(targetValue = targetScale, label = "headerScale")
     val contentColor = MaterialTheme.colorScheme.onBackground
     val metaColor = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Row(
+    // 状态栏高度：工具栏在 `statusBars` 之内绘制，它那一截必须一起让出来。
+    // 用 `asPaddingValues()` 现读，而不是写死一个 dp 值——刘海屏 / 挖孔屏 /
+    // 平板的系统栏高度差别很大，硬编码在某一类设备上必然对不上。
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            // 顶部让出工具栏高度：工具栏是**浮在内容之上**的（`FloatingToolbarPlayerScaffold`
-            // 把它和列表叠在同一层），不给这一截，窄屏下返回箭头会直接压在封面上。
-            // 示例图里工具栏在最上面、封面自成一行，就是这个关系。
-            .padding(top = TOOLBAR_RESERVED_HEIGHT, start = 16.dp, end = 16.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            // 顶部让出「工具栏内容 + 状态栏 + 一点呼吸空间」：
+            // 工具栏是**浮在内容之上**的（`FloatingToolbarPlayerScaffold` 把它和列表
+            // 叠在同一层），不让出这一截，返回箭头会直接压在封面上。
+            .padding(
+                top = statusBarTop + TOOLBAR_CONTENT_HEIGHT + COVER_TOP_GAP,
+                start = 16.dp,
+                end = 16.dp,
+            )
+            .padding(bottom = 12.dp),
     ) {
-        AsyncImage(
-            model = cover,
-            placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
-            error = painterResource(Res.drawable.ic_thumb_placeholder),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
+        // 缩放层：布局尺寸恒为展开态，`transformOrigin` 钉在左上角，
+        // 因此缩小后内容始终贴着左上顶点，不会像居中缩放那样向中间收拢。
+        Box(
             modifier = Modifier
-                .size(coverSize)
-                .clip(RoundedCornerShape(10.dp)),
-        )
-        // 间距不随文字淡出而收缩：封面不能因为文字看不见就贴到左边缘。
-        Spacer(Modifier.size(14.dp))
-        // 文字列用 `animateFloatAsState` 平滑淡出，**并且**在完全收起时不参与布局：
-        // 只淡透明度的话，标题两行 + 作者 + 简介仍占约 100dp，头部收成 48dp 时
-        // 右侧会留一大块空白；一次性 `if` 硬切又会让文字在某一帧突然消失。
-        // 两者结合：淡出期间正常占位，淡到 0 后从布局中移除。
-        val animatedInfoAlpha by animateFloatAsState(
-            targetValue = infoAlpha,
-            label = "infoAlpha",
-        )
-        val showInfo = animatedInfoAlpha > 0.01f
-        if (showInfo) Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .fillMaxWidth()
+                .height(EXPANDED_COVER_SIZE)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0f, 0f)
+                },
         ) {
-            // alpha 乘在**颜色**上而不是 Modifier.alpha：后者会把排版一起淡出，
-            // 收起过程中标题占位突然消失会让右侧内容跟着跳。
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = contentColor.copy(alpha = animatedInfoAlpha),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            MetaRow(
-                subtitle = subtitle,
-                songCount = songCount,
-                alpha = animatedInfoAlpha,
-                color = metaColor,
-            )
-            description?.takeIf { it.isNotBlank() }?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = metaColor.copy(alpha = animatedInfoAlpha),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(EXPANDED_COVER_SIZE),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AsyncImage(
+                    model = cover,
+                    placeholder = painterResource(Res.drawable.ic_thumb_placeholder),
+                    error = painterResource(Res.drawable.ic_thumb_placeholder),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(EXPANDED_COVER_SIZE)
+                        .clip(RoundedCornerShape(10.dp))
+                        // 供布局测试定位封面，验证顶部留白够不够（QA #22）。
+                        .testTag(COLLAPSING_COVER_TEST_TAG),
                 )
+                Spacer(Modifier.size(14.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = contentColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(COLLAPSING_TITLE_TEST_TAG),
+                    )
+                    MetaRow(
+                        subtitle = subtitle,
+                        songCount = songCount,
+                        alpha = 1f,
+                        color = metaColor,
+                    )
+                    description?.takeIf { it.isNotBlank() }?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = metaColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }
@@ -173,6 +215,14 @@ private fun MetaRow(
     }
 }
 
-/** 两个 Dp 之间的线性插值；[fraction] 已在调用侧夹到 0..1。 */
-private fun lerp(start: Dp, stop: Dp, fraction: Float): Dp =
-    Dp(start.value + (stop.value - start.value) * fraction)
+/**
+ * 由「展开 / 收起两档尺寸」算出当前应达到的缩放比例。
+ *
+ * 头部整体按这个比例做 `graphicsLayer.scale`，锚点在左上角：
+ * 观感是「头部整体收小」，而布局尺寸始终是展开态，不产生任何重排。
+ */
+private fun lerpScale(expanded: Dp, collapsed: Dp, fraction: Float): Float {
+    if (expanded.value <= 0f) return 1f
+    val current = expanded.value + (collapsed.value - expanded.value) * fraction
+    return (current / expanded.value).coerceIn(0f, 1f)
+}

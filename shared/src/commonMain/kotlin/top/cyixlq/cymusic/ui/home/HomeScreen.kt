@@ -7,6 +7,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import top.cyixlq.cymusic.model.bean.Board
@@ -83,9 +85,20 @@ fun HomeScreen(
         }
     }
     // 用户滑动分页：把结果写回路由，导航栏的选中态才能跟着变。
+    //
+    // **不能直接闭包捕获 `tab`**：本 effect 的 key 是 `pagerState`（`remember` 出来的
+    // 稳定对象，永不变化），所以它**只启动一次**，闭包里读到的是首次组合时的 `tab`。
+    // 那样会漏掉「滑回最初那个页签」的情形——例如首次就在搜索页（tab=2），
+    // 滑到我的（3）能更新，再滑回搜索（2）时 `page != tab` 为 false，路由不再更新，
+    // 于是 pager 显示搜索、导航栏却还高亮我的。
+    //
+    // `rememberUpdatedState` 让闭包每次都读到最新的 `tab`。
+    val latestTab by rememberUpdatedState(tab)
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }
-            .collect { page -> if (page != tab) onTabChange(page) }
+            .collect { page ->
+                if (shouldReportSwipe(page, latestTab)) onTabChange(page)
+            }
     }
 
     // 列表要在自身 contentPadding 里预留卡片高度，否则最后一项会被盖住。
@@ -127,3 +140,12 @@ fun HomeScreen(
         }
     }
 }
+
+/**
+ * 滑动分页后是否需要把新页签回报给路由。
+ *
+ * 抽成纯函数是为了能测「滑回最初那个页签」这一情形——它曾因闭包捕获旧 `tab`
+ * 而被漏掉：`page != tab` 判定用的 `tab` 永远停在首次组合的值，
+ * 于是滑回该值时不回报，导航栏高亮就与 pager 脱节。
+ */
+internal fun shouldReportSwipe(page: Int, currentTab: Int): Boolean = page != currentTab

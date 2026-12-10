@@ -184,13 +184,10 @@ private fun AppNavContent(hooks: AppNavPlatformHooks) {
     val isPlayerRoute = lastRoute is Route.Player
     val isBatchRoute = lastRoute is Route.BatchSongs
     val isAddToPlaylistRoute = lastRoute is Route.AddToPlaylist
-    val isFullScreenRoute = isPlayerRoute || isBatchRoute || isAddToPlaylistRoute
-    val showNavigation =
-        backStack.any { it is Route.Home } && !isFullScreenRoute
+    // 窄屏下「二级页 = 全屏页」的判定放在下面拿到 isWide 之后再算，
+    // 因为同一个路由在宽屏下是第三栏、窄屏下才是整页。
+    val isFixedFullScreenRoute = isPlayerRoute || isBatchRoute || isAddToPlaylistRoute
     val navState = rememberNavigationSuiteScaffoldState()
-    LaunchedEffect(showNavigation) {
-        if (showNavigation) navState.show() else navState.hide()
-    }
     // 页签高亮沿用栈里那份首页的页签（栈顶可能是详情页）。
     val homeEntry = backStack.lastOrNull { it is Route.Home } as? Route.Home
     val currentTab = homeEntry?.tab ?: HomeTab.PLAYLISTS
@@ -227,6 +224,38 @@ private fun AppNavContent(hooks: AppNavPlatformHooks) {
     // 在那里测会把「窗口 673dp（Medium，导航变侧栏）」误判成 compact。
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val compact = maxWidth < 600.dp
+        // 「宽屏」的判据**直接复用策略自己的 directive**，而不是另写一个断点：
+        // `rememberListDetailSceneStrategy` 默认就取
+        // `calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())`，
+        // 而它是否分两栏完全由 `maxHorizontalPartitions` 决定。
+        // 两者用同一个函数，就不可能对不上（未来断点调整也自动跟随）。
+        //
+        // 不能用 `BoxWithConstraints` 的 `maxWidth` 代替——那测的是
+        // `NavigationSuiteScaffold` 的**内容区**宽度，Expanded 下已扣掉 96dp 导航栏
+        // （实测窗口 1280dp → 内容 1184dp，窗口 900dp → 内容 804dp）。
+        // 用内容宽度会把 840–935dp 这段窗口误判成「窄屏」，哨兵该在的时候不在。
+        val isWide =
+            calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+                .maxHorizontalPartitions >= 2
+
+        // 窄屏下二级页要按**整页**处理（占满整个窗口、不要导航区）。
+        //
+        // 宽屏下这些页面是第三栏（左侧列表仍可见，导航区仍有意义）；
+        // 窄屏下它们铺满整屏、NavigationSuiteScaffold 的列表根本不在屏幕上，
+        // 留着底部导航栏只会既浪费高度又容易误触——用户点别的页签既回不到
+        // 列表也看不出发生了什么，观感上像「点不动」。
+        //
+        // 判断依据是 `isWide` 而不是路由白名单：同一个 `Route.Settings`
+        // 在宽屏是第三栏、窄屏是整页，两种形态差一个导航区。
+        val showNavigation = shouldShowNavigation(
+            backStack = backStack,
+            isWide = isWide,
+            fixedFullScreen = isFixedFullScreenRoute,
+        )
+        LaunchedEffect(showNavigation) {
+            if (showNavigation) navState.show() else navState.hide()
+        }
+
         NavigationSuiteScaffold(
             modifier = Modifier.fillMaxSize(),
             state = navState,
@@ -257,22 +286,9 @@ private fun AppNavContent(hooks: AppNavPlatformHooks) {
                 )
             },
         ) {
-            // 「宽屏」的判据**直接复用策略自己的 directive**，而不是另写一个断点：
-            // `rememberListDetailSceneStrategy` 默认就取
-            // `calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())`，
-            // 而它是否分两栏完全由 `maxHorizontalPartitions` 决定。
-            // 两者用同一个函数，就不可能对不上（未来断点调整也自动跟随）。
-            //
-            // 不能用 `BoxWithConstraints` 的 `maxWidth` 代替——那测的是
-            // `NavigationSuiteScaffold` 的**内容区**宽度，Expanded 下已扣掉 96dp 导航栏
-            // （实测窗口 1280dp → 内容 1184dp，窗口 900dp → 内容 804dp）。
-            // 用内容宽度会把 840–935dp 这段窗口误判成「窄屏」，哨兵该在的时候不在。
-            val isWide =
-                calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
-                    .maxHorizontalPartitions >= 2
-
             // 宽屏要保证首页之上至少有一个 detail 条目，窄屏则不能留哨兵。
             // 转屏 / 改窗口宽度时 `isWide` 变化触发本 effect。
+            // （`isWide` 已在外层 `BoxWithConstraints` 里算好，见那里的注释。）
             LaunchedEffect(isWide) {
                 maintainDetailSentinel(backStack, isWide)
             }
@@ -559,3 +575,28 @@ private fun HomeTabItem(
  * 页签之间的横向切换由 `HomeScreen` 的 `HorizontalPager` 负责。
  */
 private const val HOME_CONTENT_KEY = "home"
+
+/**
+ * 是否显示导航区（底部导航栏 / 侧栏）。抽成纯函数以便单测覆盖各组合。
+ *
+ * 规则按优先级：
+ * 1. 栈里没有首页 → 永不显示（例如某些平台可能直接进入详情）。
+ * 2. 固定整页路由（播放 / 多选 / 添加歌单）→ 永不显示，它们覆盖整个窗口。
+ * 3. 宽屏（有分栏）→ 始终显示：详情页只是第三栏，左侧列表随时可以点。
+ * 4. 窄屏 + 栈顶是首页 → 显示，用户要在页签之间切换。
+ * 5. **窄屏 + 栈顶是二级页 → 隐藏**：此时二级页铺满整屏，
+ *    留着导航栏既浪费高度又容易误触（点别的页签看不出发生了什么）。
+ *
+ * 第 5 条是本轮修的「Android 手机端导航条适配」：歌单详情 / 榜单详情 /
+ * 搜索结果里的歌单详情 / 本地与下载列表 / 设置页在窄屏下都应该是全屏页面。
+ */
+internal fun shouldShowNavigation(
+    backStack: List<NavKey>,
+    isWide: Boolean,
+    fixedFullScreen: Boolean,
+): Boolean {
+    if (backStack.none { it is Route.Home }) return false
+    if (fixedFullScreen) return false
+    if (isWide) return true
+    return backStack.lastOrNull() is Route.Home
+}

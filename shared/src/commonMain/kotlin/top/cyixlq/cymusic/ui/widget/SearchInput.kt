@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -16,6 +20,10 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +62,32 @@ fun SearchInput(
     onClear: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
 ) {
+    // 新 BasicTextField 由 `TextFieldState` 单向驱动（旧重载的 value/onValueChange 已弃用）。
+    // 外部 `query` 仍是唯一真源：调用方重置查询词时把状态同步过去；
+    // 用户打字时再把状态写回 `onQueryChange`。
+    //
+    // **`latestQuery` 必须用 `rememberUpdatedState`**，否则形成回环：
+    // 点搜索历史 / 热搜会调 `searchSong(word)`，它把 `query` 改成那个词；
+    // `LaunchedEffect(query)` 随即把这些字写进 `textFieldState`，
+    // 触发下面的 `snapshotFlow`。若这里直接闭包捕获 `query`，读到的还是**旧值**，
+    // `latest != query` 成立 → 把这次**外部**改动当成用户输入回传给调用方，
+    // 调用方（`SearchViewModel.onQueryChanged`）于是重新请求联想，
+    // 刚收起的联想列表又冒出来盖住搜索结果（QA #21）。
+    // `rememberUpdatedState` 让闭包读到最新的 `query`，外部同步因此不会回声。
+    val textFieldState = rememberTextFieldState(query)
+    val latestQuery by rememberUpdatedState(query)
+
+    LaunchedEffect(query) {
+        if (textFieldState.text.toString() != query) {
+            textFieldState.setTextAndPlaceCursorAtEnd(query)
+        }
+    }
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { latest ->
+            if (latest != latestQuery) onQueryChange(latest)
+        }
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -78,24 +112,24 @@ fun SearchInput(
             contentAlignment = Alignment.CenterStart,
         ) {
             BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
+                state = textFieldState,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = LocalTextStyle.current.copy(
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                    onSearch = { onSearch() },
-                ),
+                onKeyboardAction = {
+                    // 输入法「搜索」键：只回调，不执行默认的收起键盘/移焦。
+                    onSearch()
+                },
                 modifier = (if (focusRequester != null) {
                     Modifier.focusRequester(focusRequester)
                 } else {
                     Modifier
                 }).fillMaxWidth(),
-                decorationBox = { inner ->
+                decorator = TextFieldDecorator { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
                             Text(
@@ -106,7 +140,7 @@ fun SearchInput(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        inner()
+                        innerTextField()
                     }
                 },
             )

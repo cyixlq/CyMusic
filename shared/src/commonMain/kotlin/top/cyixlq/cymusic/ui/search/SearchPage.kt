@@ -3,7 +3,6 @@ package top.cyixlq.cymusic.ui.search
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,8 +15,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,15 +30,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
-import top.cyixlq.cymusic.navgation.isDetailPane
 import top.cyixlq.cymusic.resources.Res
-import top.cyixlq.cymusic.resources.back
 import top.cyixlq.cymusic.resources.no_search_suggestions_yet
-import top.cyixlq.cymusic.resources.outline_arrow_back_24
 import top.cyixlq.cymusic.resources.pls_enter_song_name_to_search
 import top.cyixlq.cymusic.ui.batch.openBatchSongs
 import top.cyixlq.cymusic.ui.widget.MiniPlayerScaffold
@@ -99,23 +92,12 @@ fun SearchPage() {
         topBar = {
             // 不用 TopAppBar + SearchBarDefaults.InputField：输入框下限 56dp，
             // 顶栏会被撑到 70dp 以上，顶栏里显得很厚。这里自绘 40dp 的搜索框。
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
             ) {
-                // 双窗格下左侧列表常驻，返回箭头多余——用户点另一项就换了内容。
-                // 窄屏单栏时仍要它：那一栏就是整屏。
-                if (!isDetailPane()) {
-                    IconButton(onClick = { LocalNavController.get()?.removeLastOrNull() }) {
-                        Icon(
-                            painter = painterResource(Res.drawable.outline_arrow_back_24),
-                            contentDescription = stringResource(Res.string.back),
-                        )
-                    }
-                }
                 SearchInput(
                     query = searchQuery,
                     onQueryChange = { searchViewModel.onQueryChanged(it) },
@@ -124,8 +106,7 @@ fun SearchPage() {
                         keyboardController?.hide()
                         searchViewModel.searchSong(searchQuery)
                     },
-                    onClear = { searchViewModel.resetToHistory() },
-                    modifier = Modifier.weight(1f),
+                    onClear = { searchViewModel.resetToHistory() }
                 )
             }
         },
