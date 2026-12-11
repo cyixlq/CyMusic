@@ -5,7 +5,7 @@
 # 三段格式（MAJOR.MINOR.PATCH）是硬约束：jpackage 打包只接受三段，
 # 四段会在配置期直接抛 `Illegal version for 'Dmg'`。
 # appVersionCode 用于检查更新与版本清单比较，发版时与 appVersionName 一起递增。
-appVersionCode = "100"
+appVersionCode = "20100"
 appVersionName = "2.1.0"
 
 agp = "9.5.3"
