@@ -73,7 +73,12 @@ private class RecordingEngine : PlayerEngine {
         this.listener = listener
     }
 
-    override fun setQueue(items: List<PlayerEngine.Item>, startIndex: Int, playWhenReady: Boolean) {
+    override fun setQueue(
+        items: List<PlayerEngine.Item>,
+        startIndex: Int,
+        playWhenReady: Boolean,
+        startPositionMs: Long,
+    ) {
         setQueueUris += items.map { it.uri }
         titlesQueued += items.map { it.title }
         this.items.clear()

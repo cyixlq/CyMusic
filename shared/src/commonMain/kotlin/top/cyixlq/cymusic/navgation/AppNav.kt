@@ -30,9 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -79,8 +76,8 @@ import top.cyixlq.cymusic.ui.widget.DetailPlaceholder
 import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
 import top.cyixlq.cymusic.ui.widget.PLAYER_CARD_RESERVED_HEIGHT
 import top.cyixlq.cymusic.ui.widget.PlayerCard
+import top.cyixlq.cymusic.update.ProcessUpdateCheckSession
 import top.cyixlq.cymusic.update.UpdateCheckDialog
-import top.cyixlq.cymusic.update.UpdateCheckResult
 
 /**
  * 共享导航：路由表 + 转场动画。
@@ -208,14 +205,19 @@ private fun AppNavContent(hooks: AppNavPlatformHooks) {
 
     // 启动时检查更新：有更新或请求失败时弹框（见 UpdateCheckDialog）。
     // 平台细节（读 versionCode / 发请求 / 跳链接）都在 AppNavPlatformHooks 后面。
-    var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
-    LaunchedEffect(Unit) {
-        updateResult = hooks.checkUpdate()
+    //
+    // **会话必须放在进程级对象里，不能是 `remember`**：`MainActivity` 没有声明
+    // `configChanges`，转屏会重建 Activity、整套组合重跑。用 `remember` 的话每转一次屏
+    // 就多请求一次更新接口，有更新就再弹一次框（实测问题）。会话挂在
+    // [ProcessUpdateCheckSession] 上，`started` 一旦置位，本进程内不再请求。
+    val updateSession = ProcessUpdateCheckSession
+    LaunchedEffect(updateSession) {
+        updateSession.ensureChecked { hooks.checkUpdate() }
     }
-    updateResult?.let { result ->
+    updateSession.result?.let { result ->
         UpdateCheckDialog(
             result = result,
-            onDismiss = { updateResult = null },
+            onDismiss = { updateSession.dismiss() },
             onUpdate = { url -> hooks.openUpdateUrl(url) },
         )
     }

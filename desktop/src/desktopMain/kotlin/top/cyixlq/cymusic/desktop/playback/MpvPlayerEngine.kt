@@ -281,7 +281,12 @@ class MpvPlayerEngine(
         this.listener = listener
     }
 
-    override fun setQueue(items: List<PlayerEngine.Item>, startIndex: Int, playWhenReady: Boolean) {
+    override fun setQueue(
+        items: List<PlayerEngine.Item>,
+        startIndex: Int,
+        playWhenReady: Boolean,
+        startPositionMs: Long,
+    ) {
         if (released) return
         val idx: Int
         val changedQueue: Boolean
@@ -296,7 +301,11 @@ class MpvPlayerEngine(
         }
         intentPlay = playWhenReady
         if (changedQueue) listener?.onQueueChanged()
-        openCurrent(playWhenReady)
+        // 起始位置随这次打开一起下发。`openCurrent` 会把它交给
+        // `setMediaData(startPositionMillis = ...)`，mediamp 在打开媒体时一次到位；
+        // 让调用方在 `setQueue` 之后补 `seekTo` 会在 mediamp 的 Idle 阶段被丢弃
+        // （`seekTo` 只在 Ready/Ended 生效），恢复进度就变成了「显示 42s、实际 0s」。
+        openCurrent(playWhenReady, startPositionMs.coerceAtLeast(0L))
     }
 
     override fun replaceItem(index: Int, item: PlayerEngine.Item) {

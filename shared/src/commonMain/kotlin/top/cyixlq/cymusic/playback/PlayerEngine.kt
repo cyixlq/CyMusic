@@ -85,8 +85,22 @@ interface PlayerEngine {
     /** 挂接回调。重复调用以最后一次为准。 */
     fun setListener(listener: Listener)
 
-    /** 一次性设置队列并开始播放第 [startIndex] 项。 */
-    fun setQueue(items: List<Item>, startIndex: Int, playWhenReady: Boolean = true)
+    /**
+     * 一次性设置队列，并从第 [startIndex] 项的 [startPositionMs] 处开始。
+     *
+     * 起始位置**必须**走这个参数，不能由调用方在 `setQueue` 之后补一次 [seekTo]：
+     * Media3 的 `MediaController.seekTo()` 在 `COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM`
+     * 不可用时直接静默返回，而该命令要等会话侧真实播放器装载完新时间线才会下发
+     * （`setMediaItems` 之后的那一刻它还是不可用的）。恢复播放进度就是这个时序，
+     * 曾经表现为「重启后进度条显示正确、一点播放却从头开始」。
+     * `setMediaItems(items, index, positionMs)` 由 Media3 自己把首位置与时间线放在同一次操作里。
+     */
+    fun setQueue(
+        items: List<Item>,
+        startIndex: Int,
+        playWhenReady: Boolean = true,
+        startPositionMs: Long = 0L,
+    )
 
     /** 替换队列中的某一项（音质切换用），保持播放位置。 */
     fun replaceItem(index: Int, item: Item)

@@ -38,6 +38,9 @@ private class CoordinatorFakeEngine : PlayerEngine {
     /** `setQueue` 的入参记录：(条目数, startIndex, playWhenReady)。 */
     val setQueueCalls = mutableListOf<Triple<Int, Int, Boolean>>()
 
+    /** `setQueue` 收到的起始位置。起始位置必须走这个参数，不能事后补 `seekTo`。 */
+    val setQueueStartPositions = mutableListOf<Long>()
+
     /** `setMode` 依次收到的模式。 */
     val modesApplied = mutableListOf<PlayerEngine.Mode>()
 
@@ -48,13 +51,20 @@ private class CoordinatorFakeEngine : PlayerEngine {
         this.listener = listener
     }
 
-    override fun setQueue(items: List<PlayerEngine.Item>, startIndex: Int, playWhenReady: Boolean) {
+    override fun setQueue(
+        items: List<PlayerEngine.Item>,
+        startIndex: Int,
+        playWhenReady: Boolean,
+        startPositionMs: Long,
+    ) {
         calls += "setQueue"
         setQueueCalls += Triple(items.size, startIndex, playWhenReady)
+        setQueueStartPositions += startPositionMs
         this.items.clear()
         this.items.addAll(items)
         index = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
         playing = playWhenReady
+        positionMs = startPositionMs.coerceAtLeast(0L)
     }
 
     override fun replaceItem(index: Int, item: PlayerEngine.Item) {
@@ -1510,6 +1520,42 @@ class PlaybackCoordinatorTest {
     }
 
     /**
+     * 9h. 恢复进度必须走 `setQueue(startPositionMs=...)`，**不能**在 `setQueue` 之后补 `seekTo`。
+     *
+     * 这是 Android 端「重启后进度条显示正确、一点播放却从头开始」的直接根因：
+     * `MediaController.seekTo()` 在 `COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM` 不可用时
+     * 静默返回，而这条命令要等会话侧播放器装好新时间线才下发——`setMediaItems`
+     * 刚发出时它还没到，seek 被丢掉，真实位置停在 0。
+     * 桌面 mediamp 侧的 `seekTo` 同样只在 Ready/Ended 生效，落在打开窗口里也会丢。
+     *
+     * 断言两件事：起始位置进了 `setQueue` 参数；之后**不再**补发 `seekTo`。
+     */
+    @Test
+    fun restorePassesStartPositionToSetQueueInsteadOfSeek() = runTest {
+        val store = PlaybackSnapshotStore(MemoryStringStore())
+        val seedEngine = AsyncSeekEngine()
+        val seed = coordinator(seedEngine, scope = this, snapshots = store)
+        seed.playSongs(listOf(coordinatorSong(id = "1"), coordinatorSong(id = "2")))
+        seedEngine.setRealPosition(154_567L)
+        seedEngine.listener?.onSnapshot(seedEngine.snapshot())
+        seed.persistNow()
+
+        val engine = CoordinatorFakeEngine()
+        val restored = coordinator(engine, scope = this, snapshots = store)
+        assertTrue(restored.restoreFromSnapshot(), "应能恢复")
+
+        assertEquals(
+            listOf(154_567L),
+            engine.setQueueStartPositions,
+            "恢复位置必须作为 setQueue 的起始位置下发",
+        )
+        assertFalse(
+            engine.calls.any { it.startsWith("seekTo(") },
+            "不要再补发 seekTo——它会在引擎装载媒体之前被静默丢弃",
+        )
+    }
+
+    /**
      * 9f. 切歌后恢复兜底值必须作废，否则下一首的进度会停在上一首恢复出来的秒数。
      */
     @Test
@@ -1611,13 +1657,20 @@ private class AsyncSeekEngine : PlayerEngine {
     private var realPosition = 0L
 
     override fun setListener(listener: PlayerEngine.Listener) { this.listener = listener }
-    override fun setQueue(items: List<PlayerEngine.Item>, startIndex: Int, playWhenReady: Boolean) {
+    override fun setQueue(
+        items: List<PlayerEngine.Item>,
+        startIndex: Int,
+        playWhenReady: Boolean,
+        startPositionMs: Long,
+    ) {
         this.items.clear(); this.items.addAll(items)
         index = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
         // 换队列 = 从新歌开头起播，位置必须归零。
         // 不重置会让上一条用例留下的位置串到这一首上。
         reportedPosition = 0L
-        realPosition = 0L
+        // 起始位置来自 `setQueue` 的参数：装载是异步的，目标先记下、上报值仍是 0——
+        // 这正是被复现的缺陷条件（真实引擎在恢复那一刻读到的也是 0）。
+        realPosition = startPositionMs.coerceAtLeast(0L)
     }
     override fun replaceItem(index: Int, item: PlayerEngine.Item) { if (index in items.indices) items[index] = item }
     override fun append(items: List<PlayerEngine.Item>) { this.items.addAll(items) }

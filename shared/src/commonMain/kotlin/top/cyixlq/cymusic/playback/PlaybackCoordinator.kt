@@ -827,11 +827,23 @@ class PlaybackCoordinator(
                 "currentIndex=$restoredIndex, positionMs=${snapshot.position}, playWhenReady=false",
         )
         val restoredPosition = snapshot.position.coerceAtLeast(0L)
-        engine.setQueue(restorable.map { it.second }, restoredIndex, playWhenReady = false)
-        // `setQueue` 统一从 0 起播（引擎接口不带起始位置参数），进度要单独跳。
-        engine.seekTo(restoredPosition)
-        // 找回的位置先写进状态：`seekTo` 是异步的（Media3 的 `currentPosition`、VLC 的
-        // `time()` 都要等一次 seek 完成才更新），紧接着的 `syncFromEngine()` 会把
+        // **起始位置必须随 `setQueue` 一起下发，不能再补一次 `seekTo`**。
+        //
+        // Android 侧：`MediaController.seekTo()` 先查
+        // `COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM`，而这条命令来自会话侧真实播放器的
+        // availableCommands —— `setMediaItems` 刚发出、新时间线还没装进播放器时它
+        // **不可用**，seek 被静默丢弃。桌面侧：mediamp 的 `seekTo` 只在 Ready/Ended
+        // 生效，同样会丢掉打开期间的 seek。两头都会表现为「重启后进度条显示 42 秒、
+        // 一点播放却从头开始」。`setQueue(..., startPositionMs)` 让引擎把首位置与
+        // 时间线放进同一次操作，就没有这个窗口。
+        engine.setQueue(
+            restorable.map { it.second },
+            restoredIndex,
+            playWhenReady = false,
+            startPositionMs = restoredPosition,
+        )
+        // 找回的位置先写进状态：`setQueue` 的装载是异步的（Media3 的 `currentPosition`、
+        // mpv 的 `time()` 都要等一次加载完成才更新），紧接着的 `syncFromEngine()` 会把
         // 引擎此刻读到的 0 覆盖上来，播放页进度条于是从 0 开始。
         pendingRestoredPositionMs = restoredPosition
         pendingRestoredItemKey = engine.currentItem()?.key

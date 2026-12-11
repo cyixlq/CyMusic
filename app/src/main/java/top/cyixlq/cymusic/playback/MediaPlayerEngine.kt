@@ -72,9 +72,24 @@ class Media3PlayerEngine(
         this.listener = listener
     }
 
-    override fun setQueue(items: List<PlayerEngine.Item>, startIndex: Int, playWhenReady: Boolean) {
+    override fun setQueue(
+        items: List<PlayerEngine.Item>,
+        startIndex: Int,
+        playWhenReady: Boolean,
+        startPositionMs: Long,
+    ) {
         val mediaItems = items.map { it.toMediaItem() }
-        controller.setMediaItems(mediaItems, startIndex.coerceIn(0, (mediaItems.size - 1).coerceAtLeast(0)), 0L)
+        // 起始位置必须随 `setMediaItems` 一起下发。紧接着再调 `controller.seekTo()`
+        // 是不可靠的：`MediaControllerImplBase.seekTo` 先查
+        // `COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM`，而这条命令来自**会话侧**播放器的
+        // availableCommands，要等新时间线真正装进播放器之后才下发；`setMediaItems`
+        // 刚发出时它还没到，seek 于是被静默丢弃（只留一行 log），位置停在 0。
+        // 恢复播放进度踩的就是这个窗口：UI 显示快照里的位置，一点播放却从头开始。
+        controller.setMediaItems(
+            mediaItems,
+            startIndex.coerceIn(0, (mediaItems.size - 1).coerceAtLeast(0)),
+            startPositionMs.coerceAtLeast(0L),
+        )
         controller.prepare()
         controller.playWhenReady = playWhenReady
     }

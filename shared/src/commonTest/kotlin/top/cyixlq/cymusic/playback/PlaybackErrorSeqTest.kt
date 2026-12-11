@@ -35,7 +35,12 @@ class PlaybackErrorSeqTest {
         private var listener: PlayerEngine.Listener? = null
 
         override fun setListener(listener: PlayerEngine.Listener) { this.listener = listener }
-        override fun setQueue(items: List<PlayerEngine.Item>, startIndex: Int, playWhenReady: Boolean) {
+        override fun setQueue(
+            items: List<PlayerEngine.Item>,
+            startIndex: Int,
+            playWhenReady: Boolean,
+            startPositionMs: Long,
+        ) {
             this.items.clear()
             this.items.addAll(items)
             index = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
