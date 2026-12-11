@@ -46,6 +46,17 @@ if (channel != "std" && channel != "pro") {
 val channelLabel: String = if (channel == "std") "Std" else "Pro"
 
 /**
+ * 桌面端的 versionCode，用于检查更新时与版本清单的 `code` 比较。
+ *
+ * Android 读 `PackageManager` 拿 versionCode；桌面是纯 JVM、没有包管理器，
+ * 只能编译期写死。**每次发版必须与 `app/build.gradle.kts` 的 versionCode 一起递增**，
+ * 否则两端对「有更新」的判断会不一致。
+ *
+ * 与 `packageVersion`（版本名）分开：`code` 用于比较，`version` 用于展示。
+ */
+val desktopVersionCode = 20000
+
+/**
  * 生成 `DesktopChannel.kt`。
  *
  * 声明成可增量检查（`inputs.property` + `outputs.dir`）：渠道没变就不重写文件，
@@ -57,6 +68,7 @@ val generateChannelSource = tasks.register("generateChannelSource") {
     val outputDir = layout.buildDirectory.dir("generated/channel")
 
     inputs.property("channel", channelName)
+    inputs.property("versionCode", desktopVersionCode)
     outputs.dir(outputDir)
 
     doLast {
@@ -74,6 +86,9 @@ val generateChannelSource = tasks.register("generateChannelSource") {
 
                 /** 是否开放下载能力。只有 pro 为 true，Std 包连下载器都不注入。 */
                 const val DOWNLOADS_ENABLED = $downloadsEnabled
+
+                /** 与版本清单的 `code` 比较用。发版时需与 app 的 versionCode 同步递增。 */
+                const val VERSION_CODE = $desktopVersionCode
             }
             """.trimIndent() + "\n",
         )

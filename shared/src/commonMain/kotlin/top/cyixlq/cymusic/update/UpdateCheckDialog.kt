@@ -87,4 +87,4 @@ fun UpdateCheckDialog(
  * UpdateChecker（Android 的版本检查实现）也用它，所以放在这里做单一来源。
  */
 const val FALLBACK_GROUP_URL =
-    "mqqopensdkapi://bizAgent/qm/qr?url=http%3A%2F%2Fqm.qq.com%2Fcgi-bin%2Fqm%2Fqr%3Ffrom%3Dapp%26p%3Dandroid%26jump_from%3Dwebapi%26k%3D2H-z3dLpYuUVv8JoNR4XISbyjRcbZTlw"
+    "https://qm.qq.com/cgi-bin/qm/qr?k=Z4uCKJfvWYo1wACu66KXL3Ephw3fI-sI&jump_from=webapi&authKey=asSXK3PeHVPoHyj1r9OsA4N+HOGzSqP23vQvDbUhw3InWdmUtHBcn6xBxGoV1Xkt"

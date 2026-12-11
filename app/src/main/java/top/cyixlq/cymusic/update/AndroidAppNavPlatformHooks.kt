@@ -2,7 +2,7 @@ package top.cyixlq.cymusic.update
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import top.cyixlq.cymusic.navgation.AppNavPlatformHooks
 
 /**
@@ -17,7 +17,7 @@ import top.cyixlq.cymusic.navgation.AppNavPlatformHooks
 class AndroidAppNavPlatformHooks(private val context: Context) : AppNavPlatformHooks {
 
     override suspend fun checkUpdate(): UpdateCheckResult =
-        UpdateChecker.check(UpdateChecker.currentVersionCode(context))
+        UpdateChecker.check(currentVersionCode(context))
 
     /**
      * 跳转到更新链接（QQ 群 / 下载页）。
@@ -26,9 +26,9 @@ class AndroidAppNavPlatformHooks(private val context: Context) : AppNavPlatformH
      * `startActivity` 抛异常，这里吞掉返回 false，不崩溃。
      */
     override fun openUpdateUrl(url: String): Boolean = try {
-        context.startActivity(Intent().apply { data = Uri.parse(url) })
+        context.startActivity(Intent(Intent.ACTION_VIEW).apply { data = url.toUri() })
         true
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         // 未安装手 Q 或安装的版本不支持
         false
     }

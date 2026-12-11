@@ -41,7 +41,7 @@ import top.cyixlq.cymusic.desktop.ui.WindowStateStore
 import top.cyixlq.cymusic.desktop.playback.DesktopPlaybackUi
 import top.cyixlq.cymusic.desktop.source.DesktopSourcePlatform
 import top.cyixlq.cymusic.navgation.AppNav
-import top.cyixlq.cymusic.navgation.NoOpAppNavPlatformHooks
+import top.cyixlq.cymusic.desktop.update.DesktopAppNavPlatformHooks
 import top.cyixlq.cymusic.resources.Res
 import top.cyixlq.cymusic.resources.ic_app_logo
 import top.cyixlq.cymusic.resources.app_name
@@ -291,6 +291,8 @@ private fun installDesktopWiring() {
 @Composable
 private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies) {
     val playbackUi = remember(host) { DesktopPlaybackUi(host) }
+    // 无状态、无可变字段，remember 只是避免每次重组都新建对象。
+    val desktopHooks = remember { DesktopAppNavPlatformHooks() }
 
     // 必须用 DesktopTheme 而不是裸 MaterialTheme：
     // 后者是 Material3 的默认配色，与我们这份紫/粉体系不一致；
@@ -312,7 +314,9 @@ private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies)
                 // **播放失败提示也搬进去了**：`PlaybackErrorToasts` 由 `AppNav` 自己
                 // 在 Sonner provider 之内观察。曾经它挂在这里（provider 之外），
                 // 读到的会是 `NoopToaster`，播放失败反馈会完全静默。
-                AppNav(hooks = NoOpAppNavPlatformHooks)
+                // 检查更新走与 Android 完全相同的接口与逻辑（同一份 version.json、
+                // 同一套比较规则），只有「版本号从哪来」与「怎么打开链接」是平台专属。
+                AppNav(hooks = desktopHooks)
             }
         }
     }

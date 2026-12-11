@@ -2,65 +2,18 @@ package top.cyixlq.cymusic.update
 
 import android.content.Context
 import android.os.Build
-import com.google.gson.annotations.SerializedName
-import top.cyixlq.cymusic.platform.PlatformHttp
 
-/** version.json 的字段结构。 */
-data class VersionInfo(
-    @SerializedName("code") val code: Int,
-    @SerializedName("version") val version: String,
-    @SerializedName("desc") val desc: String,
-    @SerializedName("url") val url: String,
-    @SerializedName("must") val must: Boolean,
-)
+// VersionInfo / UpdateChecker.check / evaluate 已下沉到 :shared 的 commonMain
+// （同包名，见 shared/.../update/UpdateChecker.kt），两端共用同一份请求与比较逻辑。
+// 本文件只保留 Android 特有的「当前版本号从哪来」。
 
-// UpdateCheckResult 已搬到 :shared 的 commonMain（同包名），见
-// shared/src/commonMain/kotlin/top/cyixlq/cymusic/update/UpdateCheckResult.kt
-
-object UpdateChecker {
-
-    private const val VERSION_URL = "https://www.cyixlq.top/StaticWeb/cymusic/version.json"
-
-    private val http = PlatformHttp()
-
-    /**
-     * 检查更新：请求 version.json，比较 code 与当前 [currentVersionCode]。
-     *
-     * code 大于当前版本 → [UpdateCheckResult.UpdateAvailable]；
-     * 否则 → [UpdateCheckResult.UpToDate]；
-     * 请求失败 → [UpdateCheckResult.CheckFailed]。
-     */
-    suspend fun check(currentVersionCode: Int): UpdateCheckResult = try {
-        val info = http.getJson(VERSION_URL, VersionInfo::class.java)
-        evaluate(info, currentVersionCode)
-    } catch (e: Exception) {
-        UpdateCheckResult.CheckFailed
+/** 当前应用的 versionCode（API 28+ 用 longVersionCode，避免 deprecation）。 */
+fun currentVersionCode(context: Context): Int = runCatching {
+    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        info.longVersionCode.toInt()
+    } else {
+        @Suppress("DEPRECATION")
+        info.versionCode
     }
-
-    /**
-     * 纯比较逻辑（不依赖网络，便于单测）：
-     * code 大于当前版本 → [UpdateCheckResult.UpdateAvailable]，否则 [UpdateCheckResult.UpToDate]。
-     */
-    internal fun evaluate(info: VersionInfo, currentVersionCode: Int): UpdateCheckResult =
-        if (info.code > currentVersionCode) {
-            UpdateCheckResult.UpdateAvailable(
-                version = info.version,
-                desc = info.desc,
-                url = info.url,
-                must = info.must,
-            )
-        } else {
-            UpdateCheckResult.UpToDate
-        }
-
-    /** 当前应用的 versionCode（API 28+ 用 longVersionCode，避免 deprecation）。 */
-    fun currentVersionCode(context: Context): Int = runCatching {
-        val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            info.longVersionCode.toInt()
-        } else {
-            @Suppress("DEPRECATION")
-            info.versionCode
-        }
-    }.getOrDefault(0)
-}
+}.getOrDefault(0)

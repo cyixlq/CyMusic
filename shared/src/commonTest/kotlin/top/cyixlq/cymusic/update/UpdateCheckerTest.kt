@@ -1,14 +1,17 @@
 package top.cyixlq.cymusic.update
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * 检查更新的纯比较逻辑（[UpdateChecker.evaluate]）。
  *
  * 不依赖网络：只验证「code 大于当前 versionCode 才算有更新」这一判定，
  * 以及 UpdateAvailable 各字段（version/desc/url/must）的透传。
+ *
+ * 放在 commonTest：`UpdateChecker` 已下沉到 shared，Android 与桌面共用
+ * 同一份请求与比较逻辑，这里钉住的是两端共同的行为契约。
  */
 class UpdateCheckerTest {
 
