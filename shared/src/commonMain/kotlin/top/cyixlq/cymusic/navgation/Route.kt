@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 sealed class Route: NavKey {
 
     /**
-     * 首页（歌单 / 榜单 / 我的 三个页签）。
+     * 首页（歌单 / 榜单 / 搜索 / 我的 四个页签）。
      *
      * [tab] 携带当前页签序号，因为导航栏被提到了 `AppNav` 层：
      * 它要包住整个 `NavDisplay`，才能让侧栏贯穿整个窗口而不是只占列表窗格。
