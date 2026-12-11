@@ -75,7 +75,7 @@ android {
     }
     signingConfigs {
         create("release") {
-            storeFile = file("../CyMusic.jks")
+            storeFile = file("../key-1794915598468.p12")
             storePassword = "123456"
             keyAlias = "cymusicuu"
             keyPassword = "123456"
