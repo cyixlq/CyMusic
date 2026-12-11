@@ -1,6 +1,7 @@
 import com.android.build.api.variant.impl.VariantOutputImpl
 import java.security.MessageDigest
 import java.util.zip.ZipFile
+import org.gradle.api.artifacts.VersionCatalogsExtension
 
 plugins {
     alias(libs.plugins.android.application)
@@ -11,6 +12,23 @@ plugins {
     // Baseline Profile：让 ART 在安装时 AOT 编译启动与关键交互路径。
     alias(libs.plugins.androidx.baselineprofile)
 }
+
+/**
+ * 版本号从版本目录读取（`gradle/libs.versions.toml` 的 `appVersionName` / `appVersionCode`）。
+ *
+ * 两端（app 与 desktop）必须用同一份，否则检查更新时对「有更新」的判断会不一致。
+ * 用版本目录而不是各自写死：`libs.versions.toml` 已经是本项目版本的单一来源。
+ *
+ * 注意 `libs` 在 Kotlin DSL 里是**类型化访问器**（只含你声明过的库/插件），
+ * 不是 `VersionCatalog` 实例，所以取不到纯版本条目——要走
+ * `VersionCatalogsExtension.named("libs")`。
+ *
+ * 三段格式是硬约束——jpackage 打包只接受 `MAJOR.MINOR.PATCH`，
+ * 四段会在配置期直接抛 `Illegal version for 'Dmg'`。
+ */
+val versionCatalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
+val appVersionCode: Int = versionCatalog.findVersion("appVersionCode").get().requiredVersion.toInt()
+val appVersionName: String = versionCatalog.findVersion("appVersionName").get().requiredVersion
 
 android {
     namespace = "top.cyixlq.cymusic"
@@ -24,8 +42,8 @@ android {
         applicationId = "top.cyixlq.cymusic"
         minSdk = 26
         targetSdk = 37
-        versionCode = 20000
-        versionName = "2.0.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

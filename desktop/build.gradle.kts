@@ -1,3 +1,4 @@
+import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -46,15 +47,21 @@ if (channel != "std" && channel != "pro") {
 val channelLabel: String = if (channel == "std") "Std" else "Pro"
 
 /**
- * 桌面端的 versionCode，用于检查更新时与版本清单的 `code` 比较。
+ * 版本号与版本名：**从版本目录读取，与 Android 完全同源**。
  *
- * Android 读 `PackageManager` 拿 versionCode；桌面是纯 JVM、没有包管理器，
- * 只能编译期写死。**每次发版必须与 `app/build.gradle.kts` 的 versionCode 一起递增**，
- * 否则两端对「有更新」的判断会不一致。
+ * 两端共用 `gradle/libs.versions.toml` 里的 `appVersionCode` / `appVersionName`，
+ * 因此不可能出现「Android 说有更新、桌面说没有」这类不一致。
+ * 桌面是纯 JVM、没有 `PackageManager`，只能编译期写死，这是它唯一的特殊之处。
  *
- * 与 `packageVersion`（版本名）分开：`code` 用于比较，`version` 用于展示。
+ * 注意 `libs` 在 Kotlin DSL 里是**类型化访问器**（只含已声明的库/插件），
+ * 不是 `VersionCatalog` 实例，取纯版本条目要走 `VersionCatalogsExtension`。
+ *
+ * 版本名统一三段（`MAJOR.MINOR.PATCH`）：jpackage 对 DMG/PKG/EXE/MSI
+ * 都有格式约束，四段会在配置期直接抛 `Illegal version for 'Dmg'`。
  */
-val desktopVersionCode = 20000
+val versionCatalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
+val desktopVersionCode: Int = versionCatalog.findVersion("appVersionCode").get().requiredVersion.toInt()
+val desktopVersionName: String = versionCatalog.findVersion("appVersionName").get().requiredVersion
 
 /**
  * 生成 `DesktopChannel.kt`。
@@ -89,6 +96,8 @@ val generateChannelSource = tasks.register("generateChannelSource") {
 
                 /** 与版本清单的 `code` 比较用。发版时需与 app 的 versionCode 同步递增。 */
                 const val VERSION_CODE = $desktopVersionCode
+                
+                const val VERSION_NAME = "$desktopVersionName"
             }
             """.trimIndent() + "\n",
         )
@@ -240,7 +249,8 @@ compose.desktop {
             // 渠道后缀进包名：两个包能并存在同一台机器上区分「我装的是哪一档」
             // （与 Android 的 versionName 后缀 "_Std"/"_Pro" 呼应）。
             packageName = "CyMusic-$channelLabel"
-            packageVersion = "2.0.0"
+            // 三段格式由版本目录保证（见文件顶部的说明）。
+            packageVersion = "$desktopVersionName"
         }
     }
 }

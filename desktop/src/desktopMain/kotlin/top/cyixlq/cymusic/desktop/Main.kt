@@ -304,7 +304,9 @@ private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies)
             LocalCapabilities provides AppCapabilities(
                 // 与下载器注入同源：Std 包这里也是 false，入口自然隐藏。
                 downloadsEnabled = DesktopChannel.DOWNLOADS_ENABLED,
-                versionName = "2.0.0",
+                // 与 Android 的 BuildConfig.VERSION_NAME 同源（都来自版本目录），
+                // 不在这里写死字面量——否则改版本要改两处，迟早漂移。
+                versionName = DesktopChannel.VERSION_NAME,
             ),
         ) {
             Surface(modifier = Modifier.fillMaxSize()) {
