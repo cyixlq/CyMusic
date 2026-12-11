@@ -72,6 +72,7 @@ val desktopVersionName: String = versionCatalog.findVersion("appVersionName").ge
 val generateChannelSource = tasks.register("generateChannelSource") {
     val channelName = channel
     val downloadsEnabled = channelName == "pro"
+    val versionNameSuffix = if (channelName == "pro") "_Pro" else "_Std"
     val outputDir = layout.buildDirectory.dir("generated/channel")
 
     inputs.property("channel", channelName)
@@ -97,7 +98,7 @@ val generateChannelSource = tasks.register("generateChannelSource") {
                 /** 与版本清单的 `code` 比较用。发版时需与 app 的 versionCode 同步递增。 */
                 const val VERSION_CODE = $desktopVersionCode
                 
-                const val VERSION_NAME = "$desktopVersionName"
+                const val VERSION_NAME = "$desktopVersionName$versionNameSuffix"
             }
             """.trimIndent() + "\n",
         )
