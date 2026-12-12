@@ -28,3 +28,9 @@ replay_pid*.log
 
 # SDD 工作区（brief/report/review-package 等临时产物）
 .superpowers/
+
+# 签名密钥与配置：不入库、不进远程仓库。
+# 本地要打正式包时自行放置密钥并按 AGENTS.md「签名」一节填好 signing.properties。
+*.jks
+*.p12
+/signing.properties

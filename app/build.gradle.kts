@@ -1,5 +1,6 @@
 import com.android.build.api.variant.impl.VariantOutputImpl
 import java.security.MessageDigest
+import java.util.Properties
 import java.util.zip.ZipFile
 import org.gradle.api.artifacts.VersionCatalogsExtension
 
@@ -29,6 +30,33 @@ plugins {
 val versionCatalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 val appVersionCode: Int = versionCatalog.findVersion("appVersionCode").get().requiredVersion.toInt()
 val appVersionName: String = versionCatalog.findVersion("appVersionName").get().requiredVersion
+
+/**
+ * 签名配置从仓库根目录的 `signing.properties` 读取，该文件**不入库**（见 `.gitignore`）。
+ *
+ * 密钥路径、密码、别名一律不写进构建脚本——仓库历史上曾把它们明文提交，现已移出版本控制。
+ * `storeFile` 相对仓库根目录。文件缺失或字段不全时**不配置签名**：测试与日常开发照常进行，
+ * 只有出正式包时才需要在本地补齐该文件与密钥。
+ */
+val signingPropertiesFile = rootProject.file("signing.properties")
+val signingProperties = Properties().apply {
+    if (signingPropertiesFile.exists()) {
+        signingPropertiesFile.inputStream().use { load(it) }
+    }
+}
+val signingPropertyKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val missingSigningKeys = signingPropertyKeys.filter { signingProperties.getProperty(it).isNullOrBlank() }
+val hasSigningConfig = signingPropertiesFile.exists() && missingSigningKeys.isEmpty()
+if (!hasSigningConfig) {
+    logger.warn(
+        if (signingPropertiesFile.exists()) {
+            "signing.properties 缺少字段：${missingSigningKeys.joinToString()}，本次构建不签名。"
+        } else {
+            "未找到 signing.properties，本次构建不签名。" +
+                "打正式包请按 AGENTS.md「签名」一节在仓库根目录补齐该文件与密钥。"
+        }
+    )
+}
 
 android {
     namespace = "top.cyixlq.cymusic"
@@ -74,17 +102,21 @@ android {
         }
     }
     signingConfigs {
-        create("release") {
-            storeFile = file("../key-1794915598468.p12")
-            storePassword = "123456"
-            keyAlias = "cymusicuu"
-            keyPassword = "123456"
+        if (hasSigningConfig) {
+            create("release") {
+                storeFile = rootProject.file(signingProperties.getProperty("storeFile"))
+                storePassword = signingProperties.getProperty("storePassword")
+                keyAlias = signingProperties.getProperty("keyAlias")
+                keyPassword = signingProperties.getProperty("keyPassword")
+            }
         }
     }
     buildTypes {
         debug {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            if (hasSigningConfig) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         release {
             isMinifyEnabled = true
@@ -93,7 +125,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            if (hasSigningConfig) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
