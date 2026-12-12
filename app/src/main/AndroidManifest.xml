@@ -50,8 +50,21 @@
             </intent-filter>
         </service>
 
+        <!-- 屏幕形态变化**不重建** Activity。
+             Compose 侧已经按窗口尺寸自适应：`currentWindowAdaptiveInfoV2()` 在组合里
+             现读窗口度量，`ListDetailPaneScaffold` / 三栏导航跟着切，重建只会白丢一次
+             状态与转场动画。没有 values-land / values-sw* 这类限定符资源，也不依赖
+             `onSaveInstanceState` 恢复，拦下来不会漏掉任何东西。
+
+             keyboard* 与 navigation 必须一起写：旋转时软键盘状态、硬键盘与导航键布局
+             常同步变化，只写 orientation|screenSize 仍会因它们触发重建。
+             density 覆盖分屏 / 外接屏带来的密度变化。
+
+             刻意**不写** locale / layoutDirection：切语言时重建是合理行为，
+             Compose Resources 的语言缓存不保证在不重建的场景下刷新。 -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
             android:exported="true"
             android:theme="@style/Theme.CyMusic">
             <intent-filter>
