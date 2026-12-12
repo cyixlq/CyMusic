@@ -124,7 +124,10 @@ build_channel() {
     local label
     label="$(label_of "$channel")"
 
-    echo "==== 构建渠道 $channel（$TARGET_OS / $PACKAGE_TASK）===="
+    # 变量后面紧跟全角括号时必须加 {}：macOS 自带的 bash 3.2 会把 0x80 以上
+    # 的字节并进变量名，报 channel（: unbound variable。Linux 上不复现，
+    # 所以只有 macOS 那个 job 挂。
+    echo "==== 构建渠道 ${channel}（$TARGET_OS / ${PACKAGE_TASK}）===="
     # 每一步都是独立进程：这是脚本存在的理由，不要合并。
     # WIX_ARGS 只在 windows 下非空（见文件上方说明）。
     run_gradle ":desktop:$PACKAGE_TASK" "-Pchannel=$channel" \
@@ -162,7 +165,7 @@ case "$CHANNEL_FILTER" in
     both) build_channel std; build_channel pro ;;
     std)  build_channel std ;;
     pro)  build_channel pro ;;
-    *) echo "未知 CHANNEL：$CHANNEL_FILTER（只接受 both / std / pro）" >&2; exit 2 ;;
+    *) echo "未知 CHANNEL：${CHANNEL_FILTER}（只接受 both / std / pro）" >&2; exit 2 ;;
 esac
 
 echo "==== 产物汇总 ===="
