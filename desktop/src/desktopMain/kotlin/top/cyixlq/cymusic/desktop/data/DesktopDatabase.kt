@@ -1,7 +1,6 @@
 package top.cyixlq.cymusic.desktop.data
 
 import androidx.room.Room
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.Dispatchers
 import top.cyixlq.cymusic.data.local.CyMusicDatabase
 import java.io.File
@@ -9,9 +8,9 @@ import java.io.File
 /**
  * 桌面端的数据库入口。
  *
- * 用 `BundledSQLiteDriver` 而不是 JVM 自带的 JDBC 驱动：前者把 SQLite 编进依赖里，
- * 三端行为完全一致（`Room` 的 KMP 推荐用法），也不必要求用户机器上装了某个特定版本的
- * SQLite。
+ * 用自写的 [JdbcSQLiteDriver]（xerial `sqlite-jdbc`）而不是 androidx 的
+ * `BundledSQLiteDriver`：后者没有 osx_x64 原生库，Intel Mac 上 Room 连库都建不出来，
+ * 本地歌单 / 导入 / 扫描会一起失效。详见 [JdbcSQLiteDriver] 的说明。
  *
  * 数据落在 `~/.cymusic/cymusic.db`，与偏好文件同目录——用户备份或迁移时
  * 整个目录拷走即可。
@@ -39,7 +38,7 @@ object DesktopDatabase {
                 .getDeclaredConstructor()
                 .newInstance() as CyMusicDatabase
         }
-            .setDriver(BundledSQLiteDriver())
+            .setDriver(JdbcSQLiteDriver())
             .setQueryCoroutineContext(Dispatchers.IO)
             .addMigrations(*CyMusicDatabase.ALL_MIGRATIONS)
             .build()

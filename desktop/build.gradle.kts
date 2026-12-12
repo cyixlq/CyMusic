@@ -198,6 +198,10 @@ kotlin {
                 // 下载直写文件系统：与 Android 共用同一套请求头与 OkHttp 版本
                 implementation(libs.okhttp)
                 implementation(libs.quickjs.kt)
+                // 桌面端的 SQLite 实现。**不要换回 androidx 的 BundledSQLiteDriver**：
+                // 它的 sqlite-bundled-jvm 没有 osx_x64 原生库，Intel Mac 上 Room
+                // 直接建不出库（本地歌单、导入、扫描会一起失效）。见版本目录里的说明。
+                implementation(libs.sqlite.jdbc)
                 // 全局播放条要能打开播放页，需要往导航栈里压路由。
                 implementation(libs.navigation3.multiplatform.ui)
                 // 提示：经 :shared 传递进来（api/implementation 链），不需要重复声明。
@@ -258,10 +262,17 @@ compose.desktop {
             packageVersion = desktopVersionName
 
             // jlink 是按依赖分析挑模块的，分析不到的必须显式补，否则**打包能过、
-            // 装上一启动就崩**：DesktopMediaCache 用
-            // `com.sun.net.httpserver.HttpServer`（属于 `jdk.httpserver`）做媒体缓存
-            // 代理，运行时镜像里没有这个模块 → NoClassDefFoundError。
-            modules("jdk.httpserver")
+            // 装上一启动就崩**。实测两处都漏过：
+            //
+            // - `jdk.httpserver`：DesktopMediaCache 用 `com.sun.net.httpserver.HttpServer`
+            //   做媒体缓存代理 → NoClassDefFoundError。
+            // - `java.sql`：`JdbcSQLiteDriver` 直接用 `java.sql.DriverManager` /
+            //   `Connection` / `PreparedStatement`，而分析没把它算进去 → 打出来的包
+            //   一打开数据库就崩，本地歌单 / 导入 / 扫描全废。
+            //
+            // 加完必须用 `jimage list <app>/Contents/runtime/Contents/Home/lib/modules`
+            // 复核一遍，别只看 BUILD SUCCESSFUL。
+            modules("jdk.httpserver", "java.sql")
 
             linux {
                 // deb 包名只允许 `[a-z0-9+.-]`，中文会被 dpkg 直接拒掉，

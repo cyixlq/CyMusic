@@ -61,6 +61,12 @@ kmpalette = "4.0.0"
 room = "2.8.5"
 ksp = "2.3.10"
 sqlite = "2.7.1"
+# 桌面端实际用的 SQLite 实现。androidx 的 `sqlite-bundled-jvm` **不带 osx_x64 原生库**
+# （2.7.1 到 2.8.0-alpha04 都只有 linux_arm64/linux_x64/osx_arm64/windows_x64），
+# Intel Mac 上 BundledSQLiteDriver 直接抛
+# "Cannot find a suitable SQLite binary for mac os x | x86_64"，Room 建不出库。
+# xerial 自带 `org/sqlite/native/Mac/x86_64`，三端都覆盖，改用它。
+sqliteJdbc = "3.41.2.2"
 work = "2.12.0"
 coroutinesTest = "1.11.0"
 coroutinesCore = "1.11.0"
@@ -110,6 +116,7 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqliteJdbc" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutinesTest" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutinesCore" }

@@ -422,15 +422,19 @@ internal class OutsideClickDismiss(private val popup: JPopupMenu) : java.awt.eve
  * AWT 事件只在事件派发给本进程的组件时才产生。于是 [OutsideClickDismiss] 收不到，
  * 菜单就留在屏幕上——这正是「点空白处不消失」的残留形态。
  *
- * ## 为什么不用鼠标钩子
+ * ## 为什么不用全局鼠标钩子
  *
- * `SetWindowsHookEx(WH_MOUSE_LL)` 需要额外线程与消息循环，还要处理钩子超时
- * （系统会静默摘掉响应慢的钩子）。只为关一个菜单引入这套机制不划算。
+ * Windows 上是 `SetWindowsHookEx(WH_MOUSE_LL)`：需要额外线程与消息循环，还要处理
+ * 钩子超时（系统会静默摘掉响应慢的钩子）。只为关一个菜单引入这套机制不划算。
+ * macOS 上等价物是 `CGEventTapCreate`，同样要额外线程，而且**要辅助功能权限**。
  *
  * ## 采用的办法
  *
- * 菜单显示期间以固定间隔读取 `GetAsyncKeyState(VK_LBUTTON/VK_RBUTTON/VK_MBUTTON)`。
- * 它反映的是**系统级**按键状态，与哪个进程在前台无关，正好覆盖「点到别处」。
+ * 菜单显示期间以固定间隔读**系统级按键状态**，与哪个进程在前台无关，正好覆盖
+ * 「点到别处」（[NativeMouseState] 里按平台分派）：
+ *
+ * - Windows：`GetAsyncKeyState(VK_LBUTTON/VK_RBUTTON/VK_MBUTTON)`
+ * - macOS：`CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, ...)`
  *
  * 只检测「从放开到按下」的跳变，并在菜单刚弹出后的极短时间窗内忽略，
  * 避免拿来弹出菜单的那次右键被立刻当成「外部点击」。
@@ -514,22 +518,52 @@ internal class GlobalMouseClickWatcher(
 
     private fun anyButtonDown(): Boolean = NativeMouseState.anyButtonDown()
 
-    /** 轮询依赖 Win32 的按键状态接口；其它平台返回 false，退化为仅依赖 AWT 事件。 */
-    private fun isSupportedPlatform(): Boolean =
-        System.getProperty("os.name").orEmpty().lowercase().contains("win")
+    /**
+     * 轮询依赖平台原生的按键状态接口；Linux 没有等价的免权限接口，
+     * 返回 false 退化为仅依赖 [OutsideClickDismiss]。
+     */
+    private fun isSupportedPlatform(): Boolean = NativeMouseState.supported
 }
+
+/** 当前平台是不是 macOS。 */
+private val isMacPlatform: Boolean =
+    System.getProperty("os.name").orEmpty().lowercase().contains("mac")
+
+/** 当前平台是不是 Windows。 */
+private val isWindowsPlatform: Boolean =
+    System.getProperty("os.name").orEmpty().lowercase().contains("win")
 
 /**
  * 通过 JNA 读取系统级鼠标按键状态。
  *
- * `GetAsyncKeyState` 返回值的 bit15 表示「当前按下」。
- * 类初始化失败（非 Windows、缺库）时整个门面退化为恒 false，不影响菜单可用性。
+ * 分平台实现，两边都是「当前有没有键被按住」的全局查询，与前台是哪个进程无关：
+ *
+ * - **Windows**：`GetAsyncKeyState(VK_LBUTTON/VK_RBUTTON/VK_MBUTTON)`，返回值 bit15 表示按下。
+ * - **macOS**：`CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, ...)`。
+ *   它的返回类型是 C `bool`，**只有 1 字节**。JNA 必须按 `Byte` 接：按 `boolean`/`int`
+ *   读走的是整个返回寄存器，而 SysV ABI 规定小于 32 位返回值的**高位未定义**，
+ *   运气不好会把「没按下」读成「按下」，菜单会自己关掉。
+ *   只读状态不需要辅助功能权限（发事件、装事件 tap 才要）。
+ *
+ * 类初始化失败（缺库、平台不支持）时整个门面退化为恒 false，不影响菜单可用性——
+ * 那时只剩 [OutsideClickDismiss] 一层兜底。
  */
-private object NativeMouseState {
-    private const val VK_LBUTTON = 0x01
-    private const val VK_RBUTTON = 0x02
-    private const val VK_MBUTTON = 0x04
+internal object NativeMouseState {
+    private val windows = WindowsMouseState()
 
+    private val mac: MacMouseState? = if (isMacPlatform) MacMouseState.create() else null
+
+    /** 是否有可用的原生实现。**必须是计算属性**：写成 val 会读到尚未初始化的 `mac`。 */
+    val supported: Boolean get() = isWindowsPlatform || (isMacPlatform && mac != null)
+
+    fun anyButtonDown(): Boolean = when {
+        isMacPlatform -> mac?.anyButtonDown() ?: false
+        isWindowsPlatform -> windows.anyButtonDown()
+        else -> false
+    }
+}
+
+private class WindowsMouseState {
     private val user32: com.sun.jna.platform.win32.User32? = try {
         com.sun.jna.platform.win32.User32.INSTANCE
     } catch (_: Throwable) {
@@ -544,6 +578,47 @@ private object NativeMouseState {
             }
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    private companion object {
+        const val VK_LBUTTON = 0x01
+        const val VK_RBUTTON = 0x02
+        const val VK_MBUTTON = 0x04
+    }
+}
+
+/** macOS 的 CoreGraphics 按键状态查询；加载失败时 [create] 返回 null。 */
+private class MacMouseState private constructor(private val coreGraphics: CoreGraphics) {
+    fun anyButtonDown(): Boolean = try {
+        LEFT_BUTTONS.any { button ->
+            // `Byte` 见 [NativeMouseState] 的说明：C bool 只有 1 字节。
+            coreGraphics.CGEventSourceButtonState(COMBINED_SESSION_STATE, button) != 0.toByte()
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** CoreGraphics 的 C 接口。函数名必须与符号完全一致（JNA 默认走符号名）。 */
+    interface CoreGraphics : com.sun.jna.Library {
+        fun CGEventSourceButtonState(stateId: Int, button: Int): Byte
+    }
+
+    companion object {
+        /** `kCGEventSourceStateCombinedSessionState`：所有事件源的合并状态。 */
+        private const val COMBINED_SESSION_STATE = 0
+
+        /** `kCGMouseButtonLeft` / `Right` / `Center`。 */
+        private const val BUTTON_LEFT = 0
+        private const val BUTTON_RIGHT = 1
+        private const val BUTTON_CENTER = 2
+
+        private val LEFT_BUTTONS = intArrayOf(BUTTON_LEFT, BUTTON_RIGHT, BUTTON_CENTER)
+
+        fun create(): MacMouseState? = try {
+            MacMouseState(com.sun.jna.Native.load("CoreGraphics", CoreGraphics::class.java))
+        } catch (_: Throwable) {
+            null
         }
     }
 }

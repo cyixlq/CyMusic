@@ -1,7 +1,6 @@
 package top.cyixlq.cymusic.desktop.data
 
 import androidx.room.Room
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -17,11 +16,14 @@ import top.cyixlq.cymusic.model.bean.Quality
 import top.cyixlq.cymusic.model.bean.Song
 
 /**
- * 桌面端数据层：用真 Room + `BundledSQLiteDriver` 验证读写闭环。
+ * 桌面端数据层：用真 Room + [JdbcSQLiteDriver] 验证读写闭环。
  *
  * 这里**不测** `DesktopDatabase.get()`（它写用户主目录），而是用内存库跑同一套
  * Repository——要验证的是「共享的实体/DAO 在桌面的 SQLite 驱动上能正常工作」，
  * 这与库文件放在哪里无关。
+ *
+ * 驱动必须用 [JdbcSQLiteDriver]：androidx 的 `BundledSQLiteDriver` 在 Intel Mac 上
+ * 连初始化都过不去（缺 osx_x64 原生库），拿它测等于什么都没测。
  */
 class DesktopDatabaseTest {
 
@@ -31,7 +33,7 @@ class DesktopDatabaseTest {
                 .getDeclaredConstructor()
                 .newInstance() as CyMusicDatabase
         }
-            .setDriver(BundledSQLiteDriver())
+            .setDriver(JdbcSQLiteDriver())
             .build()
 
     private fun song(id: String, name: String = "歌$id") = Song(
