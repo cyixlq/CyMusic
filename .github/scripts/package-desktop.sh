@@ -165,9 +165,10 @@ build_channel() {
     echo "==== 构建渠道 ${channel}（$TARGET_OS / ${PACKAGE_TASK}）===="
 
     local src_dir="$COMPOSE_BIN/$ARTIFACT_EXT"
-    # 包名不再含渠道后缀（见 desktop/build.gradle.kts 的 packageName，现在固定为
-    # 「Cy音乐助手」），两个渠道会写到同一个文件名上。所以每次构建前先清空产物
-    # 目录，否则分不清目录里那个是本次构建的、还是上一个渠道留下的。
+    # 包名不含渠道后缀（见 desktop/build.gradle.kts 的 packageName：macOS/Linux 是
+    # 「Cy音乐助手」、Windows 因 WiX 3 的 ANSI 限制只能是 ASCII 的 CyMusic），两个
+    # 渠道会写到同一个文件名上。所以每次构建前先清空产物目录，否则分不清目录里
+    # 那个是本次构建的、还是上一个渠道留下的。
     # Gradle 按输出判断 up-to-date，删掉输出后下次必然重跑，不会被跳过。
     rm -rf "$src_dir"
 

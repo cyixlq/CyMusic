@@ -367,9 +367,15 @@ compose.desktop {
             // 实测不改 .app 名；真正决定 .app / 可执行文件名的是 `--name`，
             // 也就是这里的全局 packageName。
             //
-            // 代价：Std / Pro 同名、不能并存安装。产物区分交给打包脚本，
-            // 它会把 DMG 改名成 `CyMusic-Std-2.1.0.dmg`。
-            packageName = "Cy音乐助手"
+            // **Windows 必须是 ASCII 的 `CyMusic`**：WiX 3 的 `light.exe` 用 ANSI API
+            // 处理路径，中文塌成 `?`（CI 日志里是 `Cy????-2.1.0.msi`），与磁盘上真实
+            // 目录对不上，`exited with 311`。macOS 的 hdiutil、Linux 的 dpkg 都吃
+            // UTF-8；`windows { }` DSL 没有覆盖显示名的选项，只能改全局值。
+            // 代价是 Windows 上 exe / 安装目录 / 开始菜单叫 CyMusic，与另两端不一致。
+            //
+            // Std / Pro 同名、不能并存安装。产物区分交给打包脚本，它会把 DMG
+            // 改名成 `CyMusic-Std-2.1.0.dmg`。
+            packageName = if (hostIsWindows) "CyMusic" else "Cy音乐助手"
             // 三段格式由版本目录保证（见文件顶部的说明）。
             packageVersion = desktopVersionName
 

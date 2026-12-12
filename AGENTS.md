@@ -34,11 +34,16 @@ Android Studio 自带的 JBR **不带 `jpackage`**（`bin/jpackage` 不存在）
 
 ### 桌面打包的应用名与图标
 
-- **三个平台的应用名统一是 `Cy音乐助手`**，由 `desktop/build.gradle.kts` 的全局
-  `packageName` 决定（`--name`）。**不要**改回 `CyMusic-$channelLabel`——渠道后缀不该出现在
-  用户看到的名字里。只改 `macOS { packageName }` 是没用的，那个走 `--mac-package-name`，
-  实测不改 `.app` 名。Linux 额外用 `linux { packageName = "cymusic" }` 覆盖，
-  因为 deb 包名只允许 `[a-z0-9+.-]`。
+- **应用名：macOS / Linux 是 `Cy音乐助手`，Windows 是 `CyMusic`**，都由
+  `desktop/build.gradle.kts` 的全局 `packageName` 决定（`--name`），按 `hostIsWindows`
+  分支。**Windows 必须 ASCII**：WiX 3 的 `light.exe` 用 ANSI API 处理路径，中文塌成
+  `?`（CI 日志里是 `Cy????-2.1.0.msi`），与磁盘上真实目录对不上，`exited with 311`；
+  macOS 的 hdiutil 与 Linux 的 dpkg 都吃 UTF-8。`windows { }` DSL 没有覆盖显示名的
+  选项，所以只能改全局值——**别试图「统一回中文」，Windows 会打包失败**。
+  **不要**改回 `CyMusic-$channelLabel`——渠道后缀不该出现在用户看到的名字里。
+  只改 `macOS { packageName }` 是没用的，那个走 `--mac-package-name`，实测不改 `.app` 名。
+  Linux 额外用 `linux { packageName = "cymusic" }` 覆盖，因为 deb 包名只允许 `[a-z0-9+.-]`
+  （那只影响 deb 标识，显示名仍来自全局 `packageName`）。
 - **图标三平台统一取仓库根目录的 `ic_launcher_round.webp`**（768×768，带 alpha），
   生成物在 `desktop/icons/`：macOS `.icns`、Windows `.ico`、Linux `.png`。
   换图标时三份一起重新生成，别只更一个平台。
