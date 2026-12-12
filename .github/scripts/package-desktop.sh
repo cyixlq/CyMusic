@@ -77,14 +77,21 @@ run_gradle() {
     fi
 }
 
-# WiX 是打 MSI 的前提。Compose 默认会从 GitHub 下载
-# `wix311-binaries.zip`；但下载链路上的证书/代理问题（例如企业 MITM 证书、
-# 或 runner 证书库陈旧）会让打包在**下载阶段**就失败，跟代码无关。
-# GitHub 的 windows runner 预装了 WiX，因此优先用预装的：
-#   - `compose.desktop.application.downloadWix=false` 关掉自动下载
-#   - `-Dwix.path` 指向预装目录（compose 与 WiX 自己都认这个系统属性）
-# 只有在找不到预装目录时才退回默认行为。
-WIX_ARGS=()
+# WiX 是打 MSI 的前提。GitHub 的 windows runner 预装了 WiX，优先用预装的，
+# 免得每次从 GitHub Releases 拉 `wix311-binaries.zip`。
+#
+# ## 必须用环境变量 WIX_PATH，不是 -Dwix.path
+#
+# Compose 的 wixToolset.kt 读的是 `System.getenv("WIX_PATH")`，`-Dwix.path`
+# 这个系统属性它根本不认。而且**不能**只传
+# `compose.desktop.application.downloadWix=false`：那个分支在 configureWix 里
+# 直接 `return`，`wixToolsetDir` 从不赋值；任务执行时 jvmToolEnvironment()
+# 要读 `wixToolsetDir.ioFile`，于是炸出
+#   Cannot query the value of task ... property 'wixToolsetDir' because it has no value available
+# （@Optional 只豁免输入快照，豁免不了代码里的显式 .get()。）
+#
+# 值必须是**含 candle.exe 的 bin 目录**：wixToolsetDir 是被直接前置到 PATH 上的。
+# 设了 WIX_PATH 之后 configureWix 会提前 return，downloadWix 那条路就不用管了。
 if [ "$TARGET_OS" = "windows" ]; then
     WIX_DIR=""
     for candidate in \
@@ -100,10 +107,8 @@ if [ "$TARGET_OS" = "windows" ]; then
 
     if [ -n "$WIX_DIR" ]; then
         echo "使用预装 WiX：$WIX_DIR"
-        WIX_ARGS=(
-            "-Dorg.gradle.project.compose.desktop.application.downloadWix=false"
-            "-Dwix.path=$WIX_DIR"
-        )
+        # 必须 export：configureWix 在配置期读的是 Gradle 进程的环境变量。
+        export WIX_PATH="$WIX_DIR"
     else
         echo "未找到预装 WiX，回退到 Compose 自动下载（需要能访问 GitHub Releases）"
     fi
@@ -137,9 +142,8 @@ build_channel() {
     rm -rf "$src_dir"
 
     # 每一步都是独立进程：这是脚本存在的理由，不要合并。
-    # WIX_ARGS 只在 windows 下非空（见文件上方说明）。
     run_gradle ":desktop:$PACKAGE_TASK" "-Pchannel=$channel" \
-        ${WIX_ARGS[@]+"${WIX_ARGS[@]}"} --console=plain --stacktrace
+        --console=plain --stacktrace
 
     local candidates
     candidates="$(find "$src_dir" -maxdepth 1 -name "*.$ARTIFACT_EXT" -type f 2>/dev/null || true)"
