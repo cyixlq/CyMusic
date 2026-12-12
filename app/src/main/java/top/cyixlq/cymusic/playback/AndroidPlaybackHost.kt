@@ -138,9 +138,15 @@ object AndroidPlaybackHost {
         }
     }
 
-    /** 立即把快照写盘；给 `MusicPlayerService` 的销毁路径用。 */
-    fun persistNow() {
-        playbackCoordinator?.persistNow()
+    /**
+     * 立即把快照写盘；给 `MusicPlayerService` 的销毁路径用。
+     *
+     * @param positionMs 调用方拿到的精确位置（会话侧 `player.currentPosition`）。
+     *   优先于 `MediaController` 的估算值写进快照——杀进程时估算值可能比真实位置
+     *   旧几秒。null 时退回引擎读取。
+     */
+    fun persistNow(positionMs: Long? = null) {
+        playbackCoordinator?.persistNow(positionMs)
     }
 
     /**

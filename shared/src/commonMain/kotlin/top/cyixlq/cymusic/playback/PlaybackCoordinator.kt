@@ -137,6 +137,16 @@ class PlaybackCoordinator(
     private var pendingRestoredItemKey: String? = null
 
     /**
+     * 退出写盘点拿到的**精确**位置（会话侧播放器的 `currentPosition`），null 表示还没退出过。
+     *
+     * 退出路径上还会再来几次写盘（`pauseAllPlayersAndStopSelf` 触发的播放→暂停转折、
+     * 服务二次销毁）：那些写盘读的是 `MediaController` 的估算位置（3s 周期刷新 +
+     * `setPlayWhenReady` 后的冻结窗口），会把已经写准的位置又改旧几秒。进程马上要消失，
+     * 退出位置就是最终位置——记下来让后续写盘沿用，不让估算值回写。只由 [persistNow] 设置。
+     */
+    private var exitPositionMs: Long? = null
+
+    /**
      * 当前这条曲目的引擎失败是否已经计过数。
      *
      * libVLC 对同一个坏媒体可能连发多次 `error`（解析一次、解码一次），
@@ -880,9 +890,20 @@ class PlaybackCoordinator(
      * 的 `onTaskRemoved` / `onDestroy`（原 `persistBeforeServiceStops`），桌面是窗口关闭。
      * 这是**第三个也是最后一个写盘点**：位置变化本身不落盘，所以「播放中拖动进度条后
      * 直接退出」只能靠这次写把最新位置存下来。方法返回时快照必须已经在盘上。
+     *
+     * @param positionMs 调用方拿到的**精确**位置（Android 是会话侧 `player.currentPosition`）。
+     *   给了就以它为准并记进 [exitPositionMs]：teardown 过程中还会有播放→暂停转折
+     *   触发的写盘，不能让 `MediaController` 的估算值把已写准的位置改旧几秒。
+     *   null 时退回引擎读取。
      */
-    fun persistNow() {
-        persistSnapshot(refreshSongs = true, commitImmediately = true)
+    fun persistNow(positionMs: Long? = null) {
+        val exact = positionMs?.coerceAtLeast(0L)
+        if (exact != null) exitPositionMs = exact
+        persistSnapshot(
+            refreshSongs = true,
+            commitImmediately = true,
+            positionOverrideMs = exact ?: exitPositionMs,
+        )
     }
 
     /** 把模式下发给引擎并同步到状态；恢复路径上不单独落盘，由调用方统一写。 */
@@ -954,6 +975,9 @@ class PlaybackCoordinator(
             songs = songs,
             currentIndex = if (itemCount == 0) 0 else engine.currentIndex().coerceIn(0, itemCount - 1),
             position = positionOverrideMs
+                // 退出写盘记下的精确位置优先于引擎估算：teardown 过程中还会有播放→暂停
+                // 转折触发的写盘，不能让 MediaController 的估算值把已写准的位置改旧几秒。
+                ?: exitPositionMs
                 // 恢复后引擎还没 seek 到位（报 0）时，用恢复值兜住，别把 0 写进快照。
                 // 只在当前条目仍是「恢复的那一条」时生效：用户切歌后不该再沿用。
                 ?: pendingRestoredPositionMs?.takeIf { pendingRestoredItemKey == engine.currentItem()?.key }

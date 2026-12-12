@@ -1211,6 +1211,54 @@ class PlaybackCoordinatorTest {
     }
 
     /**
+     * 退出写盘带上会话侧播放器的**精确**位置时，必须压过引擎读到的估算值。
+     *
+     * Android 的 `MediaController.getCurrentPosition()` 是估算（3s 周期刷新 +
+     * setPlayWhenReady 后的冻结窗口），杀进程时可能比会话侧播放器的 `currentPosition`
+     * 旧几秒——正是「播放到 2:10、杀进程后恢复成 2:05」的来源。
+     */
+    @Test
+    fun persistNowWithExactPositionOverridesEngineEstimate() = runTest {
+        val counter = CountingStringStore()
+        val engine = CoordinatorFakeEngine()
+        val coordinator = coordinator(engine, scope = this, snapshots = PlaybackSnapshotStore(counter))
+        coordinator.playSongs(listOf(coordinatorSong(id = "1")))
+        advanceUntilIdle()
+
+        // 引擎（MediaController 估算）停在 2:05，但会话侧播放器报的是 2:10。
+        engine.setPosition(125_000L)
+        coordinator.persistNow(positionMs = 130_000L)
+
+        assertEquals(130_000L, PlaybackSnapshotStore(counter).read()?.position, "退出写盘要用会话侧的精确位置")
+    }
+
+    /**
+     * 退出写盘之后，teardown 过程中的播放→暂停转折写盘不能再用引擎估算值回写。
+     *
+     * `onTaskRemoved` 会先 persistNow，再 `pauseAllPlayersAndStopSelf()`；那次暂停
+     * 触发的转折写盘若读到旧的估算位置，会把刚写准的进度又改旧几秒。进程马上要消失，
+     * 退出位置就是最终位置。
+     */
+    @Test
+    fun teardownTransitionWriteKeepsExitPosition() = runTest {
+        val counter = CountingStringStore()
+        val engine = CoordinatorFakeEngine()
+        val coordinator = coordinator(engine, scope = this, snapshots = PlaybackSnapshotStore(counter))
+        coordinator.playSongs(listOf(coordinatorSong(id = "1")))
+        advanceUntilIdle()
+        engine.emitSnapshot(isPlaying = true, positionMs = 130_000L)
+        advanceUntilIdle()
+
+        coordinator.persistNow(positionMs = 130_000L)
+
+        // pauseAllPlayersAndStopSelf → 播放→暂停转折，引擎（估算）只报到 2:05。
+        engine.emitSnapshot(isPlaying = false, positionMs = 125_000L)
+        advanceUntilIdle()
+
+        assertEquals(130_000L, PlaybackSnapshotStore(counter).read()?.position, "转折写盘不能把退出位置改旧")
+    }
+
+    /**
      * 队列变更类操作保留自己的写盘次数，不能被「收紧写盘」误伤。
      *
      * `addSongs` 一次、`skipToNext` 一次：这两个方法的落盘与写盘点无关，

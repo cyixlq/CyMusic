@@ -39,12 +39,17 @@ object PlaybackRepository {
     /**
      * 服务即将消失时立即落盘。
      *
-     * 参数 [player] 已不再使用：快照改由编排层从引擎读取，调用方不必自己把 player 递进来。
-     * 保留这个签名是为了让 `MusicPlayerService` 的销毁路径不必跟着改——本任务的目标就是
-     * 调用点零改动。传 null 也安全。
+     * [player] 是会话侧的真实播放器（`MediaSession.getPlayer()`），它的
+     * `currentPosition` 是**精确**位置。快照默认从 `MediaController` 读位置，那是
+     * 估算值（Media3 会话侧 3s 周期刷新 + `setPlayWhenReady` 后的冻结窗口），杀进程
+     * 时会比真实位置旧几秒——表现为「播放到 2:10、杀进程后恢复成 2:05」。所以退出写盘
+     * 必须用会话侧这个值。传 null 时退回引擎读取。
      */
     fun persistBeforeServiceStops(player: Player?) {
-        AndroidPlaybackHost.persistNow()
+        val exact = player?.let { p ->
+            runCatching { p.currentPosition }.getOrNull()?.takeIf { it >= 0L }
+        }
+        AndroidPlaybackHost.persistNow(positionMs = exact)
     }
 
     /** 用户设置里选的那一档音质。 */
