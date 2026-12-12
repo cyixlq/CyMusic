@@ -57,24 +57,54 @@ esac
 # 会 Permission denied。这里显式补一次，Windows 上 chmod 是空操作。
 chmod +x gradlew 2>/dev/null || true
 
+# jpackage 自己的 stdout / stderr **不进 Gradle 日志**，只写在
+# `desktop/build/compose/logs/<任务>/jpackage-*.txt` 里。CI 上失败时 Gradle 只会
+# 抛一句 "External tool execution failed" + exit code，两个 txt 留在构建机上根本
+# 看不到，于是每次失败都只能靠猜（WiX？图标？包名？）。失败时必须把它们打出来。
+dump_jpackage_logs() {
+    local found=0
+    local f
+    # glob 没匹配时会保留字面量，用 -f 判掉（脚本是 set -u，不能依赖 nullglob）。
+    for f in desktop/build/compose/logs/*/jpackage-*.txt; do
+        [ -f "$f" ] || continue
+        found=1
+        echo "==== jpackage 输出：$f ====" >&2
+        cat "$f" >&2
+        echo "==== jpackage 输出结束 ====" >&2
+    done
+    if [ "$found" -ne 1 ]; then
+        echo "(未找到 jpackage 日志，任务可能在更早的阶段就失败了)" >&2
+    fi
+}
+
 run_gradle() {
     # **不要按 TARGET_OS 选 gradlew / gradlew.bat**：这一步本来就跑在宿主 OS 上，
     # 取决于 runner 是什么，而不是「要为哪个平台打包」。
     # 两者都判一次，宿主是哪个就用哪个（Windows runner 的 Git Bash 里
     # gradlew.bat 没有可执行位，必须走 `sh` 调起；Linux/macOS 只有 gradlew）。
+    #
+    # 返回码必须先接住再判断：脚本是 `set -e`，直接写 `./gradlew "$@"` 会让它
+    # 在这里就退出，下面的日志 dump 永远跑不到。
+    local rc=0
     if [ -f gradlew ]; then
         if [ -x gradlew ]; then
-            ./gradlew "$@"
+            ./gradlew "$@" || rc=$?
         else
-            sh gradlew "$@"
+            sh gradlew "$@" || rc=$?
         fi
     elif [ -f gradlew.bat ]; then
         # 没有 sh 版（理论上不会）时用 .bat。cmd //c 是 Git Bash 下调用批处理的写法。
-        cmd //c gradlew.bat "$@"
+        cmd //c gradlew.bat "$@" || rc=$?
     else
         echo "既没有 gradlew 也没有 gradlew.bat，无法构建" >&2
         exit 1
     fi
+
+    if [ "$rc" -ne 0 ]; then
+        echo "==== Gradle 退出码 $rc，转储 jpackage 日志 ====" >&2
+        dump_jpackage_logs
+    fi
+    return "$rc"
 }
 
 # WiX 是打 MSI 的前提。GitHub 的 windows runner 预装了 WiX，优先用预装的，
