@@ -128,33 +128,32 @@ build_channel() {
     # 的字节并进变量名，报 channel（: unbound variable。Linux 上不复现，
     # 所以只有 macOS 那个 job 挂。
     echo "==== 构建渠道 ${channel}（$TARGET_OS / ${PACKAGE_TASK}）===="
+
+    local src_dir="$COMPOSE_BIN/$ARTIFACT_EXT"
+    # 包名不再含渠道后缀（见 desktop/build.gradle.kts 的 packageName，现在固定为
+    # 「Cy音乐助手」），两个渠道会写到同一个文件名上。所以每次构建前先清空产物
+    # 目录，否则分不清目录里那个是本次构建的、还是上一个渠道留下的。
+    # Gradle 按输出判断 up-to-date，删掉输出后下次必然重跑，不会被跳过。
+    rm -rf "$src_dir"
+
     # 每一步都是独立进程：这是脚本存在的理由，不要合并。
     # WIX_ARGS 只在 windows 下非空（见文件上方说明）。
     run_gradle ":desktop:$PACKAGE_TASK" "-Pchannel=$channel" \
         ${WIX_ARGS[@]+"${WIX_ARGS[@]}"} --console=plain --stacktrace
 
-    local src_dir="$COMPOSE_BIN/$ARTIFACT_EXT"
-    local src="$src_dir/CyMusic-$label-$VERSION_NAME.$ARTIFACT_EXT"
-
-    if [ ! -f "$src" ]; then
-        # 打包器对版本号/命名的处理可能与脚本预期不同，退一步按渠道名找唯一产物。
-        local candidates
-        candidates="$(find "$src_dir" -maxdepth 1 -name "CyMusic-$label*.$ARTIFACT_EXT" -type f 2>/dev/null || true)"
-        local count
-        count="$(printf '%s\n' "$candidates" | grep -c . || true)"
-        if [ "$count" -ne 1 ]; then
-            if [ "$count" -eq 0 ]; then
-                echo "渠道 $channel 的产物缺失：$src_dir 下没有 CyMusic-$label*.$ARTIFACT_EXT" >&2
-            else
-                echo "渠道 $channel 的产物不唯一（$count 个）：" >&2
-                printf '%s\n' "$candidates" >&2
-            fi
-            exit 1
-        fi
-        src="$candidates"
+    local candidates
+    candidates="$(find "$src_dir" -maxdepth 1 -name "*.$ARTIFACT_EXT" -type f 2>/dev/null || true)"
+    local count
+    count="$(printf '%s\n' "$candidates" | grep -c . || true)"
+    if [ "$count" -ne 1 ]; then
+        echo "渠道 $channel 的产物数量异常（$count 个，期望 1）：$src_dir" >&2
+        printf '%s\n' "$candidates" >&2
+        exit 1
     fi
+    local src="$candidates"
 
     mkdir -p "$DIST_DIR"
+    # dist 里仍带渠道名：这是 Std / Pro 唯一的区分点，改名逻辑留在这里。
     local dst="$DIST_DIR/CyMusic-$label-$VERSION_NAME.$ARTIFACT_EXT"
     # 覆盖上一次的占位：CI 是干净环境，但本地重跑时会撞名。
     rm -f "$dst"

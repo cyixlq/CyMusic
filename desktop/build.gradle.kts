@@ -43,9 +43,6 @@ if (channel != "std" && channel != "pro") {
     throw GradleException("未知渠道 \"$channel\"：-Pchannel 只接受 std 或 pro（不传默认 pro）。")
 }
 
-/** 渠道名的展示写法，用于产物名与安装包名：`std` → `Std`。 */
-val channelLabel: String = if (channel == "std") "Std" else "Pro"
-
 /**
  * 版本号与版本名：**从版本目录读取，与 Android 完全同源**。
  *
@@ -247,11 +244,36 @@ compose.desktop {
                 TargetFormat.AppImage,
                 TargetFormat.Deb,
             )
-            // 渠道后缀进包名：两个包能并存在同一台机器上区分「我装的是哪一档」
-            // （与 Android 的 versionName 后缀 "_Std"/"_Pro" 呼应）。
-            packageName = "CyMusic-$channelLabel"
+            // 应用名与 Android 的 `app_name` 同源。原来写成 "CyMusic-$channelLabel"，
+            // 装出来叫 CyMusic-Std——渠道后缀不该出现在用户看到的名字里。
+            //
+            // 只改 macOS { packageName } 是没用的：那个走 `--mac-package-name`，
+            // 实测不改 .app 名；真正决定 .app / 可执行文件名的是 `--name`，
+            // 也就是这里的全局 packageName。
+            //
+            // 代价：Std / Pro 同名、不能并存安装。产物区分交给打包脚本，
+            // 它会把 DMG 改名成 `CyMusic-Std-2.1.0.dmg`。
+            packageName = "Cy音乐助手"
             // 三段格式由版本目录保证（见文件顶部的说明）。
-            packageVersion = "$desktopVersionName"
+            packageVersion = desktopVersionName
+
+            // jlink 是按依赖分析挑模块的，分析不到的必须显式补，否则**打包能过、
+            // 装上一启动就崩**：DesktopMediaCache 用
+            // `com.sun.net.httpserver.HttpServer`（属于 `jdk.httpserver`）做媒体缓存
+            // 代理，运行时镜像里没有这个模块 → NoClassDefFoundError。
+            modules("jdk.httpserver")
+
+            linux {
+                // deb 包名只允许 `[a-z0-9+.-]`，中文会被 dpkg 直接拒掉，
+                // 所以 Linux 单独覆盖成 ASCII。传给 `--linux-package-name`。
+                packageName = "cymusic"
+            }
+
+            macOS {
+                // 图标由 `app/src/main/ic_launcher-playstore.png` 生成（iconutil），
+                // 见 desktop/icons/。不设就用 Compose 自带的默认图标。
+                iconFile = project.file("icons/CyMusic.icns")
+            }
         }
     }
 }
