@@ -307,6 +307,9 @@ private fun DesktopApp(host: DesktopPlaybackHost, dependencies: AppDependencies)
                 // 与 Android 的 BuildConfig.VERSION_NAME 同源（都来自版本目录），
                 // 不在这里写死字面量——否则改版本要改两处，迟早漂移。
                 versionName = DesktopChannel.VERSION_NAME,
+                // 桌面禁用手势滑动切页签：鼠标/触控板拖拽容易误触，
+                // 页签走导航区点击即可（Android 侧保持默认的 true）。
+                pagerSwipeEnabled = false,
             ),
         ) {
             Surface(modifier = Modifier.fillMaxSize()) {

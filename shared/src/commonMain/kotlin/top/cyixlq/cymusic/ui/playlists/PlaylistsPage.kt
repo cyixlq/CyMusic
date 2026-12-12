@@ -60,6 +60,7 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.model.bean.PlaylistTag
+import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.appViewModel
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -152,6 +153,9 @@ fun PlaylistsPage(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
                 beyondViewportPageCount = 0,
+                // 与首页同一个开关（壳层 `LocalCapabilities.pagerSwipeEnabled`）：
+                // 桌面关掉手势滑动、Android 保持可滑，只影响 pager 横向拖动。
+                userScrollEnabled = LocalCapabilities.current.pagerSwipeEnabled,
             ) { page ->
                 val tab = tabs.getOrNull(page) ?: return@HorizontalPager
                 val tabState = state.stateOf(tab)

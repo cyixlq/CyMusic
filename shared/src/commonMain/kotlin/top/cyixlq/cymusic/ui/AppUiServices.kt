@@ -13,6 +13,16 @@ import org.jetbrains.compose.resources.StringResource
 data class AppCapabilities(
     val downloadsEnabled: Boolean = true,
     val versionName: String = "",
+    /**
+     * `HorizontalPager` 是否接受手势滑动。
+     *
+     * **Android 保持可滑**（触摸左右滑是自然交互），**桌面端为 false**：鼠标与
+     * 触控板的横向拖拽很容易误切页签，而页签本来就有导航区入口可点。
+     * 只影响 pager 自身的横向拖动，各页内部的竖向列表滚动不受影响。
+     *
+     * 默认 true，桌面壳层在提供 [LocalCapabilities] 时显式关掉。
+     */
+    val pagerSwipeEnabled: Boolean = true,
 )
 
 /**

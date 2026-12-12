@@ -15,6 +15,7 @@ import top.cyixlq.cymusic.model.bean.Board
 import top.cyixlq.cymusic.model.bean.PlaylistSummary
 import top.cyixlq.cymusic.navgation.LocalNavController
 import top.cyixlq.cymusic.navgation.Route
+import top.cyixlq.cymusic.ui.LocalCapabilities
 import top.cyixlq.cymusic.ui.boards.BoardsPage
 import top.cyixlq.cymusic.ui.mylist.MinePage
 import top.cyixlq.cymusic.ui.playlists.PlaylistsPage
@@ -26,6 +27,7 @@ import top.cyixlq.cymusic.ui.widget.LocalGlobalPlayerBar
  *
  * 搜索也作为首页的一页（需求 3）：它不再是第三栏的独立页面，
  * 因此不再有顶栏上的搜索入口，也不需要「返回」——左右滑或点导航区即可离开。
+ * 桌面端另有关掉手势滑动的开关（[HomeScreen] 的 `userScrollEnabled`），只剩点导航区。
  */
 object HomeTab {
     const val PLAYLISTS = 0
@@ -86,6 +88,9 @@ fun HomeScreen(
     }
     // 用户滑动分页：把结果写回路由，导航栏的选中态才能跟着变。
     //
+    // 桌面端 pager 关掉了手势滑动，这条只被 **Android 的用户滑动**触发；程序化
+    // `animateScrollToPage` 也会走一遍，但那时 `tab` 已经等于目标页，判定为 false。
+    //
     // **不能直接闭包捕获 `tab`**：本 effect 的 key 是 `pagerState`（`remember` 出来的
     // 稳定对象，永不变化），所以它**只启动一次**，闭包里读到的是首次组合时的 `tab`。
     // 那样会漏掉「滑回最初那个页签」的情形——例如首次就在搜索页（tab=2），
@@ -110,6 +115,11 @@ fun HomeScreen(
             state = pagerState,
             key = { it },
             modifier = Modifier.fillMaxSize(),
+            // 手势滑动按平台开关，由壳层的 `LocalCapabilities.pagerSwipeEnabled` 注入：
+            // **桌面端关掉**（鼠标 / 触控板的横向拖拽容易误切页签，页签本来就有
+            // 导航区入口），**Android 保持左右滑**。只影响 pager 自身的横向拖动，
+            // 各页内部的竖向列表滚动不受影响。
+            userScrollEnabled = LocalCapabilities.current.pagerSwipeEnabled,
         ) { page ->
             // 每页自己铺一层不透明底：HorizontalPager 滑动时两页会同时绘制，
             // 只要其中一页（如搜索页）没有背景色，就会透出另一页的内容，
