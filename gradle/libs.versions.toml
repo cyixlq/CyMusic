@@ -116,6 +116,11 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
+# 只要 SQLite 的**接口**（SQLiteDriver / SQLiteConnection / execSQL），不要 bundled 实现：
+# Android 走系统 SQLite、桌面走 sqlite-jdbc，bundled 只会白带 3.6MB 的
+# sqlite-bundled-jvm，而它连 osx_x64 都没有（Intel Mac 上 Room 建不出库）。
+# 名字带 -core 是为了不和 androidx-sqlite-bundled 抢 `libs.androidx.sqlite` 这个前缀。
+androidx-sqlite-core = { module = "androidx.sqlite:sqlite", version.ref = "sqlite" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqliteJdbc" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutinesTest" }

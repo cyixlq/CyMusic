@@ -110,10 +110,12 @@ kotlin {
             implementation(libs.sonner)
 
             // Room 的 KMP 版：实体、DAO、数据库定义都在 commonMain，
-            // 各端只负责提供 SQLite 驱动（Android 用系统自带的，桌面用 bundled）。
+            // 各端只负责提供 SQLite 驱动（Android 用系统自带的，桌面用 sqlite-jdbc）。
             // api：各端要自己搭 RoomDatabase.Builder，必须能直接看到 Room 与 driver 类型
             api(libs.androidx.room.runtime)
-            api(libs.androidx.sqlite.bundled)
+            // 只要 SQLite 的**接口**，不要 bundled 实现——两端各自有驱动，
+            // bundled 只会多带 3.6MB（而且缺 osx_x64，Intel Mac 上跑不起来）。
+            api(libs.androidx.sqlite.core)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

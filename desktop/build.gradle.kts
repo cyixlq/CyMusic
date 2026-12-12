@@ -1,3 +1,9 @@
+// 这三个必须显式 import：脚本里有 `java { }` 扩展，`java.io.File` 这种全限定名会被
+// 解析成「取 java 扩展的 io 属性」而报 Unresolved reference 'io'。
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
@@ -220,6 +226,112 @@ kotlin {
                 implementation(libs.junit)
                 implementation(libs.kotlinx.coroutines.test)
             }
+        }
+    }
+}
+
+// 减包：`material-icons-extended` 36MB，而它在本项目里**一次都没用过**。
+//
+// 它不是我们声明的，是 `org.openani.mediamp`（mpv 库）传递进来的——mediamp 的
+// api-desktop / mpv-desktop 两个 jar 共 293 个 class，常量池里对
+// `androidx/compose/material/icons` 的引用数是 0，声明了却没用。项目所有图标走
+// `painterResource(Res.drawable.*)`，`Icons.` 的引用数同样是 0。
+//
+// exclude 整个模块而不是某个平台变体：common 的 `material-icons-extended` 与
+// desktop 的 `material-icons-extended-desktop` 是同一条链上的两个节点，漏一个
+// 都还会把 36MB 带回来。
+configurations.all {
+    exclude(group = "org.jetbrains.compose.material", module = "material-icons-extended")
+    exclude(group = "org.jetbrains.compose.material", module = "material-icons-extended-desktop")
+}
+
+/**
+ * 打包前把 `sqlite-jdbc-*.jar` 里用不上的平台原生库删掉（12.2MB → 约 2MB）。
+ *
+ * 该 jar 把 23 个平台的原生库全塞在一起，解压后 22MB、打包后 12.2MB，而**每个
+ * 安装包只跑在它被打出来的那台架构上**（jpackage 不交叉编译，CI 的 x64 runner
+ * 打的就是 x64 包），其余全是死重。
+ *
+ * 挂在 `createDistributable` 的 `doLast` 上：它在 app 目录生成之后、`package*`
+ * 之前执行，三个平台的打包任务都经过这里。判据是「打包机的架构」——宿主架构
+ * 就是目标架构，两者永远一致；认不出的平台不裁，宁可多带也不能让包起不来。
+ *
+ * `os.arch` 的取值随平台漂移：Linux/macOS x64 是 `amd64`（不是 `x86_64`），
+ * arm 是 `aarch64`，所以两种写法都要认。
+ *
+ * **这段逻辑必须内联在 doLast 里**：抽成顶层 `fun` 会让 compose 插件的
+ * `application` 扩展静默失效（`packageDmg` / `run` 全部消失，且没有任何编译
+ * 错误），根因未查明，先按内联写。
+ */
+tasks.matching { it.name == "createDistributable" }.configureEach {
+    doLast {
+        val arch = System.getProperty("os.arch").lowercase()
+        val os = System.getProperty("os.name").lowercase()
+        val archDir = when {
+            arch.contains("aarch64") || arch.contains("arm64") -> "aarch64"
+            arch.contains("amd64") || arch.contains("x86_64") -> "x86_64"
+            else -> null
+        }
+        val osDir = when {
+            os.contains("mac") -> "Mac"
+            os.contains("win") -> "Windows"
+            os.contains("linux") -> "Linux"
+            else -> null
+        }
+        if (archDir == null || osDir == null) {
+            logger.lifecycle("sqlite-jdbc 不裁剪：认不出当前平台 $os/$arch")
+            return@doLast
+        }
+        val keepPrefix = "org/sqlite/native/$osDir/$archDir/"
+
+        val appRoot = layout.buildDirectory.dir("compose/binaries/main/app").get().asFile
+        val targets = appRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "jar" && it.name.startsWith("sqlite-jdbc-") }
+            .toList()
+        if (targets.isEmpty()) {
+            logger.warn("sqlite-jdbc 不裁剪：$appRoot 下没找到 sqlite-jdbc-*.jar")
+            return@doLast
+        }
+
+        targets.forEach { jar ->
+            val before = jar.length()
+            val tmp = File(jar.parentFile, jar.name + ".trimming")
+            var kept = 0
+            var dropped = 0
+            ZipFile(jar).use { input ->
+                ZipOutputStream(tmp.outputStream().buffered()).use { output ->
+                    val entries = input.entries()
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
+                        val name = entry.name
+                        if (name.startsWith("org/sqlite/native/") && !name.startsWith(keepPrefix)) {
+                            dropped++
+                            continue
+                        }
+                        kept++
+                        output.putNextEntry(ZipEntry(name))
+                        if (!entry.isDirectory) {
+                            input.getInputStream(entry).use { it.copyTo(output) }
+                        }
+                        output.closeEntry()
+                    }
+                }
+            }
+            if (jar.exists() && !jar.delete()) {
+                tmp.delete()
+                error("无法覆盖 $jar")
+            }
+            if (!tmp.renameTo(jar)) {
+                tmp.copyTo(jar, overwrite = true)
+                tmp.delete()
+            }
+            // Gradle 的 logger 走 SLF4J，只认 `{}` 占位符，`%s` 会被原样打印。
+            val mb = { bytes: Long -> "%.1f".format(bytes / 1048576.0) }
+            logger.lifecycle(
+                "sqlite-jdbc 裁剪 ${jar.name}：${mb(before)}MB → ${mb(jar.length())}MB" +
+                    "（保留 $kept 条，丢弃 $dropped 条，" +
+                    "只留 ${keepPrefix.removePrefix("org/sqlite/native/")}）",
+            )
         }
     }
 }
