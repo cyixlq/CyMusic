@@ -265,15 +265,25 @@ compose.desktop {
 
             linux {
                 // deb 包名只允许 `[a-z0-9+.-]`，中文会被 dpkg 直接拒掉，
-                // 所以 Linux 单独覆盖成 ASCII。传给 `--linux-package-name`。
+                // 所以 Linux 单独覆盖成 ASCII。传给 `--linux-package-name`，
+                // 只影响 .deb 的包标识，**不影响**显示名——显示名仍来自全局
+                // packageName（--name），即 .desktop 里的 Name=Cy音乐助手。
                 packageName = "cymusic"
+                iconFile = project.file("icons/CyMusic.png")
+            }
+
+            windows {
+                iconFile = project.file("icons/CyMusic.ico")
             }
 
             macOS {
-                // 图标由 `app/src/main/ic_launcher-playstore.png` 生成（iconutil），
-                // 见 desktop/icons/。不设就用 Compose 自带的默认图标。
                 iconFile = project.file("icons/CyMusic.icns")
             }
+
+            // 三平台图标同源：仓库根目录的 ic_launcher_round.webp（768×768，带 alpha），
+            // 用 `sips -s format png` 转尺寸后分别拼成 icns（iconutil）/ ico（PNG 条目）/ png。
+            // sips 直接 `--out x.png` 会报 "Unsupported output format webp"，必须显式
+            // `-s format png`。换图标时三份一起重新生成，别只更一个平台。
         }
     }
 }

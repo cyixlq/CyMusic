@@ -24,6 +24,27 @@ Windows 环境 —— 请使用 `gradlew.bat`。
 $env:JAVA_HOME="C:\Program Files\Android\Android Studio Rabbit\jbr"
 ```
 
+**打桌面安装包必须 JDK 21+，且该 JDK 要带 `jpackage`**。`io.github.kyant0:backdrop:2.0.2`
+是按 Java 21 编译的（class file 65），用 17 打包能过、装上进主界面就
+`UnsupportedClassVersionError: ... only recognizes class file versions up to 61.0`。
+Android Studio 自带的 JBR **不带 `jpackage`**（`bin/jpackage` 不存在），只能跑 Gradle 编译，
+不能用来打包；CI 上用的是 temurin 21，本地请装一个带 `jpackage` 的 21+。
+注意 Compose 的打包任务没有暴露单独的 `javaHome`，用的就是 Gradle 自己跑在哪个 JDK 上，
+所以换 JDK 后要 `gradlew --stop` 再打，否则会复用旧守护进程。
+
+### 桌面打包的应用名与图标
+
+- **三个平台的应用名统一是 `Cy音乐助手`**，由 `desktop/build.gradle.kts` 的全局
+  `packageName` 决定（`--name`）。**不要**改回 `CyMusic-$channelLabel`——渠道后缀不该出现在
+  用户看到的名字里。只改 `macOS { packageName }` 是没用的，那个走 `--mac-package-name`，
+  实测不改 `.app` 名。Linux 额外用 `linux { packageName = "cymusic" }` 覆盖，
+  因为 deb 包名只允许 `[a-z0-9+.-]`。
+- **图标三平台统一取仓库根目录的 `ic_launcher_round.webp`**（768×768，带 alpha），
+  生成物在 `desktop/icons/`：macOS `.icns`、Windows `.ico`、Linux `.png`。
+  换图标时三份一起重新生成，别只更一个平台。
+- **安装包文件名仍带渠道**（`CyMusic-Std-2.1.0.dmg`）——这是 Std / Pro 唯一的区分点，
+  由 `.github/scripts/package-desktop.sh` 改名，不要挪进 `packageName`。
+
 **首次引入新依赖时不要加 `--offline`**，否则 Gradle 无法拉取新插件/依赖（曾因此误判 KSP 版本不存在）。
 
 ### 实网测试开关
