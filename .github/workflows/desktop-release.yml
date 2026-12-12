@@ -38,7 +38,7 @@ on:
     tags:
       - "v*"
 
-# 同一个 ref 上重复触发时取消上一次，避免两个 run 同时往同一个 Release 里传文件。
+# 注意：同一个 ref 上重复触发时取消上一次，避免两个 run 同时往同一个 Release 里传文件。
 concurrency:
   group: desktop-release-${{ github.ref }}
   cancel-in-progress: true
