@@ -50,6 +50,23 @@ Android Studio 自带的 JBR **不带 `jpackage`**（`bin/jpackage` 不存在）
 - **安装包文件名仍带渠道**（`CyMusic-Std-2.1.0.dmg`）——这是 Std / Pro 唯一的区分点，
   由 `.github/scripts/package-desktop.sh` 改名，不要挪进 `packageName`。
 
+### jlink 运行时模块
+
+打包镜像的模块清单在 `desktop/build.gradle.kts` 的 `modules(...)`（jpackage 的 jlink
+按依赖分析挑模块，**分析不到的要手动补**）。已踩过的坑，一个都不能删：
+
+- `jdk.httpserver` —— 媒体缓存代理 `HttpServer`，缺了启动就 NoClassDefFoundError。
+- `java.sql` —— `JdbcSQLiteDriver` 走 `java.sql.*`，缺了数据库全废。
+- `jdk.unsupported` —— **Gson 反射实例化 data class 靠 `sun.misc.Unsafe`**
+  （`VersionInfo` 这类没有无参构造的类全靠它）。缺了时网络请求成功也会炸在解析，
+  表现为「检查更新每次必失败」，且异常被 catch 吞掉、界面只看到笼统的失败弹框。
+  **所有走 `PlatformHttp.getJson` 的平台数据层解析都依赖这条路径**，不只是更新检查。
+
+改完 `modules(...)` 必须用
+`jimage list <app>/Contents/runtime/Contents/Home/lib/modules` 复核，
+别只看 BUILD SUCCESSFUL；验证功能要跑**打包产物**（完整 JDK 上一切正常，
+问题只在裁剪过的镜像里暴露）。
+
 **首次引入新依赖时不要加 `--offline`**，否则 Gradle 无法拉取新插件/依赖（曾因此误判 KSP 版本不存在）。
 
 ### 实网测试开关

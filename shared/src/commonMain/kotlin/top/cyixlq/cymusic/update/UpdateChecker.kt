@@ -2,6 +2,7 @@ package top.cyixlq.cymusic.update
 
 import com.google.gson.annotations.SerializedName
 import top.cyixlq.cymusic.platform.PlatformHttp
+import top.cyixlq.cymusic.utils.CLog
 
 /** version.json 的字段结构。各端共用同一份服务端数据。 */
 data class VersionInfo(
@@ -24,6 +25,8 @@ data class VersionInfo(
  */
 object UpdateChecker {
 
+    private const val TAG = "UpdateCheck"
+
     /** 版本清单地址。两端共用。 */
     const val VERSION_URL = "https://www.cyixlq.top/StaticWeb/cymusic/version.json"
 
@@ -37,9 +40,13 @@ object UpdateChecker {
      */
     suspend fun check(currentVersionCode: Int): UpdateCheckResult = try {
         val info = http.getJson(VERSION_URL, VersionInfo::class.java)
-        evaluate(info, currentVersionCode)
+        evaluate(info, currentVersionCode).also {
+            CLog.d(TAG, "检查更新完成：$it（当前 versionCode=$currentVersionCode）")
+        }
     } catch (e: Exception) {
         // 检查更新失败不该阻止用户使用应用，统一退化为 CheckFailed 由界面处理。
+        // 必须留日志：这里曾静默吞掉异常，「每次启动都失败」时完全无从定位。
+        CLog.w(TAG, "检查更新失败：$VERSION_URL", e)
         UpdateCheckResult.CheckFailed
     }
 

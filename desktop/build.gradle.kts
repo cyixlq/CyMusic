@@ -387,10 +387,14 @@ compose.desktop {
             // - `java.sql`：`JdbcSQLiteDriver` 直接用 `java.sql.DriverManager` /
             //   `Connection` / `PreparedStatement`，而分析没把它算进去 → 打出来的包
             //   一打开数据库就崩，本地歌单 / 导入 / 扫描全废。
+            // - `jdk.unsupported`：Gson 反射实例化 data class（如 `VersionInfo`，没有
+            //   无参构造器）靠 `sun.misc.Unsafe.allocateInstance`，而 Unsafe 在这个
+            //   模块里 → 缺它时网络请求成功也会炸在解析，检查更新**必失败**
+            //   （`Usage of JDK sun.misc.Unsafe is enabled, but it could not be used`）。
             //
             // 加完必须用 `jimage list <app>/Contents/runtime/Contents/Home/lib/modules`
             // 复核一遍，别只看 BUILD SUCCESSFUL。
-            modules("jdk.httpserver", "java.sql")
+            modules("jdk.httpserver", "java.sql", "jdk.unsupported")
 
             linux {
                 // deb 包名只允许 `[a-z0-9+.-]`，中文会被 dpkg 直接拒掉，
