@@ -15,10 +15,12 @@ import java.awt.GraphicsEnvironment
 import java.awt.Image
 import java.awt.Point
 import java.awt.Rectangle
+import java.awt.RenderingHints
 import java.awt.SystemTray
 import java.awt.TrayIcon
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import java.awt.image.BufferedImage
 import javax.swing.JMenuItem
 import javax.swing.JPopupMenu
 import javax.swing.Icon
@@ -27,11 +29,68 @@ import javax.swing.SwingConstants
 import javax.swing.JWindow
 import javax.swing.SwingUtilities
 import javax.swing.UIManager
+import kotlin.math.roundToInt
 import top.cyixlq.cymusic.playback.PlaybackState
 import top.cyixlq.cymusic.utils.CLog
 
-/** 托盘图标尺寸：Windows 任务栏按 16×16 请求，Linux 22×22（与 Compose 内部取值一致）。 */
-private const val TRAY_ICON_SIZE = 16
+/**
+ * 托盘 / 菜单栏图标的目标尺寸（像素），按平台的显示槽位取。
+ *
+ * ## 为什么不能按槽位取「正好」的值
+ *
+ * 槽位是**逻辑点**，屏幕是**物理像素**：菜单栏状态项约 24pt，Retina（@2x）下要
+ * 44~48px 才是 1:1；Windows 任务栏 16pt，200% 缩放要 32px。早先一律压成 16×16，
+ * 于是两端都变成「先缩小、系统再放大」——放大必然糊，这就是菜单栏图标发虚的根因。
+ *
+ * 所以这里给的值一律**不小于最高 DPI 下的槽位**，让整条链路只剩缩小：
+ *
+ * | 平台 | 槽位 | 取值 |
+ * |---|---|---|
+ * | macOS | 菜单栏状态项 ≈24pt，@2x = 48px | **64**（留余量，保证是缩小） |
+ * | Windows | 任务栏 16pt，@200% = 32px | **32** |
+ * | Linux | 托盘槽 22~24px | **32** |
+ *
+ * `TrayIcon.isImageAutoSize = true` 仍在，平台若再按自己槽位缩一次也只会往下缩。
+ */
+private fun trayIconSize(): Int = if (isMacPlatform) 64 else 32
+
+/**
+ * 把源图缩到托盘槽位尺寸，**只缩小、不放大**（放大就是糊的来源）。
+ *
+ * 两处与 `Image.getScaledInstance` 的差别：
+ *
+ * 1. 落到 `TYPE_INT_ARGB_PRE`（预乘 alpha）。平台合成托盘图标时按预乘算，
+ *    非预乘的图会在透明边缘留一圈黑边。
+ * 2. 插值取 BICUBIC + RENDER_QUALITY。144px 缩到 32/64 属于明显下采样，
+ *    `SCALE_SMOOTH`（区域平均）够用但偏软，双三次的边缘更实。
+ *
+ * 等比缩放后居中：源图一旦不是正方形（换图标源就会遇到），不拉伸变形。
+ */
+private fun fitForTray(source: Image, size: Int): Image {
+    val sourceWidth = source.getWidth(null)
+    val sourceHeight = source.getHeight(null)
+    if (sourceWidth <= 0 || sourceHeight <= 0) return source
+    val scale = minOf(size.toDouble() / sourceWidth, size.toDouble() / sourceHeight)
+    val width = maxOf(1, (sourceWidth * scale).roundToInt())
+    val height = maxOf(1, (sourceHeight * scale).roundToInt())
+    val out = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB_PRE)
+    val graphics = out.createGraphics()
+    try {
+        graphics.setRenderingHint(
+            RenderingHints.KEY_INTERPOLATION,
+            RenderingHints.VALUE_INTERPOLATION_BICUBIC,
+        )
+        graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
+        graphics.setRenderingHint(
+            RenderingHints.KEY_ANTIALIASING,
+            RenderingHints.VALUE_ANTIALIAS_ON,
+        )
+        graphics.drawImage(source, (size - width) / 2, (size - height) / 2, width, height, null)
+    } finally {
+        graphics.dispose()
+    }
+    return out
+}
 
 private const val TAG = "DesktopTray"
 
@@ -109,8 +168,7 @@ fun DesktopTray(
     val layoutDirection = LocalLayoutDirection.current
     val awtIcon: Image? = remember(icon, density, layoutDirection) {
         runCatching {
-            icon.toAwtImage(density, layoutDirection)
-                .getScaledInstance(TRAY_ICON_SIZE, TRAY_ICON_SIZE, Image.SCALE_SMOOTH)
+            fitForTray(icon.toAwtImage(density, layoutDirection), trayIconSize())
         }.onFailure { CLog.w(TAG, "托盘图标转换失败", it) }.getOrNull()
     }
 
